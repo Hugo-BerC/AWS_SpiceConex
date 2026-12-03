@@ -224,3 +224,6 @@ __marimo__/
 
 # Agent task artifacts
 .agents/
+
+# Kiro runtime state
+.kiro/run/
