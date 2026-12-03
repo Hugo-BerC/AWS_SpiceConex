@@ -43,7 +43,7 @@ Provenance and security notes:
 - `uvx` downloads and executes a PyPI package on every cold start. Pin `==x.y.z` and review the package page first.
 - Any server that holds AWS credentials is out of scope for the sandbox where this repo is built. Task rule: no AWS credentials, no AWS calls.
 ## 5. MCP decision
-No workspace `.kiro/settings/mcp.json` is created. Justification: no MCP server is both needed and runnable now. The user-level file (`C:\Users\hberm\.kiro\settings\mcp.json`) was not touched.
+No workspace `.kiro/settings/mcp.json` is created. Justification: no MCP server is both needed and runnable now. The user-level file (`<user home>/.kiro/settings/mcp.json`) was not touched.
 Recommended addition when `uv` is installed and the owner agrees. Add to `.kiro/settings/mcp.json`, replacing `X.Y.Z` with a reviewed version:
 ```json
 {

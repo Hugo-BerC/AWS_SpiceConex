@@ -53,3 +53,7 @@ AWS CLI and Session Manager plugin are detected, not bundled. Both are Apache-2.
 ## Next step
 
 After your approval, run `docs/next-phase/01-scaffold-and-spikes.md`. Roadmap and exit criteria: `docs/17-roadmap.md`.
+
+## Install scripts and instance profile
+
+Per-OS prerequisite and instance-profile scripts are kept as a design, written fresh and render-only (docs/18-install-scripts-and-node-profile.md). Question: render only, or also apply?
