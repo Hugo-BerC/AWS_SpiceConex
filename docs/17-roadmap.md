@@ -66,9 +66,9 @@ Done when:
 - SBOM, checksums and notices attached. Signing configured by the owner, or the release is labelled unsigned and not published as a candidate.
 - Criteria 14 to 16 pass. Verdict APPROVED. Tagging and publishing are owner actions.
 
-## M8. Post-MVP (order from `08-backlog.md`)
+## M8. Run Command (scheduled directly after the MVP, cloudOps focus)
 
-B1 Run Command with execute mode, then B2 and B3. Each starts with its own spec, ADR update and security review. Gate for each is in the backlog table.
+B1 Run Command with execute mode is the first release after M7, per the cloudOps focus (`OWNER-SUMMARY.md`). It keeps plan, confirm, execute (ADR-0009, `11-aws-auth-and-security-model.md` section 6). Automation, document browser, multi-account and inventory stay in the backlog. Then B2 and B3. Each starts with its own spec, ADR update and security review. Gate for each is in the backlog table.
 
 ## Backlog for non-blocking items
 
