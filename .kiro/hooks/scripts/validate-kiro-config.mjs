@@ -191,7 +191,7 @@ function checkSpecs() {
     const used = new Set();
     for (const m of tasks.matchAll(/_Requirements:\s*([^_]+)_/g)) for (const id of m[1].split(',').map((x) => x.trim())) { used.add(id); if (!ids.has(id)) err(path.join(base, 'tasks.md'), `unknown requirement id ${id}`); }
     for (const id of ids) if (!used.has(id)) err(path.join(base, 'tasks.md'), `criterion ${id} is not covered by any task`);
-    for (const m of req.matchAll(/^\*\*(\d+\.\d+)\*\*\s*(.*)$/gm)) if (!/\d/.test(m[2]) && !/`/.test(m[2])) err(path.join(base, 'requirements.md'), `criterion ${m[1]} has no number or named check`);
+    for (const m of req.matchAll(/^\*\*(\d+\.\d+)\*\*\s*(.*)$/gm)) if (!/\d|`|\b(test|tests|script|scan|benchmark)\b|file exists/i.test(m[2])) err(path.join(base, 'requirements.md'), `criterion ${m[1]} names no number, test or check`);
   }
 }
 

@@ -1,0 +1,49 @@
+# Tasks: Context and IAM Identity Center sign-in (F1, F2)
+
+Owner agents are defined in `docs/13-agent-and-skill-design.md`. Every task ends with a commit that records the check run. Requirement IDs refer to `requirements.md`.
+
+- [ ] 1. Domain types Context, Region validator, generation counter
+  - Files: crates/core/domain
+  - Owner: rust-backend
+  - Done when: unit tests green
+  - _Requirements: 1.1, 1.2, 1.3, 1.4_
+- [ ] 2. ContextService with FakeAws and FakeCredentials
+  - Files: crates/core/services
+  - Owner: rust-backend
+  - Done when: service tests green
+  - _Requirements: 1.1, 1.2_
+- [ ] 3. Secret type and credential refresh logic
+  - Files: crates/core, crates/auth
+  - Owner: rust-backend
+  - Done when: canary and clock tests green
+  - _Requirements: 2.1, 2.2, 2.3_
+- [ ] 4. export-credentials adapter and profile discovery
+  - Files: crates/auth
+  - Owner: rust-backend
+  - Done when: recorded CLI output tests green
+  - _Requirements: 2.1_
+- [ ] 5. sign_in runner with cancel
+  - Files: crates/auth
+  - Owner: rust-backend
+  - Done when: child process tests with stub aws
+  - _Requirements: 3.1, 3.2, 3.3_
+- [ ] 6. Commands list_profiles, select_context, sign_in with boundary validation
+  - Files: crates/app
+  - Owner: rust-backend
+  - Done when: invalid input tests
+  - _Requirements: 1.3, 1.4_
+- [ ] 7. Context bar and sign-in UI
+  - Files: ui/
+  - Owner: desktop-ui
+  - Done when: component tests
+  - _Requirements: 1.1, 3.1_
+- [ ] 8. Map criteria to tests
+  - Files: docs/reviews/context-and-sign-in-qa.md
+  - Owner: qa-engineer
+  - Done when: traceability table complete
+  - _Requirements: 1.1, 1.2, 1.3, 1.4, 2.1, 2.2, 2.3, 3.1, 3.2, 3.3_
+- [ ] 9. Security review
+  - Files: docs/reviews/
+  - Owner: security-reviewer
+  - Done when: verdict APPROVED
+  - _Requirements: 2.1, 2.3_
