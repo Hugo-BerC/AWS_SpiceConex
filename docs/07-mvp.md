@@ -4,7 +4,7 @@ Status: proposed, 2026-12-03. Decision record: `docs/adr/0003-mvp-boundary.md`. 
 
 ## Boundary in one paragraph
 
-The MVP is **connect and tunnel, in a known context, with an audit trail**: select a profile and region, sign in with IAM Identity Center, see the SSM fleet with honest readiness, open interactive sessions in embedded terminals, open and stop tunnels (including to a remote host), with preflight checks, a local audit log, a production confirmation, published IAM policies and a demo mode. It contains no state-changing feature other than starting and ending sessions. Run Command, Connectivity, multi-region and multi-account views, SSH helpers and auto-update are after the MVP.
+The MVP is **connect and tunnel, in a known context, with an audit trail**: select a profile and region, sign in with IAM Identity Center, see the SSM fleet with honest readiness, open interactive sessions in embedded terminals, open and stop tunnels (including to a remote host), with preflight checks, a local audit log, a production confirmation, published IAM policies and a demo mode. It contains no state-changing feature other than starting and ending sessions. Run Command is the first release after the MVP (cloudOps focus, roadmap M8). Connectivity, multi-region and multi-account views, SSH helpers and auto-update come later.
 
 ## In
 
@@ -26,7 +26,7 @@ The MVP is **connect and tunnel, in a known context, with an audit trail**: sele
 
 | Item | Reason it is not in the MVP |
 |---|---|
-| Run Command, Connectivity preset | First state-changing, root-level feature. Needs the execute-mode design (timeout, per-context switch, resolved target preview, output handling). Neither is a mandatory area. First release after the MVP. |
+| Run Command, Connectivity preset | First state-changing, root-level feature. Needs the execute-mode design (timeout, per-context switch, resolved target preview, output handling). Neither is a mandatory area. Run Command is the first release after the MVP and is scheduled (roadmap M8). Connectivity follows later. |
 | Automation runbooks, document browser | Overlaps the console. Evaluate after Run Command. |
 | SSH over SSM, RDP preset | Valuable but not needed to prove the core. The tunnel mode covers SSH and RDP manually. |
 | Multi-region and multi-profile fleet | Needs a "context set" concept and rate-limit handling. Single context first. |

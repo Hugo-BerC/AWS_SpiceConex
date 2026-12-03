@@ -57,7 +57,7 @@ Supporting: preflight check (AWS CLI and Session Manager plugin versions), audit
 
 ## "Runel" is unresolved
 
-The term does not exist in the legacy repository (`docs/legacy/04-runel-and-connection-analysis.md`). The working interpretation is **Tunneling** (Spanish "tunel", one key from "Runel"). The module is called **Tunnels** in the product. If Runel meant something else, the owner must say what, and `06-functional-scope.md` and `07-mvp.md` change. The affected alternatives are Run Command (planned as the first post-MVP feature) and Connectivity (planned after that).
+The term does not exist in the legacy repository (`docs/legacy/04-runel-and-connection-analysis.md`). The working interpretation is **Tunneling** (Spanish "tunel", one key from "Runel"). The module is called **Tunnels** in the product. If Runel meant something else, the owner must say what, and `06-functional-scope.md` and `07-mvp.md` change. The affected alternatives are Run Command (scheduled as the first release after the MVP, roadmap M8, under the cloudOps focus) and Connectivity (planned after that). Runel stays unresolved until the owner answers.
 
 ## Success measures
 

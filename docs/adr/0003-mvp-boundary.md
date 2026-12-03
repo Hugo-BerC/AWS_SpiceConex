@@ -40,3 +40,5 @@ Why safety items are inside the MVP: retrofitting an audit trail and context dis
 1. Meaning of "Runel".
 2. Whether to accept deferring Run Command.
 3. Whether the 16 acceptance criteria are the right bar.
+
+Addendum (cloudOps focus): the decision above is unchanged. Run Command (B1) is now scheduled as roadmap M8, directly after the MVP, instead of unscheduled. Automation, document browser, multi-account and inventory stay in the backlog. Runel remains unresolved, with the alternatives Tunneling and Run Command. If the owner says Runel means Run Command, a new ADR supersedes this one with Option 3.

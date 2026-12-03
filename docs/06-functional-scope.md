@@ -17,7 +17,7 @@ Status: proposed, 2026-12-03. Release tags: **MVP** (see `07-mvp.md`), **Next** 
 | F8 | Production marker and confirmation | MVP | new (C9) | User-defined patterns. |
 | F9 | Published IAM policies per capability, denied action shown | MVP | new (C11) | Documentation plus error mapping. |
 | F10 | Demo mode (fake AWS backend) | MVP | X11 | Tests and screenshots. |
-| F11 | Run Command with explicit execute mode | Next (v0.2) | M3 (improved) | First state-changing feature. |
+| F11 | Run Command with explicit execute mode | Next (v0.2), first after MVP, scheduled as roadmap M8 | M3 (improved) | First state-changing feature. |
 | F12 | Connectivity preset on Run Command | Next (v0.3) | M5 (improved) | "Can this host reach X:port". |
 | F13 | "Why is this node not reachable" diagnostics | Next | new | Read-only checks. |
 | F14 | Multi-region and multi-profile fleet | Next | M1, M11 | After single-context is solid. |

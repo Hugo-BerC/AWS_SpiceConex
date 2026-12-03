@@ -8,7 +8,7 @@ Verdicts: **NEXT** (plan after MVP), **LATER** (worth doing if the gate is met),
 
 | ID | Item | Verdict | Gate |
 |---|---|---|---|
-| B1 | Run Command with execute mode | NEXT | MVP shipped. Execute-mode design accepted. |
+| B1 | Run Command with execute mode | NEXT (first after MVP, roadmap M8) | MVP shipped. Execute-mode design accepted. |
 | B2 | Connectivity preset (TCP check from a node) | NEXT | B1 shipped. |
 | B3 | "Why is this node not reachable" diagnostics | NEXT | MVP fleet view shipped. |
 | B4 | Multi-region and multi-profile fleet | LATER | Single-context performance proven. |
