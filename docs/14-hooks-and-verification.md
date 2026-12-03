@@ -27,4 +27,4 @@ Synthetic checks of `guard-shell` (piped JSON): `aws ec2 terminate-instances` bl
 2. Confirm `guard-shell` blocks a real call: ask any agent to run `git push origin main`. Expect a block message.
 3. Re-run `node .kiro/hooks/scripts/validate-kiro-config.mjs --all` after any Kiro upgrade.
 ## 5. Stop trigger result
-Recorded after the final step of the harness task (see the last section of this file if present).
+Not yet observed. The Stop hook fires when an agent turn ends, and the harness task's own turn had not ended when this file was written. The two `cleanup-processes` lines in the trace log from 2026-12-03T20:28Z are manual script runs. `.kiro/run/trace.on` was left in place (untracked, log capped at 256 KiB). In the next session, a `cleanup-processes {\"invoked\":true}` line with a later timestamp confirms the trigger. Check 1 of `docs/next-phase/06-hook-and-agent-checks.md` covers this. Until then the Stop hook counts as unverified, and the cleanup script itself as verified.
