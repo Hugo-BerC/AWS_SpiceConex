@@ -1,0 +1,86 @@
+# Implementation roadmap
+
+Status: proposed, Phase 1. No dates. Each milestone is done only when all its criteria are met and evidenced in a commit message or `docs/reviews/`. Scope is `07-mvp.md`. Specs are in `.kiro/specs/`. Follow-up prompts are in `docs/next-phase/`. Bulk implementation starts only after the owner approves scope and architecture (`OWNER-SUMMARY.md`).
+
+## M0. Discovery and foundation (this phase)
+
+Done when:
+- Docs 05 to 17, ADR-0001 to 0010 and `OWNER-SUMMARY.md` exist and agree with each other.
+- Repository directory foundation, `.gitignore` and README exist. LICENSE unchanged.
+- `.kiro/` configuration committed and validated by the harness validator.
+- `security-reviewer` verdict APPROVED in `docs/reviews/`.
+- Owner has approved scope and architecture, or listed changes.
+
+## M1. Scaffold and spikes (spec `stack-spikes-and-scaffold`, prompt 01)
+
+Done when:
+- Cargo workspace with six crates, Tauri shell, Vite UI that builds on Windows, macOS and Linux in CI.
+- Dependency-rule check, `clippy -D warnings`, `cargo deny`, `cargo audit`, `npm ci --ignore-scripts` and `npm audit` pass in CI.
+- Spikes S1 to S4 pass per OS, or the fallback in `09-technology-stack.md` section 7 is adopted and an ADR records it. S5 measurements recorded.
+- Rust toolchain installed by the owner (`next-phase/07-owner-actions.md`). S3 and S4 need the owner's real profile.
+- Result: go or revisit ADR-0001.
+
+## M2. Core: context, credentials, fleet, audit, redaction (specs `context-and-sign-in`, `fleet-view`, `audit-and-redaction`, prompt 02)
+
+Done when:
+- MVP criteria 1 to 4 and 12 pass with fakes.
+- `core::redact` and the canary suite run on all three OSes.
+- Audit chain verifies and fails closed.
+- Pagination of 1,000 nodes tested. AccessDenied degrades to `Unknown`.
+
+## M3. Sessions and tunnels (specs `sessions`, `tunnels`, prompt 03)
+
+Done when:
+- Criteria 5 to 10 pass (stub plugin and fakes).
+- Token is in the environment, never argv (test).
+- Real-plugin manual checklist run once by the owner on at least one OS.
+- Tunnel parity cases from `15-testing-strategy.md` pass.
+
+## M4. Safety, preflight, IAM, demo (specs `production-safety`, `preflight`, `iam-policies-and-denied-actions`, `demo-mode`, prompt 04)
+
+Done when:
+- Criteria 7, 11, 13 pass. Each policy file reviewed against the Service Authorization Reference.
+- Demo mode runs with no network and a visible banner.
+- UI component tests cover production banner, context clearing and hostile text.
+
+## M5. Test depth and end-to-end
+
+Done when:
+- Property-based tests exist for validators, redaction, state machines and audit chain.
+- Demo-mode e2e runs in CI on three OSes.
+- Every acceptance criterion maps to a named test.
+- Real-account checklist executed by the owner with the published policy. Results recorded.
+
+## M6. Documentation and usability
+
+Done when:
+- User guide, CONTRIBUTING, SECURITY and a troubleshooting page exist and contain no internal identifiers.
+- Preflight install guidance verified on each platform.
+- Accessibility check of the context bar and confirmation dialogs (colour is never the only signal).
+
+## M7. CI, packaging and release candidate (spec `release-packaging`, prompt 05)
+
+Done when:
+- `ci.yml`, `audit.yml`, `contract-nightly.yml`, `release.yml` exist, parse and lint. Scans fail on seeded violations.
+- Installer for each platform to be published passes `tests/smoke` and has its row in `16-packaging-distribution.md` section 11 set to validated.
+- SBOM, checksums and notices attached. Signing configured by the owner, or the release is labelled unsigned and not published as a candidate.
+- Criteria 14 to 16 pass. Verdict APPROVED. Tagging and publishing are owner actions.
+
+## M8. Post-MVP (order from `08-backlog.md`)
+
+B1 Run Command with execute mode, then B2 and B3. Each starts with its own spec, ADR update and security review. Gate for each is in the backlog table.
+
+## Backlog for non-blocking items
+
+Non-blocking review findings go to `docs/backlog-nonblocking.md` (created when the first one exists). Product backlog is `08-backlog.md`. Open technical items:
+
+| Item | Source | Target milestone |
+|---|---|---|
+| Choose TypeScript type generator (`ts-rs` or `specta`) | `10-architecture.md` section 12 | M1 |
+| Windows file ACL approach for owner-only files | `15-testing-strategy.md` | M2 |
+| Choose e2e driver | `15-testing-strategy.md` | M1 spikes |
+| Confirm SBOM and notices tools | `16-packaging-distribution.md` | M7 |
+| Review AWS CLI v2 third-party licences before any bundling | `16-packaging-distribution.md` | only if B15 starts |
+| Installer-level reproducibility flags | `16-packaging-distribution.md` | M7 |
+| Terminal prefix-key policy | `10-architecture.md` | M3 |
+| macOS Intel runner availability | `16-packaging-distribution.md` | M7 |
