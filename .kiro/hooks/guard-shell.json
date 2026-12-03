@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Guard shell commands",
+      "description": "Blocks mutating AWS CLI calls, credential file reads, force or default-branch pushes, publish and release commands before a shell tool runs. Exit 2 blocks.",
+      "trigger": "PreToolUse",
+      "matcher": "shell",
+      "action": {
+        "type": "command",
+        "command": "node .kiro/hooks/scripts/guard-shell.mjs"
+      },
+      "timeout": 10
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Validate Kiro config on save",
+      "description": "Validates steering, skills, agents, hooks, workflows and specs after a file under .kiro/ is saved.",
+      "trigger": "PostFileSave",
+      "matcher": "[\\\\/]\\.kiro[\\\\/]",
+      "action": {
+        "type": "command",
+        "command": "node .kiro/hooks/scripts/validate-kiro-config.mjs"
+      },
+      "timeout": 20
+    }
+  ]
+}

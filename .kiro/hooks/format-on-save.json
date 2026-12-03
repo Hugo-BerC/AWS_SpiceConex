@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Format on save",
+      "description": "Formats one saved .rs file with rustfmt, or one ui/ file with the local prettier, only when installed and only when the file is not already formatted.",
+      "trigger": "PostFileSave",
+      "matcher": "\\.(rs|ts|tsx|js|jsx|json|css)$",
+      "action": {
+        "type": "command",
+        "command": "node .kiro/hooks/scripts/format-file.mjs"
+      },
+      "timeout": 30
+    }
+  ]
+}

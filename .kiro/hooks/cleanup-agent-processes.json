@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Clean up agent processes",
+      "description": "At the end of an agent turn, stops processes registered in .kiro/run/*.pid.json with scope turn whose live command line still matches. Exits at once when nothing is registered.",
+      "trigger": "Stop",
+      "action": {
+        "type": "command",
+        "command": "node .kiro/hooks/scripts/cleanup-processes.mjs"
+      },
+      "timeout": 30
+    }
+  ]
+}
