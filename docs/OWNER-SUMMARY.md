@@ -57,3 +57,7 @@ After your approval, run `docs/next-phase/01-scaffold-and-spikes.md`. Roadmap an
 ## Install scripts and instance profile
 
 Per-OS prerequisite and instance-profile scripts are kept as a design, written fresh and render-only (docs/18-install-scripts-and-node-profile.md). Question: render only, or also apply?
+
+## Scope focus: cloudOps (assumption)
+
+The owner asked to focus on cloudOps for now. The term appears nowhere in the legacy repo or these docs, and no answer was given to the clarifying question. Working interpretation: day-to-day cloud operations on SSM nodes, which is the current MVP (connect, tunnel, fleet readiness, audit) plus Run Command as the first release after it. No MVP item is added or removed. Non-operations modules (inventory, multi-account views, networking analysis) stay deferred or removed as in ADR-0002, ADR-0003 and docs/08-backlog.md. If cloudOps means something wider, for example pulling Run Command and Automation into the MVP, say so and docs/07-mvp.md, the specs and ADR-0003 change together.
