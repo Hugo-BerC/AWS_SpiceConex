@@ -1,0 +1,56 @@
+{
+  "name": "feature-implementation",
+  "description": "Implement tasks of one spec, validate independently, then review independently with at most two fix rounds.",
+  "inputs": {
+    "spec_name": "string, directory name under .kiro/specs",
+    "task_ids": "string, task numbers from tasks.md, for example \"1,2\"",
+    "area": "string: backend, ui or both"
+  },
+  "steps": [
+    {
+      "type": "step",
+      "id": "implement_backend",
+      "agent": "rust-backend",
+      "prompt": "Follow .kiro/steering/autonomous-execution.md and .kiro/steering/security.md. Use no AWS credentials and make no AWS calls. Commit in small conventional commits and record the verification you ran in the commit body. Spec: .kiro/specs/{{spec_name}}. Tasks: {{task_ids}}. Area: {{area}}. If area is \"ui\", reply \"skipped: no backend work\" and stop. Otherwise implement only the tasks owned by rust-backend, test-first, run cargo fmt, clippy and tests once (report a missing toolchain as a blocker instead of claiming a pass), tick the tasks in tasks.md, commit."
+    },
+    {
+      "type": "step",
+      "id": "implement_ui",
+      "agent": "desktop-ui",
+      "prompt": "Follow .kiro/steering/autonomous-execution.md and .kiro/steering/security.md. Use no AWS credentials and make no AWS calls. Commit in small conventional commits and record the verification you ran in the commit body. Spec: .kiro/specs/{{spec_name}}. Tasks: {{task_ids}}. Area: {{area}}. If area is \"backend\", reply \"skipped: no ui work\" and stop. Otherwise implement only the tasks owned by desktop-ui against the generated command types, run lint, tests and build once, tick the tasks, commit. Backend result for context: {{implement_backend.output}}"
+    },
+    {
+      "type": "step",
+      "id": "qa",
+      "agent": "qa-engineer",
+      "prompt": "Follow .kiro/steering/autonomous-execution.md and .kiro/steering/security.md. Use no AWS credentials and make no AWS calls. Commit in small conventional commits and record the verification you ran in the commit body. Validate spec {{spec_name}} (tasks {{task_ids}}). Build the traceability table criterion to test, add missing contract, canary and negative tests, run the full suite once, write docs/reviews/{{spec_name}}-qa.md and commit. Report defects in source as findings, do not edit source."
+    },
+    {
+      "type": "repeat",
+      "id": "review_loop",
+      "maxIterations": 2,
+      "onMaxIterations": "pause",
+      "stopWhen": "{{review.output}} contains VERDICT: APPROVED",
+      "steps": [
+        {
+          "type": "step",
+          "id": "fix_backend",
+          "agent": "rust-backend",
+          "prompt": "Follow .kiro/steering/autonomous-execution.md and .kiro/steering/security.md. Use no AWS credentials and make no AWS calls. Commit in small conventional commits and record the verification you ran in the commit body. Read docs/reviews/{{spec_name}}-qa.md and, if present, docs/reviews/{{spec_name}}-review.md and docs/reviews/{{spec_name}}-verdict.json. Fix only blocking findings in crates/. If there are none, reply \"nothing to fix\". If the only fix changes what the user sees or how the system behaves, do not make it: send_message with severity warning describing the finding, the change, its visible effect and a behaviour-preserving alternative, and wait."
+        },
+        {
+          "type": "step",
+          "id": "fix_ui",
+          "agent": "desktop-ui",
+          "prompt": "Follow .kiro/steering/autonomous-execution.md and .kiro/steering/security.md. Use no AWS credentials and make no AWS calls. Commit in small conventional commits and record the verification you ran in the commit body. Read the same review files for spec {{spec_name}}. Fix only blocking findings in ui/. If there are none, reply \"nothing to fix\". Same rule for changes that alter visible behaviour: ask through send_message warning."
+        },
+        {
+          "type": "step",
+          "id": "review",
+          "agent": "security-reviewer",
+          "prompt": "Follow .kiro/steering/autonomous-execution.md and .kiro/steering/security.md. Use no AWS credentials and make no AWS calls. Commit in small conventional commits and record the verification you ran in the commit body. Independent review of the branch diff for spec {{spec_name}} (tasks {{task_ids}}) with the security-review-checklist. Write docs/reviews/{{spec_name}}-review.md and docs/reviews/{{spec_name}}-verdict.json (blockers only) and commit. On the first iteration review the whole diff, later only fixes and affected paths. End your final message with exactly one line: VERDICT: APPROVED or VERDICT: CHANGES_REQUESTED."
+        }
+      ]
+    }
+  ]
+}

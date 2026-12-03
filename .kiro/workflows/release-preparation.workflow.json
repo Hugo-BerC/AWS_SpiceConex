@@ -1,0 +1,21 @@
+{
+  "name": "release-preparation",
+  "description": "Prepare a release candidate (version, changelog, dry-run artifacts, checklist) and review it. Never publishes.",
+  "inputs": {
+    "version": "string, for example 0.1.0"
+  },
+  "steps": [
+    {
+      "type": "step",
+      "id": "prepare",
+      "agent": "release-devsecops",
+      "prompt": "Follow .kiro/steering/autonomous-execution.md and .kiro/steering/security.md. Use no AWS credentials and make no AWS calls. Commit in small conventional commits and record the verification you ran in the commit body. Prepare release {{version}} with the release-and-ci-pipeline skill: confirm gates and spikes S1 to S4 status, bump versions, update CHANGELOG.md, verify checksums and SBOM from a dry-run, write docs/release/v{{version}}-checklist.md. Do not tag, publish, run gh release or merge. Commit."
+    },
+    {
+      "type": "step",
+      "id": "review",
+      "agent": "security-reviewer",
+      "prompt": "Follow .kiro/steering/autonomous-execution.md and .kiro/steering/security.md. Use no AWS credentials and make no AWS calls. Commit in small conventional commits and record the verification you ran in the commit body. Review the release changes for {{version}} (workflows, permissions, pinned actions, secrets handling, dependency checks, checksum and SBOM evidence) with the security-review-checklist. Write docs/reviews/release-{{version}}-review.md and a VERDICT line, commit. Preparation summary: {{prepare.output}}"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "name": "aws-integration",
+  "description": "Add or change an AWS call: contract and policy, implementation against fakes, and policy-equals-code verification.",
+  "inputs": {
+    "spec_name": "string, spec directory under .kiro/specs",
+    "capability": "string, for example \"DescribeInstanceInformation pagination\""
+  },
+  "steps": [
+    {
+      "type": "step",
+      "id": "contract",
+      "agent": "aws-ssm-specialist",
+      "prompt": "Follow .kiro/steering/autonomous-execution.md and .kiro/steering/security.md. Use no AWS credentials and make no AWS calls. Commit in small conventional commits and record the verification you ran in the commit body. Capability: {{capability}} (spec {{spec_name}}). Use the ssm-session-and-tunnel-integration and iam-policy-least-privilege skills. Write docs/aws/{{spec_name}}-contract.md (operation, input, pagination, retries, error mapping, IAM action, resource, condition keys, source links, not-verified marks), update policies/ and the docs/11 section 7 table, commit. Use documentation only, no AWS calls."
+    },
+    {
+      "type": "step",
+      "id": "implement",
+      "agent": "rust-backend",
+      "prompt": "Follow .kiro/steering/autonomous-execution.md and .kiro/steering/security.md. Use no AWS credentials and make no AWS calls. Commit in small conventional commits and record the verification you ran in the commit body. Implement the contract from docs/aws/{{spec_name}}-contract.md in crates/aws and the AwsApi port and fake in core. Page every list call, recorded-response adapter tests, no real endpoints. Run fmt, clippy and tests once (report a missing toolchain as a blocker). Commit. Contract summary: {{contract.output}}"
+    },
+    {
+      "type": "step",
+      "id": "verify",
+      "agent": "security-reviewer",
+      "prompt": "Follow .kiro/steering/autonomous-execution.md and .kiro/steering/security.md. Use no AWS credentials and make no AWS calls. Commit in small conventional commits and record the verification you ran in the commit body. Verify that the IAM actions in policies/ equal the AWS calls made in crates/aws for {{capability}} (0 extra, 0 missing), that errors are redacted and tests use no real endpoints. Write docs/reviews/{{spec_name}}-aws-review.md and a VERDICT line, commit. Implementation summary: {{implement.output}}"
+    }
+  ]
+}
