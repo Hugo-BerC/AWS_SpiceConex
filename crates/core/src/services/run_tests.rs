@@ -440,6 +440,10 @@ async fn stop_works_when_audit_is_down() {
     r.sink.set_failing(true);
     assert!(r.sessions.stop(&run).await.unwrap());
     assert_eq!(r.aws.calls().terminate_session, 1);
+    assert!(
+        !r.sessions.take_warnings().is_empty(),
+        "ADR-0009 stop exception: the failed audit write is surfaced"
+    );
 }
 
 #[tokio::test]

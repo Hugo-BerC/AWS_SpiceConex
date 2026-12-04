@@ -3,6 +3,7 @@
 use crate::domain::audit::{AuditEntry, AuditRecord};
 use crate::domain::context::Generation;
 use crate::domain::fleet_inputs::{Ec2Instance, SsmInstance};
+use crate::domain::preflight::Tool;
 use crate::domain::region::Region;
 use crate::error::AppError;
 use crate::secret::Secret;
@@ -208,4 +209,10 @@ pub trait PortProbe: Send + Sync {
     fn connect(&self, port: u16) -> bool;
     /// A free local port chosen by the OS or the fake.
     fn pick_free(&self) -> Result<u16, AppError>;
+}
+/// Runs `<tool> --version` and returns its text output. Real: `exec`. Fake: `FakeToolProbe`.
+/// Blocking, with a short timeout in the real adapter. Never downloads or installs anything.
+pub trait ToolProbe: Send + Sync {
+    /// `Err` when the tool is missing or cannot run. The error text is redacted.
+    fn run_version(&self, tool: Tool) -> Result<String, AppError>;
 }

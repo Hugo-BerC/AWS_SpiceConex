@@ -447,3 +447,99 @@ fn actions_used_lists_all_four_calls() {
         ]
     );
 }
+
+const DENIED_START: &str = "User: arn:aws:sts::123456789012:assumed-role/Dev/alice is not authorized to perform: ssm:StartSession on resource: arn:aws:ec2:us-east-1:123456789012:instance/i-0123456789abcdef0 because no identity-based policy allows the ssm:StartSession action";
+
+#[test]
+fn start_session_denied_has_action_and_resource() {
+    let (aws, _) = adapter(vec![event(
+        400,
+        JSON,
+        format!(r#"{{"__type":"AccessDeniedException","Message":"{DENIED_START}"}}"#),
+    )]);
+    scope!(c, r, scope);
+    let e = run(aws.start_session(&scope, &shell_request()))
+        .err()
+        .unwrap();
+    let d = e.denied_action().unwrap();
+    assert_eq!(d.action, "ssm:StartSession");
+    assert_eq!(
+        d.resource.as_deref(),
+        Some("arn:aws:ec2:us-east-1:123456789012:instance/i-0123456789abcdef0")
+    );
+    let _ = (&c, &r);
+}
+
+#[test]
+fn describe_instance_information_denied_has_action() {
+    let (aws, _) = adapter(vec![event(
+        400,
+        JSON,
+        r#"{"__type":"AccessDeniedException","Message":"User: arn:aws:sts::123456789012:assumed-role/Dev/alice is not authorized to perform: ssm:DescribeInstanceInformation because no identity-based policy allows the ssm:DescribeInstanceInformation action"}"#.to_owned(),
+    )]);
+    scope!(c, r, scope);
+    let e = run(aws.describe_instance_information(&scope, None))
+        .err()
+        .unwrap();
+    let d = e.denied_action().unwrap();
+    assert_eq!(d.action, "ssm:DescribeInstanceInformation");
+    assert_eq!(d.resource, None);
+    let _ = (&c, &r);
+}
+
+#[test]
+fn describe_instances_denied_drops_encoded_message() {
+    let (aws, _) = adapter(vec![event(
+        403,
+        "text/xml",
+        "<Response><Errors><Error><Code>UnauthorizedOperation</Code><Message>You are not authorized to perform this operation. User: arn:aws:sts::123456789012:assumed-role/Dev/alice is not authorized to perform: ec2:DescribeInstances because no identity-based policy allows the ec2:DescribeInstances action. Encoded authorization failure message: ZW5jb2RlZGJsb2I</Message></Error></Errors><RequestID>r-1</RequestID></Response>".to_owned(),
+    )]);
+    scope!(c, r, scope);
+    let e = run(aws.describe_instances(&scope, &["i-0123456789abcdef0".to_owned()]))
+        .err()
+        .unwrap();
+    let d = e.denied_action().unwrap();
+    assert_eq!(d.action, "ec2:DescribeInstances");
+    assert!(!e.detail_redacted.contains("ZW5jb2RlZGJsb2I"));
+    let _ = (&c, &r);
+}
+
+#[test]
+fn denied_unknown_format_is_generic_denied_with_call_action() {
+    let (aws, _) = adapter(vec![event(
+        400,
+        JSON,
+        r#"{"__type":"AccessDeniedException","Message":"Something unexpected happened"}"#
+            .to_owned(),
+    )]);
+    scope!(c, r, scope);
+    let e = run(aws.start_session(&scope, &shell_request()))
+        .err()
+        .unwrap();
+    assert_eq!(e.kind, ErrorKind::AccessDenied);
+    let d = e.denied_action().unwrap();
+    assert_eq!(d.action, "ssm:StartSession");
+    assert_eq!(d.resource, None);
+    let _ = (&c, &r);
+}
+
+#[test]
+fn denied_message_with_access_key_canary_is_redacted() {
+    let (aws, _) = adapter(vec![event(
+        400,
+        JSON,
+        r#"{"__type":"AccessDeniedException","Message":"User: AKIAABCDEFGHIJKLMNOP is not authorized to perform: ssm:StartSession on resource: arn:aws:ec2:us-east-1:123456789012:instance/AKIAABCDEFGHIJKLMNOP"}"#.to_owned(),
+    )]);
+    scope!(c, r, scope);
+    let e = run(aws.start_session(&scope, &shell_request()))
+        .err()
+        .unwrap();
+    let all = format!(
+        "{} {} {:?}",
+        e.user_message,
+        e.detail_redacted,
+        e.denied_action()
+    );
+    assert!(!all.contains("AKIAABCDEFGHIJKLMNOP"));
+    let _ = (&c, &r);
+}

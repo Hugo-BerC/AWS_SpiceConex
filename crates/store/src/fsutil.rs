@@ -1,7 +1,7 @@
 //! Small file helpers shared by the stores. Every directory and file the app creates is
 //! owner-only: 0700 and 0600 on Unix (B34). On Windows `std` cannot set an ACL and this crate
-//! forbids unsafe, so files inherit the per-user data directory ACL (residual risk, backlog B41,
-//! owner check in `docs/release/m3-checklist.md`).
+//! forbids unsafe, so files inherit the per-user data directory ACL (accepted exception, ADR-0011,
+//! backlog B41, owner check in `docs/release/m4-checklist.md`).
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::path::Path;

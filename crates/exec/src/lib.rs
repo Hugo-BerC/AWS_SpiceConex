@@ -6,7 +6,9 @@ pub mod plugin;
 pub mod plugin_output;
 pub mod probe;
 pub mod pty;
+pub mod tool_probe;
 pub use host::ExecHost;
 pub use probe::TcpPortProbe;
+pub use tool_probe::ExecToolProbe;
 /// Name of this crate, used by the scaffold smoke test.
 pub const CRATE_NAME: &str = "exec";

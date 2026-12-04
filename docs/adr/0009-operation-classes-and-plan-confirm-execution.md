@@ -36,3 +36,10 @@ Rules:
 - Run Command (F11) must be built on this flow. It is not a button that calls `SendCommand`.
 - The MVP ships the Access class gates and the audit-first rule. The Execute class machinery ships with F11, but its interfaces (`Plan`, `ConfirmationRequirement`) are defined in `core` now so the audit schema and UI contract do not change later.
 - More dialogs for the user in production contexts. This is the intended cost.
+
+## Exception: `stop` (M4, review finding N1 of M3)
+The audit-first rule has one exception. `stop` (and `stop_all`, which calls it) writes its audit intent **best effort**: if the audit file cannot be written, the session is still terminated. A user must always be able to end a session or tunnel, including when the audit file is full, locked or gone. Compensating controls:
+- The outcome record is still attempted after the `TerminateSession` call.
+- A failed intent write is not silent: it becomes a warning returned by `take_warnings` and shown in the UI. Outcome write failures raise a warning as ADR-0010 states.
+- Starting a session or tunnel keeps the full fail-closed rule. Only ending one is exempt.
+- The exception is tested: `stop` with a failing audit sink terminates the session and returns a warning.
