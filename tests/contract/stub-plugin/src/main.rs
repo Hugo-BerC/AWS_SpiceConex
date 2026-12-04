@@ -1,5 +1,6 @@
 //! Stub of the Session Manager plugin and of `credential_process` for spikes S1, S3 and S4.
 //! Modes: `plugin`, `portforward <port> [--document NAME] [--silent]`, `cred`.
+#![forbid(unsafe_code)]
 use std::io::{self, Read, Write};
 use std::net::TcpListener;
 use std::process::ExitCode;
