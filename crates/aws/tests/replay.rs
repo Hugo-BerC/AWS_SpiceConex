@@ -184,6 +184,22 @@ fn describe_instances_maps_tags_and_state() {
 }
 
 #[test]
+fn describe_instances_without_ids_lists_the_region() {
+    let body = "<DescribeInstancesResponse><requestId>r-1</requestId><reservationSet><item><reservationId>r-1</reservationId><instancesSet><item><instanceId>i-0123456789abcdef0</instanceId><instanceState><code>16</code><name>running</name></instanceState></item></instancesSet></item></reservationSet></DescribeInstancesResponse>";
+    let (aws, replay) = adapter(vec![event(200, "text/xml", body.to_owned())]);
+    scope!(c, r, scope);
+    let found = run(aws.describe_instances(&scope, &[])).unwrap();
+    assert_eq!(found.len(), 1);
+    let sent = replay
+        .actual_requests()
+        .next()
+        .map(|r| String::from_utf8_lossy(r.body().bytes().unwrap_or_default()).into_owned())
+        .unwrap_or_default();
+    assert!(!sent.contains("InstanceId"), "no ID filter is sent: {sent}");
+    let _ = (&c, &r);
+}
+
+#[test]
 fn describe_instances_rejects_more_than_100_ids_before_any_call() {
     let (aws, replay) = adapter(vec![]);
     scope!(c, r, scope);

@@ -2,27 +2,27 @@
 
 Owner agents are defined in `docs/13-agent-and-skill-design.md`. Every task ends with a commit that records the check run. Requirement IDs refer to `requirements.md`.
 
-- [ ] 1. Domain types Context, Region validator, generation counter
+- [x] 1. Domain types Context, Region validator, generation counter
   - Files: crates/core/domain
   - Owner: rust-backend
   - Done when: unit tests green
   - _Requirements: 1.1, 1.2, 1.3, 1.4_
-- [ ] 2. ContextService with FakeAws and FakeCredentials
+- [x] 2. ContextService with FakeAws and FakeCredentials
   - Files: crates/core/services
   - Owner: rust-backend
   - Done when: service tests green
   - _Requirements: 1.1, 1.2_
-- [ ] 3. Secret type and credential refresh logic
+- [x] 3. Secret type and credential refresh logic
   - Files: crates/core, crates/auth
   - Owner: rust-backend
   - Done when: canary and clock tests green
   - _Requirements: 2.1, 2.2, 2.3_
-- [ ] 4. export-credentials adapter and profile discovery
+- [x] 4. export-credentials adapter and profile discovery
   - Files: crates/auth
   - Owner: rust-backend
   - Done when: recorded CLI output tests green
   - _Requirements: 2.1_
-- [ ] 5. sign_in runner with cancel
+- [x] 5. sign_in runner with cancel
   - Files: crates/auth
   - Owner: rust-backend
   - Done when: child process tests with stub aws
@@ -37,7 +37,7 @@ Owner agents are defined in `docs/13-agent-and-skill-design.md`. Every task ends
   - Owner: desktop-ui
   - Done when: component tests
   - _Requirements: 1.1, 3.1_
-- [ ] 8. Map criteria to tests
+- [x] 8. Map criteria to tests
   - Files: docs/reviews/context-and-sign-in-qa.md
   - Owner: qa-engineer
   - Done when: traceability table complete

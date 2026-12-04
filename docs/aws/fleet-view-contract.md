@@ -39,3 +39,5 @@ All text goes through `core::redact` inside the `AppError` constructors.
 1. The `MaxResults` range of `DescribeInstanceInformation` was taken from the API reference as known, not re-read today.
 2. Error code strings above come from SDK conventions. They are exercised with recorded responses, not with a live account (manual checklist `docs/release/m2-checklist.md`).
 3. Whether `UnauthorizedOperation` (EC2) carries the denied action in its message is not relied on. The action is known from the call.
+
+- EC2 listing (M2 layer c): `describe_instances` with no IDs lists every instance in the region (paged by `NextToken`) with the same IAM action `ec2:DescribeInstances`. `FleetService` uses it once per load, then fetches IDs missing from the listing in batches of at most 100. Covered by `describe_instances_without_ids_lists_the_region`.

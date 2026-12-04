@@ -176,6 +176,33 @@ mod tests {
     }
 
     #[test]
+    fn record_schema_is_allow_listed() {
+        let v = serde_json::to_value(chain(1).remove(0)).unwrap_or_default();
+        let mut keys: Vec<&str> = v
+            .as_object()
+            .map(|o| o.keys().map(String::as_str).collect())
+            .unwrap_or_default();
+        keys.sort_unstable();
+        assert_eq!(
+            keys,
+            [
+                "action",
+                "app_version",
+                "class",
+                "context",
+                "error_kind",
+                "hash",
+                "outcome",
+                "prev_hash",
+                "seq",
+                "session_id",
+                "targets",
+                "ts"
+            ]
+        );
+    }
+
+    #[test]
     fn rfc3339_formats_utc() {
         assert_eq!(rfc3339(OffsetDateTime::UNIX_EPOCH), "1970-01-01T00:00:00Z");
     }

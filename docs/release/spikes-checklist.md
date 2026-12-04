@@ -9,3 +9,5 @@ Run by the owner in a sandbox account. Not part of CI. Complements `docs/spikes/
 - [ ] S3: a real expired IAM Identity Center token. Record exit code and stderr, and confirm the `SignInRequired` mapping (exit 255 and `SSO Token` in stderr was seen only for an absent token).
 - [ ] S4: real plugin port forward for both documents. Record the exact "waiting" line and the behaviour on a busy local port.
 - [ ] After the plugin is killed without `TerminateSession`, record how long the session stays open on AWS.
+
+See also: `docs/release/m2-checklist.md` (context, credentials, fleet and audit checks for Milestone 2).
