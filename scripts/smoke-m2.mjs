@@ -1,5 +1,5 @@
 // Milestone 2 smoke test: runs each layer's smoke command in order, fakes only, stops on first failure.
-// Usage: node scripts/smoke-m2.mjs [layer-a]   (no argument runs every implemented layer)
+// Usage: node scripts/smoke-m2.mjs [layer-a|layer-b]   (no argument runs every implemented layer)
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,8 +14,15 @@ const layers = {
     ['dependency rule and core source scan', node, ['scripts/check-deps.mjs']],
     ['aws endpoint scan', node, ['scripts/scan-aws-endpoints.mjs']],
   ],
+  'layer-b': [
+    ['auth adapter with stub aws', 'cargo', ['test', '-p', 'auth', '--', '--test-threads=1']],
+    ['aws adapter with recorded responses (1000 nodes, retry, access denied)', 'cargo', ['test', '-p', 'aws', '--', '--test-threads=1']],
+    ['store audit chain, settings, diagnostic rotation', 'cargo', ['test', '-p', 'store', '--', '--test-threads=1']],
+    ['policy equals code', node, ['--test', 'scripts/policy-matches-code.test.mjs']],
+    ['dependency rule (adapters do not depend on each other)', node, ['scripts/check-deps.mjs']],
+    ['aws endpoint scan', node, ['scripts/scan-aws-endpoints.mjs']],
+  ],
 };
-
 const wanted = process.argv[2];
 if (wanted && !layers[wanted]) {
   process.stderr.write(`unknown layer: ${wanted}\n`);

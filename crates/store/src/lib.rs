@@ -1,22 +1,12 @@
-//! store adapter. Scaffold only: no behaviour yet.
+//! store adapter: settings, hash-chained audit and rotating diagnostic log (docs/10 section 8).
+//! Paths are injected. Resolving OS directories belongs to `app`.
 #![forbid(unsafe_code)]
 
-/// Name of this crate, used by the scaffold smoke test.
-pub const CRATE_NAME: &str = "store";
+mod audit;
+mod diagnostic;
+mod fsutil;
+mod settings;
 
-/// Error returned by every entry point until the adapter is implemented.
-pub fn not_implemented() -> core::error::AppError {
-    core::error::AppError::internal("not implemented")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn crate_links_core() {
-        assert_eq!(CRATE_NAME, "store");
-        let e = not_implemented();
-        assert!(!e.recoverable);
-    }
-}
+pub use audit::FileAuditSink;
+pub use diagnostic::{sdk_filter, DiagnosticLog, Level};
+pub use settings::{FileSettingsStore, LoadedSettings, Settings};
