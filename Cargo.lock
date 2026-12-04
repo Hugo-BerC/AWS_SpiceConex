@@ -16,7 +16,11 @@ dependencies = [
  "aws",
  "core",
  "exec",
+ "serde_json",
  "store",
+ "time",
+ "tokio",
+ "tokio-util",
 ]
 
 [[package]]

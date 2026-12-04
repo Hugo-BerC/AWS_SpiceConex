@@ -7,7 +7,9 @@ mod credentials;
 pub use audit::MemoryAudit;
 pub use aws::{CallCounts, FakeAws};
 pub use clock::FakeClock;
-pub use credentials::FakeCredentials;
+pub use credentials::{
+    FakeCredentials, CANARY_ACCESS_KEY_ID, CANARY_SECRET_KEY, CANARY_SESSION_TOKEN,
+};
 
 use std::sync::{Mutex, MutexGuard};
 

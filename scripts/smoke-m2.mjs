@@ -1,5 +1,5 @@
 // Milestone 2 smoke test: runs each layer's smoke command in order, fakes only, stops on first failure.
-// Usage: node scripts/smoke-m2.mjs [layer-a|layer-b]   (no argument runs every implemented layer)
+// Usage: node scripts/smoke-m2.mjs [layer-a|layer-b|layer-c]   (no argument runs every implemented layer)
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,6 +20,13 @@ const layers = {
     ['store audit chain, settings, diagnostic rotation', 'cargo', ['test', '-p', 'store', '--', '--test-threads=1']],
     ['policy equals code', node, ['--test', 'scripts/policy-matches-code.test.mjs']],
     ['dependency rule (adapters do not depend on each other)', node, ['scripts/check-deps.mjs']],
+    ['aws endpoint scan', node, ['scripts/scan-aws-endpoints.mjs']],
+  ],
+  'layer-c': [
+    ['services with fakes (context, fleet 1000 nodes, audit fail-closed)', 'cargo', ['test', '-p', 'core', '--features', 'fakes', 'services', '--', '--test-threads=1']],
+    ['canary suite and redaction mutation check', 'cargo', ['test', '-p', 'app', '--test', 'canary', '--test', 'canary_mutation', '--', '--test-threads=1']],
+    ['smoke flows: context, fleet, audit', 'cargo', ['test', '-p', 'app', '--test', 'smoke_m2', '--', '--nocapture', '--test-threads=1']],
+    ['dependency rule and core source scan', node, ['scripts/check-deps.mjs']],
     ['aws endpoint scan', node, ['scripts/scan-aws-endpoints.mjs']],
   ],
 };

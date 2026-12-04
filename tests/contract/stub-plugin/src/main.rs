@@ -171,8 +171,22 @@ fn aws_login_mode(args: &[String]) -> ExitCode {
     }
 }
 
+/// When STUB_ARGV_LOG names a file, append this process's argument vector (canary tests read it).
+fn log_argv(args: &[String]) {
+    if let Some(path) = std::env::var_os("STUB_ARGV_LOG") {
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+        {
+            let _ = writeln!(f, "{}", args.join(" "));
+        }
+    }
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    log_argv(&args);
     match args.first().map(String::as_str) {
         Some("plugin") => plugin_mode(),
         Some("portforward") => portforward_mode(&args[1..]),
