@@ -56,3 +56,19 @@ cargo test -p exec --test spike_s1_pty --test spike_s3_export_credentials --test
 cd ui && npm ci --ignore-scripts && npx playwright install chromium webkit && npm run spike:s2
 ```
 
+
+## Scaffold dependencies (FEAT-002)
+
+| Dependency | Where | Why |
+|---|---|---|
+| `zeroize` 1 | `crates/core` | `Secret<T>` zeroises on drop (tech-standards). No smaller way to guarantee the write is not optimised away. |
+| `react`, `react-dom` | `ui` | Fixed by ADR-0001. |
+| `vite`, `@vitejs/plugin-react` | `ui` dev | Fixed by ADR-0001 (build and dev server). |
+| `typescript` | `ui` dev | Strict mode required by tech-standards. |
+| `eslint`, `@eslint/js`, `typescript-eslint`, `eslint-plugin-react-hooks`, `globals` | `ui` dev | Lint gate (flat config, `no-explicit-any` error). |
+| `prettier` | `ui` dev | Format gate. |
+| `vitest`, `jsdom`, `@testing-library/react`, `@testing-library/jest-dom` | `ui` dev | Component tests with no browser (testing-strategy). |
+
+No new Rust crates beyond `zeroize`. Tauri is not added in M1. `cargo deny check` and `cargo audit` pass with the committed `Cargo.lock`; `npm audit --audit-level=high` reports 0 vulnerabilities.
+
+Note: Node 24 does not expand a directory argument, so `node --test scripts/` fails with "test failed" at `scripts:1:1`. Use `node --test "scripts/*.test.mjs"` (29 tests pass).

@@ -9,6 +9,31 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
+name = "app"
+version = "0.0.0"
+dependencies = [
+ "auth",
+ "aws",
+ "core",
+ "exec",
+ "store",
+]
+
+[[package]]
+name = "auth"
+version = "0.0.0"
+dependencies = [
+ "core",
+]
+
+[[package]]
+name = "aws"
+version = "0.0.0"
+dependencies = [
+ "core",
+]
+
+[[package]]
 name = "bitflags"
 version = "1.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -35,6 +60,9 @@ checksum = "fd16c4719339c4530435d38e511904438d07cce7950afa3718a84ac36c10e89e"
 [[package]]
 name = "core"
 version = "0.0.0"
+dependencies = [
+ "zeroize",
+]
 
 [[package]]
 name = "downcast-rs"
@@ -186,6 +214,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dc6fe69c597f9c37bfeeeeeb33da3530379845f10be461a66d16d03eca2ded77"
 
 [[package]]
+name = "store"
+version = "0.0.0"
+dependencies = [
+ "core",
+]
+
+[[package]]
 name = "stub-plugin"
 version = "0.0.0"
 dependencies = [
@@ -284,3 +319,9 @@ checksum = "80d0f4e272c85def139476380b12f9ac60926689dd2e01d4923222f40580869d"
 dependencies = [
  "winapi",
 ]
+
+[[package]]
+name = "zeroize"
+version = "1.9.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"

@@ -1,0 +1,16 @@
+[package]
+name = "app"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+core = { path = "../core" }
+aws = { path = "../aws" }
+auth = { path = "../auth" }
+exec = { path = "../exec" }
+store = { path = "../store" }
+
+[lints]
+workspace = true
