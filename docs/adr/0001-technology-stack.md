@@ -48,3 +48,16 @@ Reopen this ADR, with Electron + TypeScript as the default fallback, if any of t
 - CI needs Windows, macOS and Linux runners, signing credentials and webview dependencies (WebView2, WKWebView, WebKitGTK).
 - The Rust core stays free of Tauri types so it can back a CLI later.
 - Dependency policy: `cargo deny`, `cargo audit`, lockfiles committed, SBOM and provenance on release.
+
+## Evidence (Milestone 1 spikes, Windows, 2026-12-03)
+
+Full detail: `docs/spikes/m1-spike-report.md`. Status of this ADR is unchanged. Stub-based, no AWS calls.
+
+| Spike | Windows result | macOS and Linux |
+|---|---|---|
+| S1 | `portable-pty` hosts a stub plugin with the response in the environment only, resize observed, Ctrl+C ends the child under ConPTY. ConPTY needs the host to answer `ESC [ 6 n`. | pending CI |
+| S2 | xterm.js DOM renderer, 10 MiB at 7.75 MB/s in msedge | pending CI (webkit) |
+| S3 | `credential_process` profile exports the four keys with exit 0. Absent SSO token gives exit 255. | pending CI |
+| S4 | Waiting line and probe fallback work for both port-forward documents. Busy port fails before Ready. | pending CI |
+
+No revisit trigger is met on Windows. Real-plugin, real-webview and role-chain checks stay manual (`docs/release/spikes-checklist.md`).
