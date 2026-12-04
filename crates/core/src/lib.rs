@@ -6,6 +6,7 @@ pub mod error;
 pub mod ports;
 pub mod redact;
 pub mod secret;
+pub mod services;
 
 #[cfg(feature = "fakes")]
 pub mod fakes;

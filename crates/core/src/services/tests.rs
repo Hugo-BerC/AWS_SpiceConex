@@ -1,0 +1,354 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+use super::audit::{AuditRequest, AuditService};
+use super::context::ContextService;
+use super::fleet::FleetService;
+use crate::domain::audit::{verify_chain, AuditAction, OpClass, Outcome};
+use crate::domain::fleet_inputs::{Ec2Instance, SsmInstance};
+use crate::domain::patterns::ContextPatterns;
+use crate::domain::readiness::{PingStatus, Readiness};
+use crate::error::ErrorKind;
+use crate::fakes::{FakeAws, FakeClock, FakeCredentials, MemoryAudit};
+use crate::ports::{Clock, Identity, ProfileInfo, ProfileKind};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use time::{Duration, OffsetDateTime};
+use tokio_util::sync::CancellationToken;
+
+type Ctx = ContextService<FakeAws, FakeCredentials, MemoryAudit, FakeClock>;
+
+struct Rig {
+    aws: Arc<FakeAws>,
+    creds: Arc<FakeCredentials>,
+    sink: Arc<MemoryAudit>,
+    clock: Arc<FakeClock>,
+    ctx: Ctx,
+    fleet: FleetService<FakeAws>,
+}
+
+fn identity() -> Identity {
+    Identity {
+        account_id: "123456789012".to_owned(),
+        principal_arn: "arn:aws:sts::123456789012:assumed-role/Dev/alice".to_owned(),
+    }
+}
+
+fn profiles() -> Vec<ProfileInfo> {
+    let p = |name: &str, kind| ProfileInfo {
+        name: name.to_owned(),
+        kind,
+    };
+    vec![
+        p("dev", ProfileKind::Sso),
+        p("mfa", ProfileKind::MfaUnsupported),
+    ]
+}
+
+fn ssm(i: usize) -> SsmInstance {
+    SsmInstance {
+        id: format!("i-{i:017x}"),
+        ping: PingStatus::Online,
+        agent_version: None,
+        platform: None,
+        computer_name: None,
+        ip_address: None,
+    }
+}
+
+fn ec2(id: &str, state: &str) -> Ec2Instance {
+    Ec2Instance {
+        id: id.to_owned(),
+        state: state.to_owned(),
+        private_ip: Some("10.0.0.1".to_owned()),
+        tags: BTreeMap::new(),
+    }
+}
+
+fn rig_with(aws: FakeAws, patterns: ContextPatterns) -> Rig {
+    let aws = Arc::new(aws);
+    let creds = Arc::new(FakeCredentials::new(profiles()));
+    let sink = Arc::new(MemoryAudit::new());
+    let clock = Arc::new(FakeClock::new(
+        OffsetDateTime::UNIX_EPOCH + Duration::days(1),
+    ));
+    let audit = Arc::new(AuditService::new(sink.clone(), clock.clone()));
+    let ctx = ContextService::new(aws.clone(), creds.clone(), audit, clock.clone(), patterns);
+    let fleet = FleetService::new(aws.clone());
+    Rig {
+        aws,
+        creds,
+        sink,
+        clock,
+        ctx,
+        fleet,
+    }
+}
+
+fn rig() -> Rig {
+    rig_with(FakeAws::new(identity()), ContextPatterns::default())
+}
+
+fn fleet_aws(n: usize, with_ec2: bool) -> FakeAws {
+    let mut aws = FakeAws::new(identity());
+    let all: Vec<SsmInstance> = (0..n).map(ssm).collect();
+    aws.ssm_pages = all.chunks(50).map(<[SsmInstance]>::to_vec).collect();
+    if with_ec2 {
+        aws.ec2_instances = all.iter().map(|s| ec2(&s.id, "running")).collect();
+    }
+    aws
+}
+
+#[tokio::test]
+async fn context_shows_identity() {
+    let patterns = ContextPatterns {
+        production: vec!["123456789012".to_owned()],
+        read_only: Vec::new(),
+    };
+    let r = rig_with(FakeAws::new(identity()), patterns);
+    let c = r.ctx.select_context("dev", "us-east-1").await.unwrap();
+    assert_eq!(c.account_id, "123456789012");
+    assert_eq!(c.principal_arn, identity().principal_arn);
+    assert_eq!(c.region.as_str(), "us-east-1");
+    assert!(c.production && !c.read_only);
+    assert_eq!(r.ctx.current(), Some(c));
+    let recs = r.sink.snapshot();
+    assert_eq!(recs.len(), 1);
+    assert_eq!(recs[0].entry.action, AuditAction::ContextSelected);
+    assert_eq!(recs[0].entry.outcome, Outcome::Success);
+}
+
+#[tokio::test]
+async fn stale_generation_dropped() {
+    let r = rig_with(fleet_aws(120, true), ContextPatterns::default());
+    r.ctx.select_context("dev", "us-east-1").await.unwrap();
+    let old = r.ctx.session().await.unwrap();
+    let loaded = r.fleet.load_session(&old).await.unwrap();
+    assert_eq!(loaded.map(|s| s.rows.len()), Some(120));
+    assert!(r.fleet.current(&r.ctx.gate()).is_some());
+    r.ctx.select_context("dev", "eu-west-1").await.unwrap();
+    assert!(r.fleet.current(&r.ctx.gate()).is_none(), "fleet cleared");
+    let late = r.fleet.load_session(&old).await.unwrap();
+    assert!(
+        late.is_none(),
+        "late result from the old generation is dropped"
+    );
+    assert!(r.fleet.current(&r.ctx.gate()).is_none());
+}
+
+#[tokio::test]
+async fn unknown_profile_rejected() {
+    let r = rig();
+    let e = r.ctx.select_context("nope", "us-east-1").await.err();
+    assert_eq!(e.map(|e| e.kind), Some(ErrorKind::Validation));
+    assert_eq!(r.creds.resolve_calls(), 0);
+    assert_eq!(r.aws.calls().identity, 0);
+}
+
+#[tokio::test]
+async fn region_validator_5_cases() {
+    let r = rig();
+    assert!(r.ctx.select_context("dev", "us-east-1").await.is_ok());
+    let long = format!("us-{}-1", "a".repeat(59));
+    for bad in ["us-east", "US-EAST-1", "", long.as_str()] {
+        let e = r.ctx.select_context("dev", bad).await.err();
+        assert_eq!(e.map(|e| e.kind), Some(ErrorKind::Validation), "{bad}");
+    }
+    assert_eq!(r.aws.calls().identity, 1, "bad regions make no AWS call");
+}
+
+#[tokio::test]
+async fn mfa_profile_unsupported() {
+    let r = rig();
+    let e = r.ctx.select_context("mfa", "us-east-1").await.err();
+    assert_eq!(e.map(|e| e.kind), Some(ErrorKind::Unsupported));
+    assert_eq!(r.creds.resolve_calls(), 0);
+}
+
+#[tokio::test]
+async fn refresh_before_expiry() {
+    let r = rig();
+    let t0 = r.clock.now();
+    r.creds.set_expiration(Some(t0 + Duration::hours(1)));
+    r.ctx.select_context("dev", "us-east-1").await.unwrap();
+    assert_eq!(r.creds.resolve_calls(), 1);
+    r.clock.advance(Duration::minutes(30));
+    r.ctx.session().await.unwrap();
+    assert_eq!(
+        r.creds.resolve_calls(),
+        1,
+        "no refresh with 30 minutes left"
+    );
+    r.clock.advance(Duration::minutes(26));
+    r.ctx.session().await.unwrap();
+    assert_eq!(
+        r.creds.resolve_calls(),
+        2,
+        "exactly 1 refresh at 4 minutes left"
+    );
+}
+
+#[tokio::test]
+async fn account_change_invalidates() {
+    let r = rig();
+    let t0 = r.clock.now();
+    r.creds.set_expiration(Some(t0 + Duration::hours(1)));
+    r.ctx.select_context("dev", "us-east-1").await.unwrap();
+    r.aws.set_identity(Identity {
+        account_id: "999999999999".to_owned(),
+        principal_arn: "arn:aws:sts::999999999999:assumed-role/Other/bob".to_owned(),
+    });
+    r.clock.advance(Duration::minutes(56));
+    let e = r.ctx.session().await.err();
+    assert_eq!(e.map(|e| e.kind), Some(ErrorKind::ContextInvalidated));
+    assert!(r.ctx.current().is_none(), "context cleared");
+    assert!(r.fleet.current(&r.ctx.gate()).is_none());
+    assert_eq!(verify_chain(&r.sink.snapshot()), Ok(()));
+}
+
+#[tokio::test]
+async fn sign_in_then_resolve() {
+    let r = rig();
+    r.creds.set_expired(true);
+    let e = r.ctx.select_context("dev", "us-east-1").await.err();
+    assert_eq!(e.map(|e| e.kind), Some(ErrorKind::SignInRequired));
+    assert!(r.ctx.current().is_none());
+    r.ctx
+        .sign_in("dev", &CancellationToken::new())
+        .await
+        .unwrap();
+    assert!(r.ctx.select_context("dev", "us-east-1").await.is_ok());
+    assert_eq!(r.creds.sign_in_calls(), 1);
+    let outcomes: Vec<Outcome> = r.sink.snapshot().iter().map(|x| x.entry.outcome).collect();
+    assert!(outcomes.starts_with(&[Outcome::Failure, Outcome::Intent, Outcome::Success]));
+}
+
+#[tokio::test]
+async fn sign_in_cancel_reports_cancelled() {
+    let r = rig();
+    let t = CancellationToken::new();
+    t.cancel();
+    let e = r.ctx.sign_in("dev", &t).await.err();
+    assert_eq!(e.map(|e| e.kind), Some(ErrorKind::Cancelled));
+    let last = r.sink.snapshot().pop().map(|x| x.entry.outcome);
+    assert_eq!(last, Some(Outcome::Cancelled));
+}
+
+#[tokio::test]
+async fn fleet_paginates_1000() {
+    let r = rig_with(fleet_aws(1000, true), ContextPatterns::default());
+    r.ctx.select_context("dev", "us-east-1").await.unwrap();
+    let snap = r.fleet.load(&r.ctx).await.unwrap().unwrap();
+    assert_eq!(snap.rows.len(), 1000);
+    assert_eq!(snap.ssm_calls, 20);
+    assert!(snap.rows.iter().all(|n| n.readiness == Readiness::Ready));
+}
+
+#[tokio::test]
+async fn ec2_batches_of_100() {
+    // Listing covers every node: well under 10 calls.
+    let r = rig_with(fleet_aws(1000, true), ContextPatterns::default());
+    r.ctx.select_context("dev", "us-east-1").await.unwrap();
+    let snap = r.fleet.load(&r.ctx).await.unwrap().unwrap();
+    assert!(snap.ec2_calls <= 10);
+    // Listing misses every node: 1 listing plus 10 batches of 100 IDs.
+    let r = rig_with(fleet_aws(1000, false), ContextPatterns::default());
+    r.ctx.select_context("dev", "us-east-1").await.unwrap();
+    let snap = r.fleet.load(&r.ctx).await.unwrap().unwrap();
+    assert_eq!(snap.ec2_calls, 11);
+}
+
+#[tokio::test]
+async fn unmanaged_and_hybrid_rows() {
+    let mut aws = FakeAws::new(identity());
+    let mut hybrid = ssm(1);
+    hybrid.id = "mi-0123456789abcdef0".to_owned();
+    aws.ssm_pages = vec![vec![ssm(0), hybrid]];
+    aws.ec2_instances = vec![
+        ec2(&ssm(0).id, "running"),
+        ec2("i-0unmanaged0000000", "running"),
+    ];
+    let r = rig_with(aws, ContextPatterns::default());
+    r.ctx.select_context("dev", "us-east-1").await.unwrap();
+    let snap = r.fleet.load(&r.ctx).await.unwrap().unwrap();
+    assert_eq!(snap.rows.len(), 3);
+    assert!(snap
+        .rows
+        .iter()
+        .any(|n| !n.managed && !n.cause_checklist.is_empty()));
+    assert!(snap
+        .rows
+        .iter()
+        .any(|n| n.id.starts_with("mi-") && n.ec2.is_none()));
+}
+
+#[tokio::test]
+async fn ssm_access_denied_degrades_unknown() {
+    let mut aws = FakeAws::new(identity());
+    aws.deny_ssm = true;
+    aws.ec2_instances = vec![
+        ec2("i-0aaaaaaaaaaaaaaaa", "running"),
+        ec2("i-0bbbbbbbbbbbbbbbb", "running"),
+        ec2("i-0cccccccccccccccc", "stopped"),
+    ];
+    let r = rig_with(aws, ContextPatterns::default());
+    r.ctx.select_context("dev", "us-east-1").await.unwrap();
+    let snap = r.fleet.load(&r.ctx).await.unwrap().unwrap();
+    assert_eq!(snap.rows.len(), 2);
+    assert!(snap.rows.iter().all(|n| n.readiness == Readiness::Unknown));
+    assert_eq!(snap.warnings.len(), 1);
+    assert_eq!(snap.warnings[0].action, "ssm:DescribeInstanceInformation");
+    assert!(snap.warnings[0]
+        .message
+        .contains("ssm:DescribeInstanceInformation"));
+}
+
+#[tokio::test]
+async fn ec2_access_denied_keeps_ssm_rows() {
+    let mut aws = fleet_aws(3, true);
+    aws.deny_ec2 = true;
+    let r = rig_with(aws, ContextPatterns::default());
+    r.ctx.select_context("dev", "us-east-1").await.unwrap();
+    let snap = r.fleet.load(&r.ctx).await.unwrap().unwrap();
+    assert_eq!(snap.rows.len(), 3);
+    assert!(snap.rows.iter().all(|n| n.ec2.is_none()));
+    assert_eq!(snap.warnings[0].action, "ec2:DescribeInstances");
+}
+
+#[tokio::test]
+async fn call_counter_matches_fake() {
+    let r = rig_with(fleet_aws(230, true), ContextPatterns::default());
+    r.ctx.select_context("dev", "us-east-1").await.unwrap();
+    let snap = r.fleet.load(&r.ctx).await.unwrap().unwrap();
+    let c = r.aws.calls();
+    assert_eq!((snap.ssm_calls, snap.ec2_calls), (c.ssm, c.ec2));
+}
+
+#[tokio::test]
+async fn audit_intent_fails_closed() {
+    let r = rig();
+    r.sink.set_failing(true);
+    let audit = AuditService::new(r.sink.clone(), r.clock.clone());
+    let req = AuditRequest::new(AuditAction::SessionStart, OpClass::Access);
+    let e = audit.record_intent(req).await.err();
+    assert_eq!(e.map(|e| e.kind), Some(ErrorKind::AuditUnavailable));
+    // sign-in must not start when its intent cannot be recorded
+    let e = r.ctx.sign_in("dev", &CancellationToken::new()).await.err();
+    assert_eq!(e.map(|e| e.kind), Some(ErrorKind::AuditUnavailable));
+    assert_eq!(r.creds.sign_in_calls(), 0);
+    // a context is not installed if its audit record cannot be written
+    let e = r.ctx.select_context("dev", "us-east-1").await.err();
+    assert_eq!(e.map(|e| e.kind), Some(ErrorKind::AuditUnavailable));
+    assert!(r.ctx.current().is_none());
+}
+
+#[tokio::test]
+async fn audit_verify_reports_position() {
+    let r = rig();
+    for _ in 0..4 {
+        r.ctx.select_context("dev", "us-east-1").await.unwrap();
+    }
+    let audit = AuditService::new(r.sink.clone(), r.clock.clone());
+    assert_eq!(audit.verify().await.unwrap(), Ok(()));
+    r.sink
+        .with_records(|v| v[2].entry.targets = vec!["x".to_owned()]);
+    assert_eq!(audit.verify().await.unwrap(), Err(2));
+}

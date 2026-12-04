@@ -1,0 +1,103 @@
+//! `AuditService`: intent before the action (fail closed), outcome after.
+use crate::domain::audit::{
+    rfc3339, verify_chain, AuditAction, AuditContext, AuditEntry, AuditRecord, OpClass, Outcome,
+};
+use crate::domain::context::Context;
+use crate::error::{AppError, ErrorKind};
+use crate::ports::{AuditSink, Clock};
+use std::sync::Arc;
+
+/// What happened, before it is stamped and chained. Targets and IDs only, never free text.
+#[derive(Debug, Clone)]
+pub struct AuditRequest {
+    pub context: Option<AuditContext>,
+    pub action: AuditAction,
+    pub class: OpClass,
+    pub targets: Vec<String>,
+    pub session_id: Option<String>,
+}
+
+impl AuditRequest {
+    pub fn new(action: AuditAction, class: OpClass) -> Self {
+        Self {
+            context: None,
+            action,
+            class,
+            targets: Vec::new(),
+            session_id: None,
+        }
+    }
+
+    pub fn with_context(mut self, ctx: &Context) -> Self {
+        self.context = Some(audit_context(ctx));
+        self
+    }
+}
+
+pub fn audit_context(ctx: &Context) -> AuditContext {
+    AuditContext {
+        profile: ctx.profile.as_str().to_owned(),
+        account_id: ctx.account_id.clone(),
+        region: ctx.region.as_str().to_owned(),
+        principal_arn: ctx.principal_arn.clone(),
+    }
+}
+
+pub struct AuditService<S, K> {
+    sink: Arc<S>,
+    clock: Arc<K>,
+}
+
+impl<S: AuditSink, K: Clock> AuditService<S, K> {
+    pub fn new(sink: Arc<S>, clock: Arc<K>) -> Self {
+        Self { sink, clock }
+    }
+
+    /// Write the intent record. Fails closed: on error the caller must not start the action.
+    pub async fn record_intent(&self, req: AuditRequest) -> Result<AuditRecord, AppError> {
+        self.write(req, Outcome::Intent, None).await
+    }
+
+    pub async fn record_outcome(
+        &self,
+        req: AuditRequest,
+        outcome: Outcome,
+        error_kind: Option<ErrorKind>,
+    ) -> Result<AuditRecord, AppError> {
+        self.write(req, outcome, error_kind).await
+    }
+
+    /// `Ok(Err(i))` is the index of the first bad record.
+    pub async fn verify(&self) -> Result<Result<(), usize>, AppError> {
+        let all = self.sink.read_all().await.map_err(unavailable)?;
+        Ok(verify_chain(&all))
+    }
+
+    async fn write(
+        &self,
+        req: AuditRequest,
+        outcome: Outcome,
+        error_kind: Option<ErrorKind>,
+    ) -> Result<AuditRecord, AppError> {
+        let entry = AuditEntry {
+            ts: rfc3339(self.clock.now()),
+            app_version: env!("CARGO_PKG_VERSION").to_owned(),
+            context: req.context,
+            action: req.action,
+            class: req.class,
+            targets: req.targets,
+            session_id: req.session_id,
+            outcome,
+            error_kind,
+        };
+        self.sink.append(entry).await.map_err(unavailable)
+    }
+}
+
+fn unavailable(e: AppError) -> AppError {
+    if e.kind == ErrorKind::AuditUnavailable {
+        e
+    } else {
+        AppError::audit_unavailable(&e.detail_redacted)
+    }
+}

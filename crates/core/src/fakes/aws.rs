@@ -21,6 +21,7 @@ pub struct FakeAws {
     pub deny_ssm: bool,
     pub deny_ec2: bool,
     pub identity_error: Mutex<Option<AppError>>,
+    identity_override: Mutex<Option<Identity>>,
     identity_calls: AtomicUsize,
     ssm_calls: AtomicUsize,
     ec2_calls: AtomicUsize,
@@ -35,6 +36,7 @@ impl FakeAws {
             deny_ssm: false,
             deny_ec2: false,
             identity_error: Mutex::new(None),
+            identity_override: Mutex::new(None),
             identity_calls: AtomicUsize::new(0),
             ssm_calls: AtomicUsize::new(0),
             ec2_calls: AtomicUsize::new(0),
@@ -54,6 +56,10 @@ impl FakeAws {
         *lock(&self.identity_error) = err;
     }
 
+    /// Change the identity returned from now on (account change after refresh).
+    pub fn set_identity(&self, identity: Identity) {
+        *lock(&self.identity_override) = Some(identity);
+    }
     pub fn set_identity_account(&mut self, account_id: &str) {
         self.identity.account_id = account_id.to_owned();
     }
@@ -65,7 +71,9 @@ impl AwsApi for FakeAws {
         if let Some(e) = lock(&self.identity_error).clone() {
             return Err(e);
         }
-        Ok(self.identity.clone())
+        Ok(lock(&self.identity_override)
+            .clone()
+            .unwrap_or_else(|| self.identity.clone()))
     }
 
     async fn describe_instance_information(

@@ -4,5 +4,6 @@ pub mod context;
 pub mod fleet;
 pub mod fleet_inputs;
 pub mod node;
+pub mod patterns;
 pub mod readiness;
 pub mod region;

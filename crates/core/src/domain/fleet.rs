@@ -65,6 +65,26 @@ pub fn join(ssm: &[SsmInstance], ec2: &[Ec2Instance]) -> Vec<Node> {
     rows
 }
 
+/// Rows for running EC2 instances when SSM data is unavailable (AccessDenied). Readiness is
+/// `Unknown`: the app does not know whether the node is managed, so actions stay enabled.
+pub fn unknown_rows(ec2: &[Ec2Instance]) -> Vec<Node> {
+    ec2.iter()
+        .filter(|e| e.is_running())
+        .map(|e| Node {
+            id: e.id.clone(),
+            kind: NodeKind::Ec2,
+            name: e.name().map(str::to_owned),
+            managed: false,
+            readiness: Readiness::Unknown,
+            agent_version: None,
+            platform: None,
+            ip_address: e.private_ip.clone(),
+            ec2: Some(details(e)),
+            cause_checklist: Vec::new(),
+        })
+        .collect()
+}
+
 fn details(e: &Ec2Instance) -> Ec2Details {
     Ec2Details {
         state: e.state.clone(),

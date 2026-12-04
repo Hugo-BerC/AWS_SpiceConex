@@ -149,16 +149,13 @@ impl AwsApi for SdkAws {
         if instance_ids.len() > EC2_MAX_IDS {
             return Err(AppError::validation("At most 100 instance IDs per request"));
         }
-        if instance_ids.is_empty() {
-            return Ok(Vec::new());
-        }
         let client = aws_sdk_ec2::Client::new(&self.sdk_config(scope));
         let mut found = Vec::new();
         let mut token: Option<String> = None;
         loop {
             let out = client
                 .describe_instances()
-                .set_instance_ids(Some(instance_ids.to_vec()))
+                .set_instance_ids((!instance_ids.is_empty()).then(|| instance_ids.to_vec()))
                 .set_next_token(token.take())
                 .send()
                 .await
