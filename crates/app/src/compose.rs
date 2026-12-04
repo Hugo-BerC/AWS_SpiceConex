@@ -1,15 +1,17 @@
 //! Composition of the services over their ports (no Tauri). The Tauri shell (backlog B40) calls
 //! `wire` with the real adapters; the smoke tests call it with fakes and the stub plugin, and
 //! `demo::demo_runtime` calls it with fakes only.
-use core::domain::patterns::ContextPatterns;
-use core::domain::preflight::ConnectGate;
-use core::ports::{AuditSink, AwsApi, Clock, CredentialSource, PortProbe, ProcessHost, ToolProbe};
-use core::services::audit::AuditService;
-use core::services::context::ContextService;
-use core::services::fleet::FleetService;
-use core::services::preflight::PreflightService;
-use core::services::session::SessionService;
-use core::services::tunnel::TunnelService;
+use spice_core::domain::patterns::ContextPatterns;
+use spice_core::domain::preflight::ConnectGate;
+use spice_core::ports::{
+    AuditSink, AwsApi, Clock, CredentialSource, PortProbe, ProcessHost, ToolProbe,
+};
+use spice_core::services::audit::AuditService;
+use spice_core::services::context::ContextService;
+use spice_core::services::fleet::FleetService;
+use spice_core::services::preflight::PreflightService;
+use spice_core::services::session::SessionService;
+use spice_core::services::tunnel::TunnelService;
 use std::sync::Arc;
 use store::Settings;
 use time::OffsetDateTime;

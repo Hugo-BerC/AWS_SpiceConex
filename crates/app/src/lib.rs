@@ -1,17 +1,23 @@
-//! Composition root. Scaffold only: Tauri is added after Milestone 1.
+//! Composition root and the Tauri 2 shell (docs/10 sections 2 and 6). The logic of every command
+//! lives in `api` and is tested without a window. `commands` and `shell` are the thin Tauri layer.
 #![forbid(unsafe_code)]
-
+pub mod api;
+pub mod command_names;
+pub mod commands;
 pub mod compose;
 pub mod demo;
+pub mod dto;
 pub mod paths;
-
+pub mod selfcheck;
+pub mod shell;
+pub mod startup;
+pub mod state;
 fn crate_of<T>() -> &'static str {
     std::any::type_name::<T>()
         .split("::")
         .next()
         .unwrap_or_default()
 }
-
 /// Names of the crates this root composes, taken from one real type of each adapter.
 pub fn composed_crates() -> [&'static str; 4] {
     [
@@ -21,7 +27,6 @@ pub fn composed_crates() -> [&'static str; 4] {
         exec::CRATE_NAME,
     ]
 }
-
 #[cfg(test)]
 mod tests {
     #[test]

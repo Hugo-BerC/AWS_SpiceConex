@@ -1,5 +1,5 @@
-// Milestone 4 smoke test (layer c): production gates, preflight, demo mode, AccessDenied mapping and the
-// policy review, all with fakes. No AWS, no credentials, no real plugin, no network.
+// Milestone 4 smoke test: production gates, preflight, demo mode, AccessDenied mapping, the policy review,
+// the command allowlist, the UI component tests and a headless boot of the demo wiring, all with fakes. No AWS, no credentials, no real plugin, no network.
 // Usage: node scripts/smoke-m4.mjs
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
@@ -17,11 +17,15 @@ const steps = [
   ['preflight no-download scan', node, ['scripts/scan-preflight-no-download.mjs']],
   ['dependency rule and core source scan', node, ['scripts/check-deps.mjs']],
   ['aws endpoint scan', node, ['scripts/scan-aws-endpoints.mjs']],
+  ['command logic through the same functions the Tauri handlers call (demo runtime)', 'cargo', ['test', '-p', 'app', '--test', 'commands', '--test', 'ipc_allowlist', '--', '--nocapture', '--test-threads=1']],
+  ['UI component tests (production banner, data clearing, hostile text, dialogs)', node, ['node_modules/vitest/vitest.mjs', 'run'], 'ui'],
+  ['UI build (the shell embeds ui/dist)', node, ['node_modules/vite/bin/vite.js', 'build'], 'ui'],
+  ['headless boot of the demo wiring (no window, no network)', 'cargo', ['run', '--quiet', '-p', 'app', '--', '--self-check']],
 ];
 const out = (s) => process.stdout.write(`${s}\n`);
-for (const [label, cmd, args] of steps) {
+for (const [label, cmd, args, dir] of steps) {
   out(`\n== ${label}\n$ ${[cmd, ...args].join(' ')}`);
-  const r = spawnSync(cmd, args, { cwd: root, encoding: 'utf8', shell: false });
+  const r = spawnSync(cmd, args, { cwd: dir ? join(root, dir) : root, encoding: 'utf8', shell: false });
   const text = r.status === 0 ? (r.stdout ?? '') : `${r.stdout ?? ''}${r.stderr ?? ''}`;
   out(text.trim().split('\n').slice(-25).join('\n'));
   if (r.status !== 0) {
@@ -30,4 +34,4 @@ for (const [label, cmd, args] of steps) {
   }
   out(`PASS (${label})`);
 }
-out('\nSMOKE M4 layer c passed');
+out('\nSMOKE M4 passed');

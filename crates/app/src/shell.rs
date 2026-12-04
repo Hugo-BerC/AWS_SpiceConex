@@ -1,0 +1,71 @@
+//! The Tauri application: manages the state, registers the closed command list, runs the poll
+//! loop that turns registry changes and terminal bytes into events, and guards window close.
+use crate::commands;
+use crate::state::AppState;
+use std::sync::Arc;
+use std::time::Duration;
+use tauri::{Emitter, Manager, WindowEvent};
+
+const TICK: Duration = Duration::from_millis(100);
+
+/// Start the window. Returns when the application exits.
+pub fn run(state: AppState) -> Result<(), tauri::Error> {
+    let state = Arc::new(state);
+    let poll_state = state.clone();
+    tauri::Builder::default()
+        .manage(state)
+        .setup(move |app| {
+            let handle = app.handle().clone();
+            let st = poll_state.clone();
+            tauri::async_runtime::spawn(async move {
+                // The first call runs the version probes and closes the connect gate if needed.
+                st.startup_preflight().await;
+                let mut interval = tokio::time::interval(TICK);
+                loop {
+                    interval.tick().await;
+                    let tick = st.tick().await;
+                    for t in tick.terminal {
+                        let _ = handle.emit("terminal_data", t);
+                    }
+                    if let Some(runs) = tick.runs {
+                        let _ = handle.emit("run_state_changed", runs);
+                    }
+                    for w in tick.warnings {
+                        let _ = handle.emit("warning", w);
+                    }
+                }
+            });
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                let state = window.state::<Arc<AppState>>();
+                let running = state.running();
+                if !running.is_empty() {
+                    api.prevent_close();
+                    let _ = window.emit("quit_requested", running);
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::list_profiles,
+            commands::select_context,
+            commands::sign_in,
+            commands::load_fleet,
+            commands::open_session,
+            commands::open_tunnel,
+            commands::confirm,
+            commands::stop,
+            commands::stop_all,
+            commands::terminal_input,
+            commands::terminal_resize,
+            commands::list_favourites,
+            commands::save_favourite,
+            commands::delete_favourite,
+            commands::preflight,
+            commands::get_settings,
+            commands::set_settings,
+            commands::verify_audit,
+        ])
+        .run(tauri::generate_context!())
+}

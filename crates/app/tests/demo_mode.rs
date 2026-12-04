@@ -2,11 +2,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 mod common;
 use app::demo::{check_audit_dirs, demo_runtime, DEMO_BANNER, DEMO_NODES, DEMO_PROFILE};
-use core::domain::patterns::ContextPatterns;
-use core::domain::session::SessionState;
-use core::domain::tunnel::{TunnelMode, TunnelSpec, TunnelState};
-use core::services::session::OpenSessions;
-use core::services::tunnel::OpenTunnel;
+use spice_core::domain::patterns::ContextPatterns;
+use spice_core::domain::session::SessionState;
+use spice_core::domain::tunnel::{TunnelMode, TunnelSpec, TunnelState};
+use spice_core::services::session::OpenSessions;
+use spice_core::services::tunnel::OpenTunnel;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -95,7 +95,7 @@ fn demo_flow_uses_fakes_only_and_writes_audit_under_the_demo_dir() {
 
 #[test]
 fn demo_data_conforms() {
-    let aws = core::fakes::FakeAws::demo_fleet(DEMO_NODES);
+    let aws = spice_core::fakes::FakeAws::demo_fleet(DEMO_NODES);
     let ssm: Vec<_> = aws.ssm_pages.iter().flatten().collect();
     assert_eq!(ssm.len(), DEMO_NODES);
     let mut ids: Vec<&str> = ssm.iter().map(|s| s.id.as_str()).collect();

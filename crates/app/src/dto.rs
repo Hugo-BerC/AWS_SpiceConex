@@ -1,0 +1,559 @@
+//! Display structs for the UI contract (docs/10 section 6). Every type here is built from core
+//! display types, never from `Credentials`, `Secret` or a `StartSession` response, and the
+//! TypeScript types in `ui/src/generated/` are generated from them (`cargo test -p app dto`).
+//! Text that came from AWS is already redacted by `AppError` and the services.
+use serde::{Deserialize, Serialize};
+use spice_core::domain::confirm::{ConfirmationPrompt, ConfirmationRequirement};
+use spice_core::domain::context::Context;
+use spice_core::domain::node::{Node, NodeKind};
+use spice_core::domain::preflight::{FindingKind, PreflightFinding, PreflightReport, Tool};
+use spice_core::domain::readiness::Readiness;
+use spice_core::domain::session::{SessionRecord, SessionState};
+use spice_core::domain::tunnel::{TunnelMode, TunnelState};
+use spice_core::error::AppError;
+use spice_core::ports::{ProfileInfo, ProfileKind};
+use spice_core::services::fleet::FleetSnapshot;
+use spice_core::services::tunnel::TunnelView;
+use std::collections::BTreeMap;
+use store::{Favourite, Settings};
+use ts_rs::TS;
+
+fn small(n: u64) -> u32 {
+    u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct ContextDto {
+    pub profile: String,
+    pub account_id: String,
+    pub region: String,
+    pub principal_arn: String,
+    pub production: bool,
+    pub read_only: bool,
+    pub matched_pattern: Option<String>,
+    pub demo: bool,
+    pub generation: u32,
+}
+
+impl ContextDto {
+    pub fn new(c: &Context, demo: bool) -> Self {
+        Self {
+            profile: c.profile.as_str().to_owned(),
+            account_id: c.account_id.clone(),
+            region: c.region.as_str().to_owned(),
+            principal_arn: c.principal_arn.clone(),
+            production: c.production,
+            read_only: c.read_only,
+            matched_pattern: c.matched_pattern.clone(),
+            demo,
+            generation: small(c.generation.0),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct ProfileDto {
+    pub name: String,
+    pub kind: String,
+}
+
+impl From<&ProfileInfo> for ProfileDto {
+    fn from(p: &ProfileInfo) -> Self {
+        let kind = match p.kind {
+            ProfileKind::Sso => "sso",
+            ProfileKind::Role => "role",
+            ProfileKind::Static => "static",
+            ProfileKind::Process => "process",
+            ProfileKind::MfaUnsupported => "mfa-unsupported",
+        };
+        Self {
+            name: p.name.clone(),
+            kind: kind.to_owned(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct NodeDto {
+    pub id: String,
+    pub kind: String,
+    pub name: Option<String>,
+    pub managed: bool,
+    /// `Ready`, `NotReady` or `Unknown`.
+    pub readiness: String,
+    pub not_ready_cause: Option<String>,
+    pub agent_version: Option<String>,
+    pub platform: Option<String>,
+    pub ip_address: Option<String>,
+    pub ec2_state: Option<String>,
+    #[ts(type = "Record<string, string>")]
+    pub tags: BTreeMap<String, String>,
+    pub cause_checklist: Vec<String>,
+}
+
+impl From<&Node> for NodeDto {
+    fn from(n: &Node) -> Self {
+        let (readiness, cause) = match n.readiness {
+            Readiness::Ready => ("Ready", None),
+            Readiness::Unknown => ("Unknown", None),
+            Readiness::NotReady(c) => ("NotReady", Some(format!("{c:?}"))),
+        };
+        Self {
+            id: n.id.clone(),
+            kind: match n.kind {
+                NodeKind::Ec2 => "Ec2",
+                NodeKind::Hybrid => "Hybrid",
+            }
+            .to_owned(),
+            name: n.name.clone(),
+            managed: n.managed,
+            readiness: readiness.to_owned(),
+            not_ready_cause: cause,
+            agent_version: n.agent_version.clone(),
+            platform: n.platform.clone(),
+            ip_address: n.ip_address.clone(),
+            ec2_state: n.ec2.as_ref().map(|e| e.state.clone()),
+            tags: n.ec2.as_ref().map(|e| e.tags.clone()).unwrap_or_default(),
+            cause_checklist: n.cause_checklist.clone(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct FleetWarningDto {
+    pub action: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct FleetDto {
+    pub generation: u32,
+    pub rows: Vec<NodeDto>,
+    pub ssm_calls: u32,
+    pub warnings: Vec<FleetWarningDto>,
+}
+
+impl From<&FleetSnapshot> for FleetDto {
+    fn from(s: &FleetSnapshot) -> Self {
+        Self {
+            generation: small(s.generation.0),
+            rows: s.rows.iter().map(NodeDto::from).collect(),
+            ssm_calls: u32::try_from(s.ssm_calls).unwrap_or(u32::MAX),
+            warnings: s
+                .warnings
+                .iter()
+                .map(|w| FleetWarningDto {
+                    action: w.action.clone(),
+                    message: w.message.clone(),
+                })
+                .collect(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct RunDto {
+    pub run_id: String,
+    /// `session` or `tunnel`.
+    pub kind: String,
+    pub node_id: String,
+    pub state: String,
+    /// `Failed` runs carry the reason in `state` (for example `Failed(EarlyExit)`).
+    pub local_port: Option<u16>,
+    pub remote_host: Option<String>,
+    pub remote_port: Option<u16>,
+    pub session_id: Option<String>,
+    pub detail: Option<String>,
+    pub profile: String,
+    pub account_id: String,
+    pub region: String,
+    pub production: bool,
+}
+
+impl RunDto {
+    pub fn session(r: &SessionRecord) -> Self {
+        let state = match r.state {
+            SessionState::Starting => "Starting",
+            SessionState::Active => "Active",
+            SessionState::Ending => "Ending",
+            SessionState::Ended => "Ended",
+            SessionState::Failed => "Failed",
+        };
+        Self {
+            run_id: r.run_id.as_str().to_owned(),
+            kind: "session".to_owned(),
+            node_id: r.node_id.clone(),
+            state: state.to_owned(),
+            local_port: None,
+            remote_host: None,
+            remote_port: None,
+            session_id: r.session_id.clone(),
+            detail: None,
+            profile: r.context.profile.as_str().to_owned(),
+            account_id: r.context.account_id.clone(),
+            region: r.context.region.as_str().to_owned(),
+            production: r.context.production,
+        }
+    }
+
+    pub fn tunnel(v: &TunnelView) -> Self {
+        let r = &v.record;
+        let state = match r.state {
+            TunnelState::Starting => "Starting".to_owned(),
+            TunnelState::Ready => "Ready".to_owned(),
+            TunnelState::Ending => "Ending".to_owned(),
+            TunnelState::Ended => "Ended".to_owned(),
+            TunnelState::Failed(why) => format!("Failed({why:?})"),
+        };
+        Self {
+            run_id: r.run_id.as_str().to_owned(),
+            kind: "tunnel".to_owned(),
+            node_id: r.spec.node_id().to_owned(),
+            state,
+            local_port: Some(r.local_port),
+            remote_host: r.spec.remote_host().map(str::to_owned),
+            remote_port: Some(r.spec.remote_port()),
+            session_id: r.session_id.clone(),
+            detail: v.detail.clone(),
+            profile: r.context.profile.as_str().to_owned(),
+            account_id: r.context.account_id.clone(),
+            region: r.context.region.as_str().to_owned(),
+            production: r.context.production,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct ConfirmationRequirementDto {
+    /// `button` or `type_last4`. Read-only contexts never get a prompt: the command fails.
+    pub kind: String,
+    pub count: Option<u32>,
+    pub last4: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct ConfirmationPromptDto {
+    pub account_id: String,
+    pub region: String,
+    pub principal_arn: String,
+    pub targets: Vec<String>,
+    pub operation: String,
+    pub ports: Vec<u16>,
+    pub matched_pattern: Option<String>,
+    pub requirement: ConfirmationRequirementDto,
+}
+
+impl From<&ConfirmationPrompt> for ConfirmationPromptDto {
+    fn from(p: &ConfirmationPrompt) -> Self {
+        let requirement = match &p.requirement {
+            ConfirmationRequirement::TypeLast4 { last4 } => ConfirmationRequirementDto {
+                kind: "type_last4".to_owned(),
+                count: None,
+                last4: Some(last4.clone()),
+            },
+            ConfirmationRequirement::Button { count } => ConfirmationRequirementDto {
+                kind: "button".to_owned(),
+                count: Some(u32::try_from(*count).unwrap_or(u32::MAX)),
+                last4: None,
+            },
+            ConfirmationRequirement::None | ConfirmationRequirement::Refused => {
+                ConfirmationRequirementDto {
+                    kind: "button".to_owned(),
+                    count: None,
+                    last4: None,
+                }
+            }
+        };
+        Self {
+            account_id: p.account_id.clone(),
+            region: p.region.clone(),
+            principal_arn: p.principal_arn.clone(),
+            targets: p.targets.clone(),
+            operation: p.operation.clone(),
+            ports: p.ports.clone(),
+            matched_pattern: p.matched_pattern.clone(),
+            requirement,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct ConfirmationRequiredDto {
+    pub token: String,
+    pub prompt: ConfirmationPromptDto,
+}
+
+/// Result of `open_session`, `open_tunnel` and `confirm`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct OpenResultDto {
+    pub runs: Vec<RunDto>,
+    pub confirmation: Option<ConfirmationRequiredDto>,
+    pub warning: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct FindingDto {
+    pub tool: String,
+    /// `missing`, `too_old` or `unparseable`.
+    pub kind: String,
+    pub message: String,
+    pub install_url: String,
+}
+
+impl From<&PreflightFinding> for FindingDto {
+    fn from(f: &PreflightFinding) -> Self {
+        let kind = match f.kind {
+            FindingKind::Missing => "missing",
+            FindingKind::TooOld { .. } => "too_old",
+            FindingKind::Unparseable => "unparseable",
+        };
+        let tool = match f.tool {
+            Tool::AwsCli => "aws_cli",
+            Tool::Plugin => "plugin",
+        };
+        Self {
+            tool: tool.to_owned(),
+            kind: kind.to_owned(),
+            message: f.message(),
+            install_url: f.install_url.to_owned(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct PreflightDto {
+    pub findings: Vec<FindingDto>,
+    pub cli_version: Option<String>,
+    pub plugin_version: Option<String>,
+    pub connect_allowed: bool,
+}
+
+impl From<&PreflightReport> for PreflightDto {
+    fn from(r: &PreflightReport) -> Self {
+        Self {
+            findings: r.findings.iter().map(FindingDto::from).collect(),
+            cli_version: r.cli_version.clone(),
+            plugin_version: r.plugin_version.clone(),
+            connect_allowed: r.connect_allowed(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct DeniedActionDto {
+    pub action: String,
+    pub resource: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct AppErrorDto {
+    pub kind: String,
+    pub user_message: String,
+    pub detail_redacted: String,
+    pub denied_action: Option<Box<DeniedActionDto>>,
+    pub recoverable: bool,
+}
+
+impl From<AppError> for AppErrorDto {
+    fn from(e: AppError) -> Self {
+        Self {
+            kind: format!("{:?}", e.kind),
+            denied_action: e.denied_action().map(|d| {
+                Box::new(DeniedActionDto {
+                    action: d.action,
+                    resource: d.resource,
+                })
+            }),
+            user_message: e.user_message,
+            detail_redacted: e.detail_redacted,
+            recoverable: e.recoverable,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct SettingsDto {
+    pub production_patterns: Vec<String>,
+    pub read_only_patterns: Vec<String>,
+    pub device_code: bool,
+    pub aws_cli_path: Option<String>,
+    pub plugin_path: Option<String>,
+    pub refresh_minutes: u32,
+    pub update_notice: bool,
+    /// True when the app was started in demo mode (`SPICECONEX_DEMO=1`). Not settable.
+    pub demo_enabled: bool,
+    /// True when no production or read-only pattern exists: the UI shows a one-time notice.
+    pub patterns_empty: bool,
+}
+
+impl SettingsDto {
+    pub fn new(s: &Settings, demo_enabled: bool) -> Self {
+        Self {
+            production_patterns: s.production_patterns.clone(),
+            read_only_patterns: s.read_only_patterns.clone(),
+            device_code: s.device_code,
+            aws_cli_path: s.aws_cli_path.clone(),
+            plugin_path: s.plugin_path.clone(),
+            refresh_minutes: s.refresh_minutes,
+            update_notice: s.update_notice,
+            demo_enabled,
+            patterns_empty: s.production_patterns.is_empty() && s.read_only_patterns.is_empty(),
+        }
+    }
+}
+
+/// Input of `set_settings`. Unknown keys are rejected.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct SettingsInput {
+    pub production_patterns: Vec<String>,
+    pub read_only_patterns: Vec<String>,
+    pub device_code: bool,
+    pub aws_cli_path: Option<String>,
+    pub plugin_path: Option<String>,
+    pub refresh_minutes: u32,
+    pub update_notice: bool,
+}
+
+/// A tunnel definition as the UI sends it. Validated again by `TunnelSpec::new`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct TunnelRequest {
+    pub node_id: String,
+    /// `Port` or `RemoteHost`.
+    pub mode: String,
+    pub remote_host: Option<String>,
+    pub remote_port: u32,
+    /// `None` means Auto.
+    pub local_port: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct FavouriteDto {
+    pub name: String,
+    pub request: TunnelRequestOut,
+}
+
+/// A saved tunnel as shown. Same shape as `TunnelRequest`, serialised only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct TunnelRequestOut {
+    pub node_id: String,
+    pub mode: String,
+    pub remote_host: Option<String>,
+    pub remote_port: u32,
+    pub local_port: Option<u32>,
+}
+
+impl From<&Favourite> for FavouriteDto {
+    fn from(f: &Favourite) -> Self {
+        use spice_core::domain::tunnel::LocalPort;
+        Self {
+            name: f.name.clone(),
+            request: TunnelRequestOut {
+                node_id: f.spec.node_id().to_owned(),
+                mode: match f.spec.mode() {
+                    TunnelMode::Port => "Port",
+                    TunnelMode::RemoteHost => "RemoteHost",
+                }
+                .to_owned(),
+                remote_host: f.spec.remote_host().map(str::to_owned),
+                remote_port: u32::from(f.spec.remote_port()),
+                local_port: match f.spec.local_port() {
+                    LocalPort::Auto => None,
+                    LocalPort::Fixed(p) => Some(u32::from(p)),
+                },
+            },
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct AuditVerifyDto {
+    pub ok: bool,
+    /// Index of the first bad record when `ok` is false.
+    pub first_bad: Option<u32>,
+}
+
+/// Payload of the `terminal_data` event. `data` is base64 of the raw terminal bytes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct TerminalDataEvent {
+    pub run_id: String,
+    pub data: String,
+}
+
+/// Payload of the `signin_progress` event.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct SigninProgressEvent {
+    /// `started`, `finished`, `failed` or `cancelled`.
+    pub state: String,
+}
+
+/// Names of the events the backend emits (docs/10 section 6).
+pub const EVENT_NAMES: [&str; 7] = [
+    "context_changed",
+    "fleet_loaded",
+    "run_state_changed",
+    "terminal_data",
+    "signin_progress",
+    "warning",
+    "quit_requested",
+];
+
+/// Base64 (standard alphabet, padded) of terminal bytes.
+pub fn base64(bytes: &[u8]) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for c in bytes.chunks(3) {
+        let n = (u32::from(c[0]) << 16)
+            | (u32::from(*c.get(1).unwrap_or(&0)) << 8)
+            | u32::from(*c.get(2).unwrap_or(&0));
+        let idx = |shift: u32| char::from(T[((n >> shift) & 63) as usize]);
+        out.push(idx(18));
+        out.push(idx(12));
+        out.push(if c.len() > 1 { idx(6) } else { '=' });
+        out.push(if c.len() > 2 { idx(0) } else { '=' });
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn base64_matches_rfc4648_vectors() {
+        for (i, o) in [
+            ("", ""),
+            ("f", "Zg=="),
+            ("fo", "Zm8="),
+            ("foo", "Zm9v"),
+            ("foob", "Zm9vYg=="),
+            ("fooba", "Zm9vYmE="),
+            ("foobar", "Zm9vYmFy"),
+        ] {
+            assert_eq!(base64(i.as_bytes()), o);
+        }
+    }
+}

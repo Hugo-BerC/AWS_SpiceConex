@@ -4,14 +4,14 @@
 mod common;
 use auth::{AwsCliConfig, ExportCredentialsSource};
 use common::{find_canaries, leaky_text, AKID, SECRET, TOKEN};
-use core::domain::patterns::ContextPatterns;
-use core::domain::readiness::PingStatus;
-use core::error::AppError;
-use core::fakes::{FakeAws, FakeClock};
-use core::ports::{CredentialSource, Identity};
-use core::services::audit::AuditService;
-use core::services::context::ContextService;
-use core::services::fleet::FleetService;
+use spice_core::domain::patterns::ContextPatterns;
+use spice_core::domain::readiness::PingStatus;
+use spice_core::error::AppError;
+use spice_core::fakes::{FakeAws, FakeClock};
+use spice_core::ports::{CredentialSource, Identity};
+use spice_core::services::audit::AuditService;
+use spice_core::services::context::ContextService;
+use spice_core::services::fleet::FleetService;
 use std::ffi::OsString;
 use std::sync::Arc;
 use store::{DiagnosticLog, FileAuditSink, Level};
@@ -25,7 +25,7 @@ fn aws() -> FakeAws {
         account_id: "123456789012".to_owned(),
         principal_arn: "arn:aws:sts::123456789012:assumed-role/Dev/alice".to_owned(),
     });
-    aws.ssm_pages = vec![vec![core::domain::fleet_inputs::SsmInstance {
+    aws.ssm_pages = vec![vec![spice_core::domain::fleet_inputs::SsmInstance {
         id: "i-0aaaaaaaaaaaaaaaa".to_owned(),
         ping: PingStatus::Online,
         agent_version: Some("3.3.0".to_owned()),
@@ -177,9 +177,9 @@ fn canary_sees_secret_in_argv_of_the_stub_when_present() {
 #[test]
 fn start_session_token_canary_absent_everywhere() {
     use common::m3::{build, node};
-    use core::domain::tunnel::{TunnelMode, TunnelSpec};
-    use core::services::session::OpenSessions;
-    use core::services::tunnel::OpenTunnel;
+    use spice_core::domain::tunnel::{TunnelMode, TunnelSpec};
+    use spice_core::services::session::OpenSessions;
+    use spice_core::services::tunnel::OpenTunnel;
     use time::Duration;
     let dir_probe = common::temp_dir("canary-start-token-argv");
     let argv_log = dir_probe.join("argv.log");

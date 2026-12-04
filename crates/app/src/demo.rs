@@ -3,10 +3,10 @@
 //! touches the network or spawns a process is named here (`scripts/check-demo-no-network.mjs`
 //! enforces that). Audit records go to a demo directory that is never the real audit directory.
 use crate::compose::{wire, Runtime, SystemClock};
-use core::domain::patterns::ContextPatterns;
-use core::error::AppError;
-use core::fakes::{FakeAws, FakeCredentials, FakePortProbe, FakeProcess, FakeToolProbe};
-use core::ports::{ProcessEvent, ProfileInfo, ProfileKind};
+use spice_core::domain::patterns::ContextPatterns;
+use spice_core::error::AppError;
+use spice_core::fakes::{FakeAws, FakeCredentials, FakePortProbe, FakeProcess, FakeToolProbe};
+use spice_core::ports::{ProcessEvent, ProfileInfo, ProfileKind};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use store::FileAuditSink;

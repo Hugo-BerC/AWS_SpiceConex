@@ -1,0 +1,27 @@
+{
+  "identifier": "default",
+  "description": "Main window: core defaults and the closed list of SpiceConex commands. No shell, fs, http, opener or process permission.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "allow-list-profiles",
+    "allow-select-context",
+    "allow-sign-in",
+    "allow-load-fleet",
+    "allow-open-session",
+    "allow-open-tunnel",
+    "allow-confirm",
+    "allow-stop",
+    "allow-stop-all",
+    "allow-terminal-input",
+    "allow-terminal-resize",
+    "allow-list-favourites",
+    "allow-save-favourite",
+    "allow-delete-favourite",
+    "allow-preflight",
+    "allow-get-settings",
+    "allow-set-settings",
+    "allow-verify-audit"
+  ]
+}
+

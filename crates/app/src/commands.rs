@@ -1,0 +1,149 @@
+//! Tauri handlers: thin wrappers over `AppState` (docs/10 section 6). Each handler forwards to
+//! the method of the same name, emits the event that goes with it and returns display data.
+//! The list is closed: `command_names::COMMAND_NAMES` and `tests/ipc_allowlist.rs` keep it so.
+use crate::dto::{
+    AppErrorDto, AuditVerifyDto, ContextDto, FavouriteDto, FleetDto, OpenResultDto, PreflightDto,
+    ProfileDto, SettingsDto, SettingsInput, SigninProgressEvent, TunnelRequest,
+};
+use crate::state::AppState;
+use std::sync::Arc;
+use tauri::{AppHandle, Emitter, State};
+
+type S<'a> = State<'a, Arc<AppState>>;
+type R<T> = Result<T, AppErrorDto>;
+
+fn emit<T: serde::Serialize + Clone>(app: &AppHandle, event: &str, payload: T) {
+    // A failed emit means the window is gone. Nothing useful can be done with it.
+    let _ = app.emit(event, payload);
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn list_profiles(state: S<'_>) -> R<Vec<ProfileDto>> {
+    state.list_profiles().await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn select_context(
+    app: AppHandle,
+    state: S<'_>,
+    profile: String,
+    region: String,
+) -> R<ContextDto> {
+    let result = state.select_context(&profile, &region).await;
+    // Success or failure, the UI clears its data and shows what the backend holds now.
+    emit(&app, "context_changed", state.current_context());
+    result
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn sign_in(app: AppHandle, state: S<'_>, profile: String) -> R<()> {
+    let progress = |s: &str| {
+        emit(
+            &app,
+            "signin_progress",
+            SigninProgressEvent {
+                state: s.to_owned(),
+            },
+        );
+    };
+    progress("started");
+    let result = state.sign_in(&profile).await;
+    progress(match &result {
+        Ok(()) => "finished",
+        Err(e) if e.kind == "Cancelled" => "cancelled",
+        Err(_) => "failed",
+    });
+    result
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn load_fleet(app: AppHandle, state: S<'_>, refresh: bool) -> R<Option<FleetDto>> {
+    let fleet = state.load_fleet(refresh).await?;
+    if let Some(f) = &fleet {
+        emit(&app, "fleet_loaded", f.clone());
+    }
+    Ok(fleet)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn open_session(
+    state: S<'_>,
+    node_ids: Vec<String>,
+    reason: Option<String>,
+) -> R<OpenResultDto> {
+    state.open_session(node_ids, reason).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn open_tunnel(state: S<'_>, request: TunnelRequest) -> R<OpenResultDto> {
+    state.open_tunnel(request).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn confirm(
+    state: S<'_>,
+    confirmation_token: String,
+    typed_text: Option<String>,
+) -> R<OpenResultDto> {
+    state.confirm(&confirmation_token, typed_text).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn stop(state: S<'_>, run_id: String) -> R<bool> {
+    state.stop(&run_id).await
+}
+
+/// Stops every run. With `quit` true the app also exits when that succeeded (quit dialog).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn stop_all(app: AppHandle, state: S<'_>, quit: bool) -> R<()> {
+    state.stop_all().await?;
+    if quit {
+        app.exit(0);
+    }
+    Ok(())
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn terminal_input(state: S<'_>, run_id: String, data: String) -> R<()> {
+    state.terminal_input(&run_id, &data)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn terminal_resize(state: S<'_>, run_id: String, rows: u32, cols: u32) -> R<()> {
+    state.terminal_resize(&run_id, rows, cols)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn list_favourites(state: S<'_>) -> R<Vec<FavouriteDto>> {
+    state.list_favourites()
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn save_favourite(state: S<'_>, name: String, request: TunnelRequest) -> R<()> {
+    state.save_favourite(&name, request)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn delete_favourite(state: S<'_>, name: String) -> R<()> {
+    state.delete_favourite(&name)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn preflight(state: S<'_>) -> R<PreflightDto> {
+    state.preflight().await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn get_settings(state: S<'_>) -> SettingsDto {
+    state.get_settings()
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn set_settings(state: S<'_>, input: SettingsInput) -> R<SettingsDto> {
+    state.set_settings(input).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn verify_audit(state: S<'_>) -> R<AuditVerifyDto> {
+    state.verify_audit().await
+}
