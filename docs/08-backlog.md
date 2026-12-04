@@ -111,7 +111,12 @@ Apache-2.0 allows redistribution. The cost is owning version currency. AWS state
 | B22 | Ad hoc AssumeRole entry in the UI | Pasting role ARNs and session names invites mistakes and bypasses the profile configuration reviewed by the user's organisation. `role_arn` and `source_profile` profiles already work through the CLI. |
 | B23 | Telemetry | Trust model for a tool that holds production credentials. Use opt-in diagnostic bundles instead. |
 
-## Sources
+| B24 | S1 Ctrl+C assertion is weak | The spike accepts either outcome (child killed by ConPTY, or byte delivered). Tighten once the real plugin is tested on all three OSes. |
+| B25 | check-deps covers only part of ADR-0006 | It checks Cargo edges, not 	okio::process or std::fs use inside core. Add a source scan when core gains code. |
+| B26 | CI toolchain pin unverified on runners | ust-toolchain.toml pin 1.100.1 has not been installed on macOS or Linux runners. Confirm on the first CI run. |
+| B27 | deny.toml is lenient | Duplicate crate versions only warn. Tighten bans and licence allow-list once dependencies settle. |
+| B28 | Stale FEAT-003 note on shell:true | Fixed in 425e2d5. The task note is outdated. |
+| B29 | S2 throughput variance | One Windows msedge run (7.75 MB/s). Record several runs and the webkit result from CI. |## Sources
 
 - Session Manager prerequisites, start a session, plugin install: https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html , https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-sessions-start.html
 - SSH over Session Manager `ProxyCommand`: https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-getting-started-enable-ssh-connections.html
