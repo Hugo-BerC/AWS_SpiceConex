@@ -244,6 +244,7 @@ fn real_cli_with_fake_credential_process() {
                     OsString::from("true"),
                 ),
             ],
+            export_timeout: Duration::from_secs(120), // cold CLI start on CI runners can exceed 30 s
             ..AwsCliConfig::default()
         };
         let c = ExportCredentialsSource::new(cfg)

@@ -168,7 +168,7 @@ fn smoke_audit() {
             .unwrap()
             .flatten()
             .map(|e| e.path())
-            .next()
+            .find(|p| p.extension().is_some_and(|x| x == "jsonl"))
             .unwrap();
         let text = std::fs::read_to_string(&file).unwrap();
         std::fs::write(&file, text.replace("\"t-500\"", "\"t-501\"")).unwrap();
