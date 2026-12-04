@@ -1,22 +1,9 @@
-//! aws adapter. Scaffold only: no behaviour yet.
+//! aws adapter: read-only STS, SSM and EC2 calls for the fleet view (docs/aws/fleet-view-contract.md).
+//! No `StartSession` or `TerminateSession` exists in this milestone.
 #![forbid(unsafe_code)]
 
-/// Name of this crate, used by the scaffold smoke test.
-pub const CRATE_NAME: &str = "aws";
+mod errors;
+mod sdk;
 
-/// Error returned by every entry point until the adapter is implemented.
-pub fn not_implemented() -> core::error::AppError {
-    core::error::AppError::internal("not implemented")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn crate_links_core() {
-        assert_eq!(CRATE_NAME, "aws");
-        let e = not_implemented();
-        assert!(!e.recoverable);
-    }
-}
+pub use errors::{classify, ErrorClass};
+pub use sdk::{SdkAws, ACTIONS_USED};
