@@ -130,3 +130,10 @@ Apache-2.0 allows redistribution. The cost is owning version currency. AWS state
 - EC2 Instance Connect Endpoint: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/connect-using-eice.html
 - `SendCommand` limits and output limits, as cited in `docs/legacy/04-runel-and-connection-analysis.md`.
 - Not re-verified in this step: `ListCommandInvocations` behaviour, `GetServiceSetting` setting ID, CloudWatch and Reachability Analyzer pricing.
+
+| B34 | Owner-only files not enforced | Settings, audit and diagnostic files use default modes. Set 0700/0600 (user-only ACL on Windows) before M3 writes to real directories. docs/11 s3. Found in M2 review. |
+| B35 | Secret residue in memory | `export-credentials` JSON `Value`, stdout buffer and the SDK credential copy are not zeroised. Use `Zeroizing` buffers where possible and document the limit. |
+| B36 | Audit chain tail truncation | Removing the tail or whole files is undetected, and `open` does not verify the chain. Add a head anchor and verify at start. |
+| B37 | `compute_hash` swallows encoding errors | `unwrap_or_default()` on JSON encoding. Return a `Result`. |
+| B38 | Redaction edge cases | Access key ID glued to alphanumerics is not matched. `AppError` fields are `pub` and `user_message` is not redacted. Add a canary and private fields. |
+| B39 | Broken B26 row in this file | The row has a stray continuation line. Fix the markdown. |
