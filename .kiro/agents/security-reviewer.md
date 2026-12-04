@@ -2,7 +2,7 @@
 name: security-reviewer
 description: Independent security reviewer. Use for any change touching credentials, IPC, process spawning, IAM policy, audit, dependencies or packaging. Writes review reports and a verdict only, never source.
 tools: ["read", "write", "shell", "web"]
-includeMcpJson: false
+includeMcpJson: true
 includePowers: false
 resources:
   - file://.kiro/steering/autonomous-execution.md
