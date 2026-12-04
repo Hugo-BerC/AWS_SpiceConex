@@ -1,0 +1,17 @@
+//! Test doubles for the ports. Enabled by the `fakes` cargo feature.
+mod audit;
+mod aws;
+mod clock;
+mod credentials;
+
+pub use audit::MemoryAudit;
+pub use aws::{CallCounts, FakeAws};
+pub use clock::FakeClock;
+pub use credentials::FakeCredentials;
+
+use std::sync::{Mutex, MutexGuard};
+
+/// Lock a mutex and keep going if a test thread panicked while holding it.
+pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
