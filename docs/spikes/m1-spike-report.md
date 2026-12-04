@@ -72,3 +72,43 @@ cd ui && npm ci --ignore-scripts && npx playwright install chromium webkit && np
 No new Rust crates beyond `zeroize`. Tauri is not added in M1. `cargo deny check` and `cargo audit` pass with the committed `Cargo.lock`; `npm audit --audit-level=high` reports 0 vulnerabilities.
 
 Note: Node 24 does not expand a directory argument, so `node --test scripts/` fails with "test failed" at `scripts:1:1`. Use `node --test "scripts/*.test.mjs"` (29 tests pass).
+
+## CI and smoke script (FEAT-003)
+No new Rust crates or npm packages. CI uses four GitHub Actions, each pinned to a full commit SHA (resolved with read-only `gh api`) and checked by `scripts/check-workflows.mjs`:
+| Action | Why |
+|---|---|
+| `actions/checkout` v7.0.1 | Source checkout, `persist-credentials: false`. |
+| `actions/setup-node` v7.2.0 | Node 24 and npm cache. |
+| `Swatinem/rust-cache` v2.9.3 | Cargo build cache. |
+| `taiki-e/install-action` v2.90.13 | Installs `cargo-deny` and `cargo-audit` as prebuilt binaries. |
+The Rust toolchain is installed with `rustup` from `rust-toolchain.toml` (no third-party action). The workflow has `permissions: contents: read`, a three-OS matrix (windows, macos, ubuntu), and no AWS credentials.
+
+## Smoke test, Windows local run
+Command: `node scripts/smoke-m1.mjs` (exit 0). Steps and results:
+| Step | Result |
+|---|---|
+| S1, S3, S4 spikes (`cargo test -p exec ...`) | PASS |
+| S2 spike (`npm run spike:s2`) | PASS, msedge, 10485760 bytes, 1234 ms, 8.10 MB/s |
+| `cargo test --workspace` | PASS |
+| `scripts/check-deps.mjs` | PASS, dependency rule satisfied |
+| `scripts/scan-aws-endpoints.mjs` | PASS |
+| `scripts/check-workflows.mjs` | PASS, ci.yml |
+| script tests (3 files) | PASS, 32 tests |
+| `npm run build` in `ui` | PASS |
+Also run: `cargo fmt --all -- --check` and `cargo clippy --workspace --all-targets -- -D warnings`, both clean.
+
+## Acceptance criteria (`.kiro/specs/stack-spikes-and-scaffold/requirements.md`)
+| ID | Status | Evidence |
+|---|---|---|
+| 1.1 S1 | Met on Windows with stub. macOS and Linux pending CI. Real plugin: manual checklist. Ctrl+C under ConPTY terminates the child (see S1 findings) | `spike_s1_pty.rs` |
+| 1.2 S2 | Met on Windows (msedge, DOM renderer). WebView2, WKWebView and WebKitGTK pending CI and manual | `ui/spikes/s2/run.mjs` |
+| 1.3 S3 | Partly met. `credential_process` and expired-SSO exit 255 recorded. SSO and role-chain with real profiles are manual | `spike_s3_export_credentials.rs` |
+| 1.4 S4 | Partly met. Stub line for both documents and busy-port result recorded. Real plugin line is manual | `spike_s4_port_forward.rs` |
+| 2.1 | Met on Windows (`cargo build`, `npm run build` via smoke). macOS and Linux pending CI | smoke-m1 |
+| 2.2 | Met. Forbidden-edge cases exit 1 | `scripts/check-deps.test.mjs` |
+| 2.3 | Met locally (`cargo deny check`, `cargo audit`, lockfiles committed). CI runs them on 3 OSes, pending CI | FEAT-002 |
+
+## Deferrals
+- Tauri is not added in M1 (plan). The Tauri shell, `tauri.conf.json` and capabilities arrive with the `app` command layer.
+- S5 (installer size and idle memory against Electron) is deferred to when a Tauri shell exists. It is informational in docs/09 section 7.
+- Task 7 (security review) is a separate role and is not done by the author.

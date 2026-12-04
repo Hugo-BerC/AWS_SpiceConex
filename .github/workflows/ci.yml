@@ -1,0 +1,89 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build-test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: cargo-deny,cargo-audit
+
+      - name: cargo fmt
+        run: cargo fmt --all -- --check
+      - name: cargo clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: cargo test
+        run: cargo test --workspace -- --test-threads=1
+      - name: cargo deny
+        run: cargo deny check
+      - name: cargo audit
+        run: cargo audit
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - name: npm ci
+        working-directory: ui
+        run: npm ci --ignore-scripts
+      - name: ui lint
+        working-directory: ui
+        run: npm run lint
+      - name: ui typecheck
+        working-directory: ui
+        run: npm run typecheck
+      - name: ui test
+        working-directory: ui
+        run: npm test
+      - name: ui build
+        working-directory: ui
+        run: npm run build
+      - name: npm audit
+        working-directory: ui
+        run: npm audit --audit-level=high
+
+      - name: script tests
+        run: node --test "scripts/*.test.mjs"
+      - name: dependency rule
+        run: node scripts/check-deps.mjs
+      - name: aws endpoint scan
+        run: node scripts/scan-aws-endpoints.mjs
+      - name: workflow pin check
+        run: node scripts/check-workflows.mjs
+
+      - name: Playwright browsers (S2)
+        if: runner.os != 'Windows'
+        working-directory: ui
+        run: npx playwright install --with-deps webkit
+      - name: spike S2
+        working-directory: ui
+        run: npm run spike:s2
