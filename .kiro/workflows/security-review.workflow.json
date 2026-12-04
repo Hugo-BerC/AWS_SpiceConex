@@ -1,0 +1,16 @@
+{
+  "name": "security-review",
+  "description": "Independent security review of a diff range with verdict.",
+  "inputs": {
+    "base": "string, base git ref",
+    "name": "string, short name for the report files"
+  },
+  "steps": [
+    {
+      "type": "step",
+      "id": "review",
+      "agent": "security-reviewer",
+      "prompt": "Follow .kiro/steering/autonomous-execution.md and .kiro/steering/security.md. Use no AWS credentials and make no AWS calls. Commit in small conventional commits and record the verification you ran in the commit body. Review git diff {{base}}...HEAD using the security-review-checklist. Write docs/reviews/{{name}}-review.md and docs/reviews/{{name}}-verdict.json (blockers only), commit. End with VERDICT: APPROVED or VERDICT: CHANGES_REQUESTED."
+    }
+  ]
+}

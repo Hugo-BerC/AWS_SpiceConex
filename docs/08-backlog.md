@@ -1,0 +1,123 @@
+# Future backlog
+
+Status: proposed, 2026-12-03. These are opportunities to evaluate, not commitments. Each item is judged on the criteria in the task: operational usefulness, frequency, AWS-native alternative, UX, complexity, maintenance, API use, AWS cost, security and enterprise fit.
+
+Verdicts: **NEXT** (plan after MVP), **LATER** (worth doing if the gate is met), **EVALUATE** (needs user evidence first), **REJECT** (does not justify itself).
+
+## Summary
+
+| ID | Item | Verdict | Gate |
+|---|---|---|---|
+| B1 | Run Command with execute mode | NEXT (first after MVP, roadmap M8) | MVP shipped. Execute-mode design accepted. |
+| B2 | Connectivity preset (TCP check from a node) | NEXT | B1 shipped. |
+| B3 | "Why is this node not reachable" diagnostics | NEXT | MVP fleet view shipped. |
+| B4 | Multi-region and multi-profile fleet | LATER | Single-context performance proven. |
+| B5 | Session history from `DescribeSessions` | LATER | Small, read-only. |
+| B6 | SSH over SSM helper, RDP tunnel preset | LATER | User demand. |
+| B7 | Add-profile wizard for IAM Identity Center | LATER | Backup and dry-run design. |
+| B8 | MFA-prompt profiles | LATER | Prompt UI design. |
+| B9 | Signed auto-update | LATER | Signing pipeline proven in MVP. |
+| B10 | Fleet CSV export | LATER | Reuse formula-safe CSV idea. |
+| B11 | Automation runbook execution | EVALUATE | B1 usage shows demand for runbooks. |
+| B12 | Resource-group and tag targets for Run Command | EVALUATE | Part of B1 design review. |
+| B13 | Reachability Analyzer action | EVALUATE | B3 shows network-path gaps. Per-run charge. |
+| B14 | Headless CLI on the same core | EVALUATE | Core API stable. |
+| B15 | Bundle Session Manager plugin | EVALUATE | Plugin licence and update policy review. |
+| B16 | SSM document browser as a view | REJECT | Only inline in B1. |
+| B17 | SSM Inventory explorer, coverage reports | REJECT | Console and Resource Data Sync cover it. |
+| B18 | Organizations hierarchy, policy inspection and comparison | REJECT | |
+| B19 | Compliance, readiness reviews, operational reports | REJECT | |
+| B20 | Route, security group, VPC endpoint, Transit Gateway inspection | REJECT | |
+| B21 | Flow Logs analysis | REJECT | ADR-0002. |
+| B22 | Ad hoc AssumeRole entry in the UI | REJECT | Profiles only. |
+| B23 | Telemetry | REJECT | |
+
+## NEXT
+
+### B1 Run Command with execute mode
+Value: fleet-wide one-off diagnostics from the same context as sessions. Frequency: weekly for many teams. Native alternative: console Run Command and CLI. The value is context continuity and safety, not new capability.
+Design constraints, all from the legacy analysis (E1 to E7):
+- Execute mode is a visible per-context switch that expires (for example 15 minutes) and is off by default. Production-marked contexts require typed confirmation.
+- Targets: explicit instance IDs (the `SendCommand` limit is 50 IDs) or tags (`Targets`, up to 5 keys), with a resolved-target preview before sending. Verify the limits against the current API reference when implementing.
+- One `SendCommand` per operation. Never resend after an ambiguous result. Refresh credentials and keep the command ID.
+- Poll with `ListCommandInvocations` for the command. Distinguish local tracking timeout from remote status. Never auto-cancel.
+- Output: the API returns only the first 24,000 stdout and 8,000 stderr characters. Offer CloudWatch Logs or S3 output for long output.
+- Documents: `AWS-RunShellScript` and `AWS-RunPowerShellScript` presets, other documents only through a parameter form generated from the document schema.
+- Audit: record command ID, document, targets, a hash of the command text, outcome. Store the command text locally only if the user opts in.
+Risk: arbitrary code as root on production nodes. Mitigation is the mode switch plus IAM: the app cannot grant more than the user's policy allows, and the published policy keeps `ssm:SendCommand` separate.
+
+### B2 Connectivity preset
+Value: answers "can this host really reach X:port", including host firewall and DNS. Reachability Analyzer cannot answer this because it analyses configuration between AWS resources, not the OS. Implement as a B1 preset: rows validated, data passed as one encoded parameter to a fixed script, parsed results (OK, TIMEOUT, REFUSED, UNREACHABLE, NO_RESULT, UNKNOWN). Linux first. Report a missing `nc`, `ncat` or `/dev/tcp` instead of guessing.
+
+### B3 "Why is this node not reachable" diagnostics
+Value: this is the actual pain at connect time (legacy showed "NOT MANAGED" and stopped). Read-only checklist for a selected node, each line with evidence and a link:
+- Instance state and platform (`DescribeInstances`).
+- Instance profile attached (`IamInstanceProfile` in the same response).
+- Whether Default Host Management Configuration is enabled, which lets Systems Manager manage EC2 instances without a manually created instance profile (AWS docs). Read through `ssm:GetServiceSetting`; verify the setting ID against the API reference when implementing.
+- Presence of VPC interface endpoints for `ssm`, `ssmmessages` and `ec2messages` in the instance's VPC (`DescribeVpcEndpoints`), because the node needs outbound 443 to the three endpoints.
+- SSM Agent version against the minimums.
+Not included: guessing at NAT, route tables or security group egress. Where evidence is missing the line says "cannot determine". This is a short, honest list, not a network analyzer.
+
+## LATER
+
+### B4 Multi-region and multi-profile fleet
+Real need for estates spread over regions or accounts. Reads are free, but many Regions times many accounts risks throttling and long waits. Design: a "context set" of named profile and region pairs, bounded concurrency, per-context progress and partial results with failures shown. Regions: user-chosen, not auto-discovered, in the first version. Multi-account here means several profiles, which is how Identity Center and role chains already work. It does not need Organizations.
+
+### B5 Session history
+`DescribeSessions` returns active, connected and disconnected sessions, and terminated sessions from the past 30 days (API reference). Useful for "who connected to this node" and for cleaning up stray sessions. Small, read-only, one call.
+
+### B6 SSH over SSM helper and RDP preset
+SSH needs a `ProxyCommand` entry using `AWS-StartSSHSession` (documented). The app would show a copyable snippet and never write `~/.ssh/config` unless asked. RDP is a tunnel to port 3389 plus launching the OS RDP client against localhost. Both are conveniences over the MVP tunnel. EC2 Instance Connect Endpoint is an alternative AWS path for private instances without SSM, but it is a different mechanism and out of scope.
+
+### B7 Add-profile wizard
+Replaces the legacy key-paste bootstrap. The CLI already does `aws configure sso`. A wizard is only worth it if it lists accounts and roles from the Identity Center portal and writes profile blocks with a backup and a diff preview. Never accepts access keys.
+
+### B8 MFA-prompt profiles
+Profiles with `mfa_serial` prompt for a code, which cannot work without a terminal. A small in-app prompt feeding the CLI is possible. Low priority because Identity Center covers most enterprise setups.
+
+### B9 Auto-update
+Signed updates only, verified against a public key shipped in the app, no execution of fetched source. Needs the signing pipeline from the MVP release process.
+
+### B10 Fleet CSV export
+Reuse the legacy idea: neutralise cells that start with `=`, `+`, `-`, `@`, tab or CR.
+
+## EVALUATE
+
+### B11 Automation runbooks
+Automation can run across accounts, Regions and OUs from a central account (AWS docs), which makes it powerful and dangerous. The console already offers it with the approval and rate-control UI. Do not build until B1 usage shows people want runbooks in this app, and only with the same execute-mode controls.
+
+### B12 Resource groups and tag targets
+Tag targets are in the B1 design. Resource-group targeting adds an API surface and few teams rely on it. Decide during the B1 design review.
+
+### B13 Reachability Analyzer action
+Hop-by-hop path analysis between two AWS resources, naming the blocking security group, network ACL or route. It bills per analysis run, so it must be explicit with a cost note. Only worth it if B3 users keep hitting "endpoint exists but path blocked" cases. Never a default or background action.
+
+### B14 Headless CLI
+The Rust core could expose a thin CLI (`spiceconex tunnel up <name>`) sharing favourites, audit log and context rules. Useful for scripts and remote shells. Adds a second shipped artifact, so only when the core API has settled.
+
+### B15 Bundle the plugin
+Apache-2.0 allows redistribution. The cost is owning version currency. AWS states a minimum version and plans to drop support for older ones, so a stale bundle would break users. Detect and guide in MVP. Revisit if installation friction shows up in feedback.
+
+## REJECT (with reasons)
+
+| ID | Item | Why it does not justify itself |
+|---|---|---|
+| B16 | SSM document browser as a standalone view | Console and CLI list documents. Needed only as an inline picker inside B1. |
+| B17 | SSM Inventory explorer and coverage reports | Fleet Manager, Inventory and Resource Data Sync already exist. Heavy API use and a large UI for occasional work. A node detail panel in the fleet view may show a few inventory fields later, without a separate product area. |
+| B18 | Organizations hierarchy visualisation, policy inspection and comparison | Needs management-account or delegated-admin read access, which is the opposite of least privilege for a connect tool. The Organizations console, IAM Access Analyzer and policy simulators cover it. |
+| B19 | Compliance, operational readiness reviews, reports | Config, Security Hub, Audit Manager and Well-Architected tooling do this with their own data and evidence. Any in-app version would be partial and stale. |
+| B20 | Route, security group, VPC endpoint, Transit Gateway inspection | Console pages and Reachability Analyzer or Network Access Analyzer answer these with AWS-side analysis. A desktop re-implementation risks wrong answers that look authoritative. B3 covers the one place where it matters. |
+| B21 | Flow Logs analysis | See `docs/adr/0002-remove-vpc-flow-logs.md`. |
+| B22 | Ad hoc AssumeRole entry in the UI | Pasting role ARNs and session names invites mistakes and bypasses the profile configuration reviewed by the user's organisation. `role_arn` and `source_profile` profiles already work through the CLI. |
+| B23 | Telemetry | Trust model for a tool that holds production credentials. Use opt-in diagnostic bundles instead. |
+
+## Sources
+
+- Session Manager prerequisites, start a session, plugin install: https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html , https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-sessions-start.html
+- SSH over Session Manager `ProxyCommand`: https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-getting-started-enable-ssh-connections.html
+- `DescribeSessions`: https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_DescribeSessions.html
+- Default Host Management Configuration: https://docs.aws.amazon.com/systems-manager/latest/userguide/fleet-manager-default-host-management-configuration.html
+- Automation across accounts and Regions: https://docs.aws.amazon.com/systems-manager/latest/userguide/running-automations-multiple-accounts-regions.html
+- EC2 Instance Connect Endpoint: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/connect-using-eice.html
+- `SendCommand` limits and output limits, as cited in `docs/legacy/04-runel-and-connection-analysis.md`.
+- Not re-verified in this step: `ListCommandInvocations` behaviour, `GetServiceSetting` setting ID, CloudWatch and Reachability Analyzer pricing.

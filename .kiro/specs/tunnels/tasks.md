@@ -1,0 +1,44 @@
+# Tasks: Tunnels, the Runel interpretation (F5)
+
+Owner agents are defined in `docs/13-agent-and-skill-design.md`. Every task ends with a commit that records the check run. Requirement IDs refer to `requirements.md`.
+
+- [ ] 1. TunnelSpec validators
+  - Files: crates/core/domain
+  - Owner: rust-backend
+  - Done when: unit tests
+  - _Requirements: 1.1, 1.3_
+- [ ] 2. TunnelService, PortProbe fake, registry rules
+  - Files: crates/core/services
+  - Owner: rust-backend
+  - Done when: service tests
+  - _Requirements: 1.1, 1.2, 1.4, 2.2, 2.3_
+- [ ] 3. Plugin output parser and piped-stdio host
+  - Files: crates/exec
+  - Owner: rust-backend
+  - Done when: stub plugin tests
+  - _Requirements: 2.1, 2.2_
+- [ ] 4. Favourites store
+  - Files: crates/store
+  - Owner: rust-backend
+  - Done when: temp dir tests
+  - _Requirements: 3.1_
+- [ ] 5. Tunnel list, forms, favourites UI
+  - Files: ui/
+  - Owner: desktop-ui
+  - Done when: component tests
+  - _Requirements: 3.2, 3.3_
+- [ ] 6. AWS document parameters contract
+  - Files: docs/aws/
+  - Owner: aws-ssm-specialist
+  - Done when: contract note with sources
+  - _Requirements: 1.2_
+- [ ] 7. Traceability and canary
+  - Files: docs/reviews/tunnels-qa.md
+  - Owner: qa-engineer
+  - Done when: table complete
+  - _Requirements: 1.1, 1.2, 1.3, 1.4, 2.1, 2.2, 2.3, 3.1, 3.2, 3.3_
+- [ ] 8. Security review
+  - Files: docs/reviews/
+  - Owner: security-reviewer
+  - Done when: verdict APPROVED
+  - _Requirements: 1.1, 2.2_

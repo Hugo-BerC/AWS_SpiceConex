@@ -1,0 +1,22 @@
+{
+  "name": "adr",
+  "description": "Write an ADR and, when it touches credentials, IPC, processes, IAM or audit, get an independent security read.",
+  "inputs": {
+    "topic": "string, the decision to record",
+    "context": "string, forcing requirement and known facts"
+  },
+  "steps": [
+    {
+      "type": "step",
+      "id": "draft",
+      "agent": "architect",
+      "prompt": "Follow .kiro/steering/autonomous-execution.md and .kiro/steering/security.md. Use no AWS credentials and make no AWS calls. Commit in small conventional commits and record the verification you ran in the commit body. Write the ADR for: {{topic}}. Context: {{context}}. Use the adr-authoring skill, update affected specs and docs in the same commit, run node .kiro/hooks/scripts/validate-kiro-config.mjs --all, commit. Final message: the ADR path and whether it touches credentials, IPC, processes, IAM or audit (answer SECURITY-RELEVANT: yes or no)."
+    },
+    {
+      "type": "step",
+      "id": "security_read",
+      "agent": "security-reviewer",
+      "prompt": "Follow .kiro/steering/autonomous-execution.md and .kiro/steering/security.md. Use no AWS credentials and make no AWS calls. Commit in small conventional commits and record the verification you ran in the commit body. The architect finished: {{draft.output}}. If it says SECURITY-RELEVANT: no, reply \"not applicable\" and stop. Otherwise read the new ADR and write docs/reviews/adr-security-read.md with blocking and non-blocking findings and a VERDICT line (APPROVED or CHANGES_REQUESTED), commit. Do not edit the ADR."
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "name": "quality-validation",
+  "description": "Run the full quality gate and map acceptance criteria to tests for one spec.",
+  "inputs": {
+    "spec_name": "string, spec directory under .kiro/specs"
+  },
+  "steps": [
+    {
+      "type": "step",
+      "id": "validate",
+      "agent": "qa-engineer",
+      "prompt": "Follow .kiro/steering/autonomous-execution.md and .kiro/steering/security.md. Use no AWS credentials and make no AWS calls. Commit in small conventional commits and record the verification you ran in the commit body. Validate spec {{spec_name}}. Run once, in single-run mode: cargo fmt --check, cargo clippy -D warnings, cargo test --workspace, the dependency-rule script, npm run lint, npm test -- --run, the canary tests, the AWS endpoint scan. Skip a gate only when its toolchain is missing and list it as blocked. Write docs/reviews/{{spec_name}}-qa.md with the traceability table and exact results, commit. End with QUALITY: PASS, FAIL or BLOCKED."
+    }
+  ]
+}

@@ -221,3 +221,55 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Agent task artifacts
+.agents/
+
+# Kiro runtime state
+.kiro/run/
+
+# --- AWS SpiceConex (Rust, Tauri, Node) ---
+# Credentials and sensitive operational data
+.aws/
+*.pem
+*.key
+*.pfx
+*.p12
+*.cer
+*.keystore
+.env.*
+credentials
+*.credentials
+sso-cache/
+cli-cache/
+# Local sessions, audit and diagnostic output
+/audit/
+*.jsonl
+!fixtures/**/*.jsonl
+/logs/
+/demo-data/
+*.bad
+# Build output and temporary artifacts
+/target/
+node_modules/
+ui/dist/
+ui/.vite/
+*.tsbuildinfo
+tmp/
+temp/
+*.tmp
+# Installers and release artifacts
+*.msi
+*.exe
+*.dmg
+*.pkg
+*.deb
+*.rpm
+*.AppImage
+*.sig
+release/out/
+sbom/
+SHA256SUMS*
+# Editor and OS
+.DS_Store
+Thumbs.db
