@@ -7,6 +7,16 @@ use crate::error::AppError;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
+/// Text of the plugin line that says a port-forward accepts connections (spike S4).
+/// BLOCKED: only the stub prints it; the real text is unverified. Ready also needs a connect probe.
+/// `exec::plugin_output::WAITING_LINE` re-exports this constant, so there is one definition.
+pub const WAITING_LINE: &str = "Waiting for connections";
+
+/// True when `line` is the plugin's readiness line.
+pub fn is_waiting_line(line: &str) -> bool {
+    line.contains(WAITING_LINE)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum TunnelMode {
     /// Forward to a port on the node itself.

@@ -4,7 +4,7 @@ use core::redact::redact;
 /// BLOCKED: the exact text of the real plugin is not verified (S4 is pending, ADR-0001). Only the
 /// stub prints it. Readiness additionally requires a local connect probe, so a wrong constant
 /// delays Ready (timeout) and never fakes it.
-pub const WAITING_LINE: &str = "Waiting for connections";
+pub const WAITING_LINE: &str = core::domain::tunnel::WAITING_LINE;
 /// Longest stderr excerpt kept for an error message.
 pub const MAX_EXCERPT_CHARS: usize = 2000;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
