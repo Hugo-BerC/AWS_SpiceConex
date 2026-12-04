@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { checkMetadata } from './check-deps.mjs';
+import { checkMetadata, scanCoreSources, scanSource } from './check-deps.mjs';
 
 const WS = ['core', 'aws', 'auth', 'exec', 'store', 'app'];
 const SCRIPT = fileURLToPath(new URL('./check-deps.mjs', import.meta.url));
@@ -59,4 +59,32 @@ test('CLI exits 1 on a forbidden edge and 0 on a clean graph', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+for (const bad of ['tokio::process::Command', 'std::fs::read', 'std::process::Command', 'aws_sdk_ssm::Client', 'tauri::Builder']) {
+  test(`core source using ${bad} is rejected`, () => {
+    assert.equal(scanSource(`let x = ${bad};`, 'x.rs').length, 1);
+  });
+}
+
+test('core source scan ignores line comments', () => {
+  assert.deepEqual(scanSource('// std::fs is banned here', 'x.rs'), []);
+});
+
+test('scanCoreSources fails on an injected violation and passes on clean sources', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'core-src-'));
+  try {
+    writeFileSync(join(dir, 'ok.rs'), 'pub fn a() {}\n');
+    assert.deepEqual(scanCoreSources(dir), []);
+    writeFileSync(join(dir, 'bad.rs'), 'use std::fs;\n');
+    const errs = scanCoreSources(dir);
+    assert.equal(errs.length, 1);
+    assert.match(errs[0], /bad\.rs:1/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the real crates/core/src is clean', () => {
+  const root = fileURLToPath(new URL('../crates/core/src', import.meta.url));
+  assert.deepEqual(scanCoreSources(root), []);
 });
