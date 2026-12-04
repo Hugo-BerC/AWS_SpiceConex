@@ -2,7 +2,7 @@
 use core::domain::audit::rfc3339;
 use core::error::AppError;
 use core::redact::redact;
-use std::fs::{self, OpenOptions};
+use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -65,7 +65,7 @@ impl DiagnosticLog {
         max_files: usize,
     ) -> Result<Self, AppError> {
         let dir = dir.into();
-        fs::create_dir_all(&dir)
+        crate::fsutil::create_private_dir(&dir)
             .map_err(|e| AppError::store(&format!("cannot create log directory: {e}")))?;
         Ok(Self {
             dir,
@@ -120,10 +120,7 @@ impl DiagnosticLog {
             if size > 0 && size + line.len() as u64 > self.max_bytes {
                 self.rotate()?;
             }
-            let mut f = OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(&current)?;
+            let mut f = crate::fsutil::open_private_append(&current)?;
             f.write_all(line.as_bytes())
         };
         write().map_err(|e| AppError::store(&format!("cannot write diagnostic log: {e}")))

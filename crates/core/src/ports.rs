@@ -6,6 +6,8 @@ use crate::domain::fleet_inputs::{Ec2Instance, SsmInstance};
 use crate::domain::region::Region;
 use crate::error::AppError;
 use crate::secret::Secret;
+use std::collections::BTreeMap;
+use std::fmt;
 use std::future::Future;
 use time::OffsetDateTime;
 use tokio_util::sync::CancellationToken;
@@ -56,7 +58,28 @@ pub struct SsmPage {
     pub next_token: Option<String>,
 }
 
-/// Read-only AWS operations of M2. No `StartSession` or `TerminateSession` here.
+/// Input of `StartSession`. `document` of `None` means the default shell document.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StartSessionRequest {
+    pub target: String,
+    pub document: Option<String>,
+    pub parameters: BTreeMap<String, Vec<String>>,
+    pub reason: String,
+}
+/// Result of `StartSession`. `response` is the JSON handed to the plugin (holds the token).
+pub struct StartedSession {
+    pub session_id: String,
+    pub response: Secret<String>,
+}
+impl fmt::Debug for StartedSession {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("StartedSession")
+            .field("session_id", &self.session_id)
+            .finish_non_exhaustive()
+    }
+}
+/// AWS operations: reads (M2) and the two session calls (M3). `StartSession` and
+/// `TerminateSession` are never retried.
 pub trait AwsApi: Send + Sync {
     fn caller_identity(
         &self,
@@ -74,6 +97,16 @@ pub trait AwsApi: Send + Sync {
         scope: &Scope<'_>,
         instance_ids: &[String],
     ) -> impl Future<Output = Result<Vec<Ec2Instance>, AppError>> + Send;
+    fn start_session(
+        &self,
+        scope: &Scope<'_>,
+        request: &StartSessionRequest,
+    ) -> impl Future<Output = Result<StartedSession, AppError>> + Send;
+    fn terminate_session(
+        &self,
+        scope: &Scope<'_>,
+        session_id: &str,
+    ) -> impl Future<Output = Result<(), AppError>> + Send;
 }
 
 /// Credential resolution and sign-in through the AWS CLI.
@@ -105,4 +138,74 @@ pub trait AuditSink: Send + Sync {
 
 pub trait Clock: Send + Sync {
     fn now(&self) -> OffsetDateTime;
+}
+
+/// Whether the plugin runs in a pseudo-terminal or with piped stdio.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LaunchMode {
+    Pty { rows: u16, cols: u16 },
+    Piped,
+}
+
+/// What the app asks the process host to start. The host adapter alone decides how this becomes
+/// a command line and an environment (ADR-0005). `response` must reach the child through the
+/// environment only.
+pub struct PluginLaunch {
+    pub mode: LaunchMode,
+    pub response: Secret<String>,
+    pub region: String,
+    pub profile: String,
+    /// The parameters given to `StartSession`, as JSON.
+    pub request_json: String,
+}
+
+impl fmt::Debug for PluginLaunch {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PluginLaunch")
+            .field("mode", &self.mode)
+            .field("region", &self.region)
+            .field("profile", &self.profile)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Output and lifecycle events of a spawned process.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProcessEvent {
+    /// One line of stdout (piped mode).
+    StdoutLine(String),
+    /// One line of stderr (piped mode), already redacted by the host.
+    StderrLine(String),
+    /// A chunk of terminal bytes (PTY mode).
+    Terminal(Vec<u8>),
+    /// The process ended with this exit code, if known.
+    Exited(Option<i32>),
+}
+
+/// A running child. Every method is non-blocking.
+pub trait ProcessHandle: Send + Sync {
+    fn write(&self, data: &[u8]) -> Result<(), AppError>;
+    fn resize(&self, rows: u16, cols: u16) -> Result<(), AppError>;
+    /// Ask the OS to end the process. May be ignored by a misbehaving child.
+    fn kill(&self) -> Result<(), AppError>;
+    /// Exit code once the process has ended (`Some(None)` when the code is unknown).
+    fn try_exit(&self) -> Option<Option<i32>>;
+    /// Next pending event, if any.
+    fn poll_event(&self) -> Option<ProcessEvent>;
+}
+
+/// Starts the Session Manager plugin. Real: `exec`. Fake: `FakeProcess`.
+pub trait ProcessHost: Send + Sync {
+    type Handle: ProcessHandle;
+    fn spawn(&self, launch: PluginLaunch) -> Result<Self::Handle, AppError>;
+}
+
+/// Local port checks. Real: `exec`. Fake: `FakePortProbe`.
+pub trait PortProbe: Send + Sync {
+    /// True when nothing listens on `127.0.0.1:port` and it can be bound.
+    fn is_free(&self, port: u16) -> bool;
+    /// True when a TCP connect to `127.0.0.1:port` succeeds.
+    fn connect(&self, port: u16) -> bool;
+    /// A free local port chosen by the OS or the fake.
+    fn pick_free(&self) -> Result<u16, AppError>;
 }

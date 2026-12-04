@@ -1,5 +1,5 @@
 //! Audit records and the hash chain (docs/10 section 8). Free text never enters a record.
-use crate::error::ErrorKind;
+use crate::error::{AppError, ErrorKind};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use time::{format_description::well_known::Rfc3339, OffsetDateTime};
@@ -57,6 +57,10 @@ pub struct AuditEntry {
     pub session_id: Option<String>,
     pub outcome: Outcome,
     pub error_kind: Option<ErrorKind>,
+    /// Local port of a tunnel (tunnels only).
+    pub local_port: Option<u16>,
+    /// Remote host of a tunnel to a remote host (tunnels only).
+    pub remote_host: Option<String>,
 }
 
 /// Format a timestamp as RFC 3339 UTC. Returns an empty string only if formatting fails.
@@ -77,31 +81,32 @@ pub struct AuditRecord {
 /// Hash of the empty chain.
 pub const GENESIS_HASH: &str = "";
 
-pub fn compute_hash(prev_hash: &str, seq: u64, entry: &AuditEntry) -> String {
-    let json = serde_json::to_string(entry).unwrap_or_default();
+pub fn compute_hash(prev_hash: &str, seq: u64, entry: &AuditEntry) -> Result<String, AppError> {
+    let json = serde_json::to_string(entry)
+        .map_err(|_| AppError::audit_unavailable("audit entry serialisation failed"))?;
     let mut h = Sha256::new();
     h.update(prev_hash.as_bytes());
     h.update(b"\n");
     h.update(seq.to_string().as_bytes());
     h.update(b"\n");
     h.update(json.as_bytes());
-    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+    Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
 
 impl AuditRecord {
     /// Seal `entry` as the record after `prev` (or the first record).
-    pub fn seal(prev: Option<&AuditRecord>, entry: AuditEntry) -> Self {
+    pub fn seal(prev: Option<&AuditRecord>, entry: AuditEntry) -> Result<Self, AppError> {
         let (seq, prev_hash) = match prev {
             Some(p) => (p.seq + 1, p.hash.clone()),
             None => (0, GENESIS_HASH.to_owned()),
         };
-        let hash = compute_hash(&prev_hash, seq, &entry);
-        Self {
+        let hash = compute_hash(&prev_hash, seq, &entry)?;
+        Ok(Self {
             seq,
             prev_hash,
             hash,
             entry,
-        }
+        })
     }
 }
 
@@ -111,7 +116,7 @@ pub fn verify_chain(records: &[AuditRecord]) -> Result<(), usize> {
     for (i, r) in records.iter().enumerate() {
         let ok = r.seq == i as u64
             && r.prev_hash == prev_hash
-            && r.hash == compute_hash(&r.prev_hash, r.seq, &r.entry);
+            && compute_hash(&r.prev_hash, r.seq, &r.entry).is_ok_and(|h| r.hash == h);
         if !ok {
             return Err(i);
         }
@@ -135,14 +140,17 @@ mod tests {
             session_id: None,
             outcome: Outcome::Success,
             error_kind: None,
+            local_port: None,
+            remote_host: None,
         }
     }
 
     fn chain(n: usize) -> Vec<AuditRecord> {
         let mut v: Vec<AuditRecord> = Vec::new();
         for i in 0..n {
-            let r = AuditRecord::seal(v.last(), entry(i));
-            v.push(r);
+            if let Ok(r) = AuditRecord::seal(v.last(), entry(i)) {
+                v.push(r);
+            }
         }
         v
     }
@@ -192,8 +200,10 @@ mod tests {
                 "context",
                 "error_kind",
                 "hash",
+                "local_port",
                 "outcome",
                 "prev_hash",
+                "remote_host",
                 "seq",
                 "session_id",
                 "targets",
@@ -202,6 +212,13 @@ mod tests {
         );
     }
 
+    #[test]
+    fn seal_and_hash_are_deterministic() {
+        let a = AuditRecord::seal(None, entry(1)).map(|r| r.hash);
+        let b = AuditRecord::seal(None, entry(1)).map(|r| r.hash);
+        assert!(a.is_ok());
+        assert_eq!(a, b);
+    }
     #[test]
     fn rfc3339_formats_utc() {
         assert_eq!(rfc3339(OffsetDateTime::UNIX_EPOCH), "1970-01-01T00:00:00Z");

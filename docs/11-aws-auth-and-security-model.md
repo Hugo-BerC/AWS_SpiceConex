@@ -164,6 +164,8 @@ Resource ARN formats are those listed in SAR-SSM, SAR-EC2 and SAR-MSG. `ssm:reso
 | Terminate session | `ssm:TerminateSession` | `ssm:TerminateSession` | session ARN | `ssm:resourceTag/aws:ssmmessages:session-id` (value `${aws:userid}` to limit to own sessions), `...:target-id` | Stop control | SAR-SSM; QS; EX (examples 3 and 4); API-TerminateSession |
 | Session data encryption (only if account preference uses a KMS key) | n/a | `kms:GenerateDataKey` | the key ARN | n/a | Required by the AWS sample policies when KMS encryption is enabled | QS |
 
+Per-capability detail for sessions and tunnels (request fields, documents, error mapping, set equality): `docs/aws/m3-start-terminate-session.md`. Policy files: `policies/sessions-least-privilege.json` and `policies/tunnels-least-privilege.json`. Read on 2026-12-04: SAR also lists `task` and `ssm:AccessRequestId` for `StartSession`; agent minimums are 2.3.672.0 (port forwarding) and 3.1.1374.0 (remote host).
+
 Notes verified in the sources:
 - Document and instance resources must be in separate statements when a tag condition is used, because the tag key is not present for the document resource (pattern in EX examples 2 and 3).
 - Session ID prefix and `aws:userid`: for role sessions (including Identity Center) the prefix is the role session name. The tag `aws:ssmmessages:session-id` holds the caller's user ID and matches `${aws:userid}` (EX, Example 4).

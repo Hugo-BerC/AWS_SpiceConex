@@ -1,5 +1,6 @@
 //! Domain types. No I/O, no adapters.
 pub mod audit;
+pub mod confirm;
 pub mod context;
 pub mod fleet;
 pub mod fleet_inputs;
@@ -7,3 +8,6 @@ pub mod node;
 pub mod patterns;
 pub mod readiness;
 pub mod region;
+pub mod session;
+pub mod tunnel;
+pub mod validate;

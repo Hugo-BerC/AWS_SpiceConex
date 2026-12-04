@@ -64,11 +64,10 @@ fn access_key_ids(s: &str) -> String {
     let mut last = 0;
     while i + 20 <= b.len() {
         let prefix = &b[i..i + 4];
-        let boundary = i == 0 || !b[i - 1].is_ascii_alphanumeric();
         let body_ok = b[i + 4..i + 20]
             .iter()
             .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit());
-        if boundary && (prefix == b"AKIA" || prefix == b"ASIA") && body_ok {
+        if (prefix == b"AKIA" || prefix == b"ASIA") && body_ok {
             out.push_str(&s[last..i]);
             out.push_str(MASK);
             i += 20;
@@ -164,6 +163,11 @@ mod tests {
         assert_eq!(r, "keys [REDACTED] and [REDACTED] end");
     }
 
+    #[test]
+    fn access_key_id_glued_to_text() {
+        assert_eq!(redact("keyAKIAIOSFODNN7EXAMPLE"), "key[REDACTED]");
+        assert_eq!(redact("x_ASIAIOSFODNN7EXAMPLEy"), "x_[REDACTED]y");
+    }
     #[test]
     fn secret_access_key_json_and_kv() {
         let r =

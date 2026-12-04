@@ -171,3 +171,68 @@ fn canary_sees_secret_in_argv_of_the_stub_when_present() {
     log.push_str(&cfg_leak);
     assert_eq!(find_canaries(&log), vec![SECRET]);
 }
+
+/// The `StartSession` token (fake response `TokenValue`) must not reach the audit file, the argv
+/// of the plugin, the terminal text, the registry views or the warnings.
+#[test]
+fn start_session_token_canary_absent_everywhere() {
+    use common::m3::{build, node};
+    use core::domain::tunnel::{TunnelMode, TunnelSpec};
+    use core::services::session::OpenSessions;
+    use core::services::tunnel::OpenTunnel;
+    use time::Duration;
+    let dir_probe = common::temp_dir("canary-start-token-argv");
+    let argv_log = dir_probe.join("argv.log");
+    let env = vec![(
+        "STUB_ARGV_LOG".to_owned(),
+        argv_log.to_str().unwrap().to_owned(),
+    )];
+    common::run(async {
+        let m = build("canary-start-token", 2, env);
+        m.ready().await;
+        let OpenSessions::Started(runs) =
+            m.rt.sessions
+                .open_session(&[node(0)], Some("INC-1"))
+                .await
+                .unwrap()
+        else {
+            panic!("no confirmation expected");
+        };
+        let spec = TunnelSpec::new(&node(1), TunnelMode::Port, None, 5432, None).unwrap();
+        let OpenTunnel::Started(t) = m.rt.tunnels.open_tunnel(spec, None).await.unwrap() else {
+            panic!("no confirmation expected");
+        };
+        let mut seen = String::new();
+        for _ in 0..40 {
+            m.rt.tunnels.poll().await;
+            for c in m.rt.sessions.drain_output(&runs[0]).unwrap() {
+                if c.windows(4).any(|w| w == b"\x1b[6n") {
+                    m.rt.sessions.input(&runs[0], b"\x1b[1;1R").unwrap();
+                }
+                seen.push_str(&String::from_utf8_lossy(&c));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        seen.push_str(&format!(
+            "{:?}{:?}{:?}{:?}",
+            m.rt.sessions.list(),
+            m.rt.tunnels.list(),
+            m.rt.sessions.take_warnings(),
+            m.rt.tunnels.take_warnings()
+        ));
+        m.rt.sessions.stop_all().await.unwrap();
+        m.rt.tunnels.stop(&t.run_id).await.unwrap();
+        m.clock.advance(Duration::seconds(6));
+        m.rt.sessions.enforce_kill_deadlines().await;
+        m.rt.tunnels.enforce_kill_deadlines().await;
+        seen.push_str(&common::read_dir_text(&m.dir.join("audit")));
+        seen.push_str(&std::fs::read_to_string(&argv_log).unwrap_or_default());
+        assert!(
+            std::fs::read_to_string(&argv_log)
+                .unwrap_or_default()
+                .contains("AWS_SSM_START_SESSION_RESPONSE"),
+            "the stub argv must have been logged"
+        );
+        assert_eq!(find_canaries(&seen), Vec::<&str>::new());
+    });
+}

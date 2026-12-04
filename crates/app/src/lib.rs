@@ -1,6 +1,8 @@
 //! Composition root. Scaffold only: Tauri is added after Milestone 1.
 #![forbid(unsafe_code)]
 
+pub mod compose;
+
 fn crate_of<T>() -> &'static str {
     std::any::type_name::<T>()
         .split("::")

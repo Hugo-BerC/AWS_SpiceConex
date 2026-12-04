@@ -18,6 +18,10 @@ pub enum ErrorKind {
     Validation,
     StoreError,
     Unsupported,
+    PortBusy,
+    LaunchFailed,
+    ReadOnlyContext,
+    ConfirmationInvalid,
 }
 
 /// Error carried across every layer. `detail_redacted` is redacted by every constructor.
@@ -34,7 +38,7 @@ impl AppError {
     pub fn new(kind: ErrorKind, user_message: &str, detail: &str, recoverable: bool) -> Self {
         Self {
             kind,
-            user_message: user_message.to_owned(),
+            user_message: redact(user_message),
             detail_redacted: redact(detail),
             recoverable,
         }
@@ -100,6 +104,38 @@ impl AppError {
     pub fn unsupported(user_message: &str) -> Self {
         Self::new(ErrorKind::Unsupported, user_message, "", true)
     }
+    pub fn port_busy(port: u16) -> Self {
+        Self::new(
+            ErrorKind::PortBusy,
+            "Local port is in use",
+            &format!("port={port}"),
+            true,
+        )
+    }
+    pub fn launch_failed(detail: &str) -> Self {
+        Self::new(
+            ErrorKind::LaunchFailed,
+            "Could not start the plugin",
+            detail,
+            true,
+        )
+    }
+    pub fn read_only_context() -> Self {
+        Self::new(
+            ErrorKind::ReadOnlyContext,
+            "This context is read-only",
+            "",
+            true,
+        )
+    }
+    pub fn confirmation_invalid() -> Self {
+        Self::new(
+            ErrorKind::ConfirmationInvalid,
+            "Confirmation is invalid or expired",
+            "",
+            true,
+        )
+    }
 }
 
 impl fmt::Display for AppError {
@@ -137,6 +173,24 @@ mod tests {
         assert!(!e.detail_redacted.contains("AKIAABCDEFGHIJKLMNOP"));
     }
 
+    #[test]
+    fn constructor_redacts_user_message() {
+        let e = AppError::new(ErrorKind::Internal, "bad AKIAABCDEFGHIJKLMNOP", "", false);
+        assert!(!e.user_message.contains("AKIAABCDEFGHIJKLMNOP"));
+    }
+    #[test]
+    fn m3_kinds() {
+        assert_eq!(AppError::port_busy(8080).kind, ErrorKind::PortBusy);
+        assert_eq!(AppError::launch_failed("x").kind, ErrorKind::LaunchFailed);
+        assert_eq!(
+            AppError::read_only_context().kind,
+            ErrorKind::ReadOnlyContext
+        );
+        assert_eq!(
+            AppError::confirmation_invalid().kind,
+            ErrorKind::ConfirmationInvalid
+        );
+    }
     #[test]
     fn kinds_and_recoverability() {
         assert_eq!(

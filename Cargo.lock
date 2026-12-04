@@ -80,6 +80,7 @@ dependencies = [
  "aws-types",
  "core",
  "http 1.6.0",
+ "serde_json",
  "tokio",
 ]
 
@@ -803,7 +804,9 @@ dependencies = [
 name = "exec"
 version = "0.0.0"
 dependencies = [
+ "core",
  "portable-pty",
+ "zeroize",
 ]
 
 [[package]]

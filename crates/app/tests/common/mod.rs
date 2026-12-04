@@ -9,9 +9,11 @@ pub const AKID: &str = "AKIACANARY0000000001";
 pub const SECRET: &str = "canary-secret-access-key-0001";
 pub const TOKEN: &str = "canary-session-token-0001";
 pub const TOKEN_VALUE: &str = "canary-token-value-0001";
+/// Token inside the fake StartSession response (core::fakes::CANARY_START_SESSION_TOKEN).
+pub const START_TOKEN: &str = "canary-start-session-token-0001";
 
-pub fn canaries() -> [&'static str; 4] {
-    [AKID, SECRET, TOKEN, TOKEN_VALUE]
+pub fn canaries() -> [&'static str; 5] {
+    [AKID, SECRET, TOKEN, TOKEN_VALUE, START_TOKEN]
 }
 
 /// Canaries present in `haystack`.
@@ -77,4 +79,93 @@ pub fn run<F: std::future::Future>(f: F) -> F::Output {
         .build()
         .unwrap()
         .block_on(f)
+}
+
+/// Wired services over fakes for AWS, the real audit file, the real plugin host (stub) and real
+/// sockets. Dropping it drops every plugin handle, which kills the stub processes.
+pub mod m3 {
+    use super::{stub_path, temp_dir};
+    use app::compose::{wire, Runtime};
+    use core::domain::fleet_inputs::SsmInstance;
+    use core::domain::patterns::ContextPatterns;
+    use core::domain::readiness::PingStatus;
+    use core::fakes::{FakeAws, FakeClock, FakeCredentials};
+    use core::ports::{Identity, ProfileInfo, ProfileKind};
+    use exec::{ExecHost, TcpPortProbe};
+    use std::path::PathBuf;
+    use std::sync::Arc;
+    use store::FileAuditSink;
+    use time::OffsetDateTime;
+
+    pub type Rt =
+        Runtime<FakeAws, FakeCredentials, FileAuditSink, FakeClock, ExecHost, TcpPortProbe>;
+
+    pub struct M3 {
+        pub rt: Rt,
+        pub aws: Arc<FakeAws>,
+        pub clock: Arc<FakeClock>,
+        pub sink: Arc<FileAuditSink>,
+        pub dir: PathBuf,
+    }
+
+    pub fn node(i: usize) -> String {
+        format!("i-{i:017x}")
+    }
+
+    /// `extra_env` carries the stub knobs (`STUB_MODE`, `STUB_STDERR_CANARY`, `STUB_ARGV_LOG`).
+    pub fn build(name: &str, nodes: usize, extra_env: Vec<(String, String)>) -> M3 {
+        let dir = temp_dir(name);
+        let mut aws = FakeAws::new(Identity {
+            account_id: "123456789012".to_owned(),
+            principal_arn: "arn:aws:sts::123456789012:assumed-role/Dev/alice".to_owned(),
+        });
+        aws.ssm_pages = vec![(0..nodes)
+            .map(|i| SsmInstance {
+                id: node(i),
+                ping: PingStatus::Online,
+                agent_version: None,
+                platform: None,
+                computer_name: Some(format!("web-{i}")),
+                ip_address: None,
+            })
+            .collect()];
+        let aws = Arc::new(aws);
+        let creds = Arc::new(FakeCredentials::new(vec![ProfileInfo {
+            name: "dev".to_owned(),
+            kind: ProfileKind::Sso,
+        }]));
+        let clock = Arc::new(FakeClock::new(OffsetDateTime::UNIX_EPOCH));
+        let sink = Arc::new(FileAuditSink::open(dir.join("audit")).unwrap());
+        let host = ExecHost::new()
+            .with_plugin_path(stub_path())
+            .with_extra_env(extra_env);
+        let rt = wire(
+            aws.clone(),
+            creds,
+            sink.clone(),
+            clock.clone(),
+            Arc::new(host),
+            Arc::new(TcpPortProbe),
+            ContextPatterns::default(),
+        );
+        M3 {
+            rt,
+            aws,
+            clock,
+            sink,
+            dir,
+        }
+    }
+
+    impl M3 {
+        /// Select the context and load the fleet.
+        pub async fn ready(&self) {
+            self.rt
+                .context
+                .select_context("dev", "us-east-1")
+                .await
+                .unwrap();
+            self.rt.fleet.load(&self.rt.context).await.unwrap().unwrap();
+        }
+    }
 }
