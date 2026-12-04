@@ -17,3 +17,5 @@ Not part of CI. Run in a sandbox account with the MVP policy (`policies/mvp-leas
 - [ ] Audit file: rotation at 5 MiB, fsync per record, chain verifies on Windows, macOS and Linux. Alter one byte and confirm the reported position.
 - [ ] Diagnostic log: 5 files of 5 MiB, no secrets (search for the key ID prefix `ASIA`/`AKIA` and the session token).
 - [ ] IAM: the `ReadFleet` actions are the only ones used (check CloudTrail for the session). Run IAM Access Analyzer `ValidatePolicy` on `policies/mvp-least-privilege.json`.
+- [ ] File permissions (B34): after a run, check the settings, audit and log files. On Linux and macOS expect modes 0600 (directories 0700). On Windows expect an ACL limited to your user. Record what you find, not file contents.
+- [ ] Audit tail (B36): delete the last record of an audit file and confirm whether erify_audit notices. Today it does not (B36); record the result.
