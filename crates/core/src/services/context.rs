@@ -81,6 +81,10 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> ContextService<A, C
         self.gate.clone()
     }
 
+    /// True when no marker pattern is configured (the UI shows its one-time notice).
+    pub fn patterns_empty(&self) -> bool {
+        self.patterns.is_empty()
+    }
     pub fn current(&self) -> Option<Context> {
         self.lock().session.as_ref().map(|s| s.context.clone())
     }
@@ -190,6 +194,9 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> ContextService<A, C
             production: self
                 .patterns
                 .is_production(name.as_str(), &identity.account_id),
+            matched_pattern: self
+                .patterns
+                .matched_production(name.as_str(), &identity.account_id),
             read_only: self
                 .patterns
                 .is_read_only(name.as_str(), &identity.account_id),

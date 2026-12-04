@@ -140,7 +140,13 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock, P: ProcessHost>
             });
             return Ok(OpenSessions::ConfirmationRequired {
                 token,
-                prompt: ConfirmationPrompt::new(&session.context, targets, requirement),
+                prompt: ConfirmationPrompt::new(
+                    &session.context,
+                    targets,
+                    "shell session",
+                    Vec::new(),
+                    requirement,
+                ),
             });
         }
         self.launch(&session, node_ids, reason)

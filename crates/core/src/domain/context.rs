@@ -38,6 +38,8 @@ pub struct Context {
     pub generation: Generation,
     pub production: bool,
     pub read_only: bool,
+    /// The production pattern that matched, shown in the confirmation dialog.
+    pub matched_pattern: Option<String>,
 }
 
 #[cfg(test)]

@@ -114,6 +114,7 @@ pub(crate) mod tests {
             generation: Generation(1),
             production: false,
             read_only: false,
+            matched_pattern: None,
         }
     }
 

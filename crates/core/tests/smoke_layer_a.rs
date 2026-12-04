@@ -26,6 +26,7 @@ fn ctx(production: bool) -> Context {
         generation: Generation(1),
         production,
         read_only: false,
+        matched_pattern: None,
     }
 }
 

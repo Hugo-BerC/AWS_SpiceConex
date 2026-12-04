@@ -6,6 +6,7 @@ pub mod fleet;
 pub mod fleet_inputs;
 pub mod node;
 pub mod patterns;
+pub mod preflight;
 pub mod readiness;
 pub mod region;
 pub mod session;

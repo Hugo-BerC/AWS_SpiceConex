@@ -16,6 +16,17 @@ impl ContextPatterns {
     pub fn is_read_only(&self, profile: &str, account_id: &str) -> bool {
         any_match(&self.read_only, profile, account_id)
     }
+    /// The first production pattern that matches the profile or the account ID.
+    pub fn matched_production(&self, profile: &str, account_id: &str) -> Option<String> {
+        self.production
+            .iter()
+            .find(|p| wildcard(p, profile) || wildcard(p, account_id))
+            .cloned()
+    }
+    /// True when no pattern is set at all, so nothing can be marked (one-time UI notice).
+    pub fn is_empty(&self) -> bool {
+        self.production.is_empty() && self.read_only.is_empty()
+    }
 }
 
 fn any_match(patterns: &[String], profile: &str, account_id: &str) -> bool {
@@ -72,6 +83,41 @@ mod tests {
         assert!(!c.is_production("dev", "111111111111"));
         assert!(c.is_read_only("audit-ro", "1"));
         assert!(!c.is_read_only("audit", "1"));
+    }
+
+    #[test]
+    fn matched_production_table() {
+        // (production, read-only, profile, account, expected match, expected empty)
+        type Row<'a> = (
+            &'a [&'a str],
+            &'a [&'a str],
+            &'a str,
+            &'a str,
+            Option<&'a str>,
+            bool,
+        );
+        let rows: [Row; 8] = [
+            (&[], &[], "prod", "1", None, true),
+            (&["prod-*"], &[], "prod-eu", "1", Some("prod-*"), false),
+            (&["prod-*"], &[], "Prod-eu", "1", None, false),
+            (
+                &["999999999999"],
+                &[],
+                "dev",
+                "999999999999",
+                Some("999999999999"),
+                false,
+            ),
+            (&["a*", "b*"], &[], "bx", "1", Some("b*"), false),
+            (&["a*", "*x"], &[], "ax", "1", Some("a*"), false),
+            (&[], &["*-ro"], "x-ro", "1", None, false),
+            (&[""], &[], "", "", None, false),
+        ];
+        for (prod, ro, profile, account, want, empty) in rows {
+            let c = p(prod, ro);
+            assert_eq!(c.matched_production(profile, account).as_deref(), want);
+            assert_eq!(c.is_empty(), empty);
+        }
     }
 
     #[test]

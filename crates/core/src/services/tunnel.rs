@@ -160,6 +160,8 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock, P: ProcessHost, Q: 
             let prompt = ConfirmationPrompt::new(
                 &session.context,
                 vec![describe(&target, &spec)],
+                &operation_text(&spec),
+                prompt_ports(&spec),
                 requirement,
             );
             return Ok(OpenTunnel::ConfirmationRequired { token, prompt });
@@ -791,6 +793,25 @@ fn clean(text: &str) -> String {
         .chars()
         .filter(|c| !c.is_control() || *c == '\t')
         .collect()
+}
+
+fn operation_text(spec: &TunnelSpec) -> String {
+    match (spec.mode(), spec.remote_host()) {
+        (TunnelMode::RemoteHost, Some(h)) => {
+            format!("tunnel to remote host {h}:{}", spec.remote_port())
+        }
+        _ => format!("tunnel to node port {}", spec.remote_port()),
+    }
+}
+
+/// Fixed local port (if any) and the remote port, for the confirmation dialog.
+fn prompt_ports(spec: &TunnelSpec) -> Vec<u16> {
+    let mut ports = Vec::new();
+    if let LocalPort::Fixed(p) = spec.local_port() {
+        ports.push(p);
+    }
+    ports.push(spec.remote_port());
+    ports
 }
 
 fn describe(target: &str, spec: &TunnelSpec) -> String {

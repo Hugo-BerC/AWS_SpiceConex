@@ -24,6 +24,13 @@ pub enum ErrorKind {
     ConfirmationInvalid,
 }
 
+/// The IAM action (and resource, when AWS names one) that AWS refused. Already redacted.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DeniedAction {
+    pub action: String,
+    pub resource: Option<String>,
+}
+
 /// Error carried across every layer. `detail_redacted` is redacted by every constructor.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct AppError {
@@ -69,6 +76,30 @@ impl AppError {
     pub fn access_denied(action: &str, detail: &str) -> Self {
         let text = format!("action={action}; {detail}");
         Self::new(ErrorKind::AccessDenied, "Access denied", &text, true)
+    }
+
+    /// Like `access_denied`, with the denied resource kept as `resource=<arn>`.
+    pub fn access_denied_with_resource(action: &str, resource: &str, detail: &str) -> Self {
+        let text = format!("action={action}; resource={resource}; {detail}");
+        Self::new(ErrorKind::AccessDenied, "Access denied", &text, true)
+    }
+
+    /// The structured denied action, parsed from `detail_redacted`. `None` for other kinds or
+    /// when no `action=` field exists.
+    pub fn denied_action(&self) -> Option<DeniedAction> {
+        if self.kind != ErrorKind::AccessDenied {
+            return None;
+        }
+        let mut action = None;
+        let mut resource = None;
+        for part in self.detail_redacted.split("; ") {
+            if let Some(a) = part.strip_prefix("action=") {
+                action.get_or_insert_with(|| a.to_owned());
+            } else if let Some(r) = part.strip_prefix("resource=") {
+                resource.get_or_insert_with(|| r.to_owned());
+            }
+        }
+        action.map(|action| DeniedAction { action, resource })
     }
 
     pub fn audit_unavailable(detail: &str) -> Self {
@@ -148,6 +179,7 @@ impl std::error::Error for AppError {}
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
     use super::*;
 
     #[test]
@@ -165,6 +197,40 @@ mod tests {
         assert!(e
             .detail_redacted
             .contains("action=ssm:DescribeInstanceInformation"));
+    }
+
+    #[test]
+    fn denied_action_parses_action_and_resource() {
+        let e = AppError::access_denied_with_resource(
+            "ssm:StartSession",
+            "arn:aws:ec2:us-east-1:123456789012:instance/i-0123456789abcdef0",
+            "explicit deny",
+        );
+        let d = e.denied_action().expect("denied");
+        assert_eq!(d.action, "ssm:StartSession");
+        assert_eq!(
+            d.resource.as_deref(),
+            Some("arn:aws:ec2:us-east-1:123456789012:instance/i-0123456789abcdef0")
+        );
+        let plain = AppError::access_denied("ec2:DescribeInstances", "x");
+        let d = plain.denied_action().expect("denied");
+        assert_eq!(d.resource, None);
+        assert!(AppError::network("action=x").denied_action().is_none());
+    }
+
+    #[test]
+    fn denied_resource_canary_does_not_survive() {
+        let e = AppError::access_denied_with_resource(
+            "ssm:StartSession",
+            "arn:aws:ssm:::x/AKIAABCDEFGHIJKLMNOP",
+            "AKIAABCDEFGHIJKLMNOP",
+        );
+        assert!(!e.detail_redacted.contains("AKIAABCDEFGHIJKLMNOP"));
+        let d = e.denied_action().expect("denied");
+        assert!(!d
+            .resource
+            .unwrap_or_default()
+            .contains("AKIAABCDEFGHIJKLMNOP"));
     }
 
     #[test]
