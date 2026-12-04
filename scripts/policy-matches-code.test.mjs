@@ -33,9 +33,9 @@ test('every SDK call in crates/aws is a known read operation', () => {
   for (const c of calls) assert.ok(c in OPERATIONS, `unexpected SDK call: ${c}`);
 });
 
-test('no session operation exists in crates/aws', () => {
+test('no session SDK call exists in crates/aws until layer B wires it', () => {
   const src = read('crates/aws/src/sdk.rs') + read('crates/aws/src/lib.rs');
-  assert.doesNotMatch(src, /start_session|terminate_session|resume_session|send_command/);
+  assert.doesNotMatch(src, /\.(start_session|terminate_session|resume_session|send_command)\(\)/);
 });
 
 test('actions derived from calls equal the ReadFleet policy statement', () => {

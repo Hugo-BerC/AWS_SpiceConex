@@ -15,6 +15,8 @@ pub struct AuditRequest {
     pub class: OpClass,
     pub targets: Vec<String>,
     pub session_id: Option<String>,
+    pub local_port: Option<u16>,
+    pub remote_host: Option<String>,
 }
 
 impl AuditRequest {
@@ -25,6 +27,8 @@ impl AuditRequest {
             class,
             targets: Vec::new(),
             session_id: None,
+            local_port: None,
+            remote_host: None,
         }
     }
 
@@ -89,6 +93,8 @@ impl<S: AuditSink, K: Clock> AuditService<S, K> {
             session_id: req.session_id,
             outcome,
             error_kind,
+            local_port: req.local_port,
+            remote_host: req.remote_host,
         };
         self.sink.append(entry).await.map_err(unavailable)
     }

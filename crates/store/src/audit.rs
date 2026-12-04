@@ -129,7 +129,7 @@ impl FileAuditSink {
             .state
             .lock()
             .map_err(|_| AppError::audit_unavailable("audit state poisoned"))?;
-        let record = AuditRecord::seal(state.last.as_ref(), entry);
+        let record = AuditRecord::seal(state.last.as_ref(), entry)?;
         let mut line =
             serde_json::to_vec(&record).map_err(|e| unavailable("cannot encode record", &e))?;
         line.push(b'\n');
@@ -217,6 +217,8 @@ mod tests {
             session_id: None,
             outcome: Outcome::Success,
             error_kind: None,
+            local_port: None,
+            remote_host: None,
         }
     }
 

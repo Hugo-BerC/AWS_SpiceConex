@@ -92,6 +92,21 @@ fn ping(status: Option<&aws_sdk_ssm::types::PingStatus>) -> PingStatus {
 }
 
 impl AwsApi for SdkAws {
+    // Layer B (M3) implements the two session calls with a single attempt.
+    async fn start_session(
+        &self,
+        _scope: &Scope<'_>,
+        _request: &core::ports::StartSessionRequest,
+    ) -> Result<core::ports::StartedSession, AppError> {
+        Err(AppError::unsupported("StartSession is not wired yet"))
+    }
+    async fn terminate_session(
+        &self,
+        _scope: &Scope<'_>,
+        _session_id: &str,
+    ) -> Result<(), AppError> {
+        Err(AppError::unsupported("TerminateSession is not wired yet"))
+    }
     async fn caller_identity(&self, scope: &Scope<'_>) -> Result<Identity, AppError> {
         let client = aws_sdk_sts::Client::new(&self.sdk_config(scope));
         let out = client

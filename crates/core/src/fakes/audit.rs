@@ -39,7 +39,7 @@ impl AuditSink for MemoryAudit {
             ));
         }
         let mut g = lock(&self.records);
-        let rec = AuditRecord::seal(g.last(), entry);
+        let rec = AuditRecord::seal(g.last(), entry)?;
         g.push(rec.clone());
         Ok(rec)
     }
@@ -65,6 +65,8 @@ mod tests {
             session_id: None,
             outcome: Outcome::Intent,
             error_kind: None,
+            local_port: None,
+            remote_host: None,
         }
     }
 

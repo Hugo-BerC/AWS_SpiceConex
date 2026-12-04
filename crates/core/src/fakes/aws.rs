@@ -1,7 +1,9 @@
 use super::lock;
+use crate::domain::context::GenerationGate;
 use crate::domain::fleet_inputs::{Ec2Instance, SsmInstance};
 use crate::error::AppError;
-use crate::ports::{AwsApi, Identity, Scope, SsmPage};
+use crate::ports::{AwsApi, Identity, Scope, SsmPage, StartSessionRequest, StartedSession};
+use crate::secret::Secret;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
@@ -11,7 +13,12 @@ pub struct CallCounts {
     pub identity: usize,
     pub ssm: usize,
     pub ec2: usize,
+    pub start_session: usize,
+    pub terminate_session: usize,
 }
+
+/// Token text inside the fake `StartSession` response. Tests grep for it.
+pub const CANARY_START_SESSION_TOKEN: &str = "canary-start-session-token-0001";
 
 /// Fake AWS backend. SSM pages are served by index; the page token is the next index.
 pub struct FakeAws {
@@ -22,6 +29,13 @@ pub struct FakeAws {
     pub deny_ec2: bool,
     pub identity_error: Mutex<Option<AppError>>,
     identity_override: Mutex<Option<Identity>>,
+    start_error: Mutex<Option<AppError>>,
+    terminate_error: Mutex<Option<AppError>>,
+    start_requests: Mutex<Vec<StartSessionRequest>>,
+    terminated: Mutex<Vec<String>>,
+    advance_on_start: Mutex<Option<GenerationGate>>,
+    start_calls: AtomicUsize,
+    terminate_calls: AtomicUsize,
     identity_calls: AtomicUsize,
     ssm_calls: AtomicUsize,
     ec2_calls: AtomicUsize,
@@ -37,6 +51,13 @@ impl FakeAws {
             deny_ec2: false,
             identity_error: Mutex::new(None),
             identity_override: Mutex::new(None),
+            start_error: Mutex::new(None),
+            terminate_error: Mutex::new(None),
+            start_requests: Mutex::new(Vec::new()),
+            terminated: Mutex::new(Vec::new()),
+            advance_on_start: Mutex::new(None),
+            start_calls: AtomicUsize::new(0),
+            terminate_calls: AtomicUsize::new(0),
             identity_calls: AtomicUsize::new(0),
             ssm_calls: AtomicUsize::new(0),
             ec2_calls: AtomicUsize::new(0),
@@ -48,7 +69,28 @@ impl FakeAws {
             identity: self.identity_calls.load(Ordering::SeqCst),
             ssm: self.ssm_calls.load(Ordering::SeqCst),
             ec2: self.ec2_calls.load(Ordering::SeqCst),
+            start_session: self.start_calls.load(Ordering::SeqCst),
+            terminate_session: self.terminate_calls.load(Ordering::SeqCst),
         }
+    }
+    /// Make `start_session` fail with `err`; `None` clears it.
+    pub fn set_start_error(&self, err: Option<AppError>) {
+        *lock(&self.start_error) = err;
+    }
+    /// Make `terminate_session` fail with `err`; `None` clears it.
+    pub fn set_terminate_error(&self, err: Option<AppError>) {
+        *lock(&self.terminate_error) = err;
+    }
+    /// Advance this generation gate during the next `start_session` (a context change in flight).
+    pub fn advance_generation_on_start(&self, gate: GenerationGate) {
+        *lock(&self.advance_on_start) = Some(gate);
+    }
+    pub fn start_requests(&self) -> Vec<StartSessionRequest> {
+        lock(&self.start_requests).clone()
+    }
+    /// Session IDs passed to `terminate_session`, in call order.
+    pub fn terminated_sessions(&self) -> Vec<String> {
+        lock(&self.terminated).clone()
     }
 
     /// Make the next `caller_identity` return `Some(err)`; `None` clears it.
@@ -117,5 +159,39 @@ impl AwsApi for FakeAws {
             .filter(|e| instance_ids.is_empty() || instance_ids.contains(&e.id))
             .cloned()
             .collect())
+    }
+    async fn start_session(
+        &self,
+        _scope: &Scope<'_>,
+        request: &StartSessionRequest,
+    ) -> Result<StartedSession, AppError> {
+        let n = self.start_calls.fetch_add(1, Ordering::SeqCst) + 1;
+        lock(&self.start_requests).push(request.clone());
+        if let Some(gate) = lock(&self.advance_on_start).take() {
+            gate.advance();
+        }
+        if let Some(e) = lock(&self.start_error).clone() {
+            return Err(e);
+        }
+        let session_id = format!("alice-{n:04}");
+        let response = format!(
+            r#"{{"SessionId":"{session_id}","StreamUrl":"wss://fake.invalid/{n}","TokenValue":"{CANARY_START_SESSION_TOKEN}"}}"#
+        );
+        Ok(StartedSession {
+            session_id,
+            response: Secret::new(response),
+        })
+    }
+    async fn terminate_session(
+        &self,
+        _scope: &Scope<'_>,
+        session_id: &str,
+    ) -> Result<(), AppError> {
+        self.terminate_calls.fetch_add(1, Ordering::SeqCst);
+        lock(&self.terminated).push(session_id.to_owned());
+        match lock(&self.terminate_error).clone() {
+            Some(e) => Err(e),
+            None => Ok(()),
+        }
     }
 }
