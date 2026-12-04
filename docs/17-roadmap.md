@@ -27,6 +27,7 @@ Done when:
 - `core::redact` and the canary suite run on all three OSes.
 - Audit chain verifies and fails closed.
 - Pagination of 1,000 nodes tested. AccessDenied degrades to `Unknown`.
+- Status (layers a to c): backend criteria met with fakes, evidence in `docs/reviews/*-qa.md` and `docs/reviews/m2-pr-body.md`. UI and Tauri parts of the three specs move to M3/M4 (backlog B32). Real-account checks: `docs/release/m2-checklist.md`.
 
 ## M3. Sessions and tunnels (specs `sessions`, `tunnels`, prompt 03)
 

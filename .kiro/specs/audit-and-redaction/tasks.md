@@ -2,27 +2,27 @@
 
 Owner agents are defined in `docs/13-agent-and-skill-design.md`. Every task ends with a commit that records the check run. Requirement IDs refer to `requirements.md`.
 
-- [ ] 1. redact function with per-class tests
+- [x] 1. redact function with per-class tests
   - Files: crates/core/redact
   - Owner: rust-backend
   - Done when: unit tests
   - _Requirements: 2.1_
-- [ ] 2. Audit record schema and hash chain
+- [x] 2. Audit record schema and hash chain
   - Files: crates/core, crates/store
   - Owner: rust-backend
   - Done when: tests
   - _Requirements: 1.1, 1.2, 3.3_
-- [ ] 3. Fail-closed and fsync behaviour
+- [x] 3. Fail-closed and fsync behaviour
   - Files: crates/store
   - Owner: rust-backend
   - Done when: tests with fault injection
   - _Requirements: 1.3, 1.4_
-- [ ] 4. Diagnostic log rotation and level policy
+- [x] 4. Diagnostic log rotation and level policy
   - Files: crates/store
   - Owner: rust-backend
   - Done when: tests
   - _Requirements: 3.1, 3.2_
-- [ ] 5. Canary test harness on all flows
+- [x] 5. Canary test harness on all flows
   - Files: tests/
   - Owner: qa-engineer
   - Done when: test fails on mutation

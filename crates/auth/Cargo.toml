@@ -7,6 +7,10 @@ publish.workspace = true
 
 [dependencies]
 core = { path = "../core" }
+serde_json = "1.0.154"
+time = { version = "0.3.55", features = ["parsing"] }
+tokio = { version = "1.54.1", features = ["process", "time", "io-util", "rt", "macros", "fs"] }
+tokio-util = { version = "0.7.20", default-features = false }
 
 [lints]
 workspace = true

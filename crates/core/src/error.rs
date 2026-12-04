@@ -1,14 +1,27 @@
 //! The single application error type (docs/10-architecture.md section 3).
+use crate::redact::redact;
+use serde::{Deserialize, Serialize};
 use std::fmt;
 
-/// Classification of an error. More kinds are added with the services that raise them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Classification of an error.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ErrorKind {
     Internal,
+    SignInRequired,
+    CredentialError,
+    Network,
+    Throttled,
+    AccessDenied,
+    AuditUnavailable,
+    ContextInvalidated,
+    Cancelled,
+    Validation,
+    StoreError,
+    Unsupported,
 }
 
-/// Error carried across every layer. `detail_redacted` must already be redacted.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Error carried across every layer. `detail_redacted` is redacted by every constructor.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct AppError {
     pub kind: ErrorKind,
     pub user_message: String,
@@ -17,14 +30,75 @@ pub struct AppError {
 }
 
 impl AppError {
+    /// Build an error. `detail` is passed through `core::redact` here.
+    pub fn new(kind: ErrorKind, user_message: &str, detail: &str, recoverable: bool) -> Self {
+        Self {
+            kind,
+            user_message: user_message.to_owned(),
+            detail_redacted: redact(detail),
+            recoverable,
+        }
+    }
+
     /// Non-recoverable internal error with no detail.
     pub fn internal(user_message: &str) -> Self {
-        Self {
-            kind: ErrorKind::Internal,
-            user_message: user_message.to_owned(),
-            detail_redacted: String::new(),
-            recoverable: false,
-        }
+        Self::new(ErrorKind::Internal, user_message, "", false)
+    }
+
+    pub fn sign_in_required(detail: &str) -> Self {
+        Self::new(ErrorKind::SignInRequired, "Sign in required", detail, true)
+    }
+
+    pub fn credential_error(user_message: &str, detail: &str) -> Self {
+        Self::new(ErrorKind::CredentialError, user_message, detail, true)
+    }
+
+    pub fn network(detail: &str) -> Self {
+        Self::new(ErrorKind::Network, "Network error", detail, true)
+    }
+
+    pub fn throttled(detail: &str) -> Self {
+        Self::new(ErrorKind::Throttled, "Request throttled", detail, true)
+    }
+
+    /// `action` is the denied IAM action, kept in `detail_redacted` as `action=<name>`.
+    pub fn access_denied(action: &str, detail: &str) -> Self {
+        let text = format!("action={action}; {detail}");
+        Self::new(ErrorKind::AccessDenied, "Access denied", &text, true)
+    }
+
+    pub fn audit_unavailable(detail: &str) -> Self {
+        Self::new(
+            ErrorKind::AuditUnavailable,
+            "Audit log unavailable",
+            detail,
+            false,
+        )
+    }
+
+    pub fn context_invalidated(detail: &str) -> Self {
+        Self::new(
+            ErrorKind::ContextInvalidated,
+            "Context invalidated",
+            detail,
+            false,
+        )
+    }
+
+    pub fn cancelled() -> Self {
+        Self::new(ErrorKind::Cancelled, "Cancelled", "", true)
+    }
+
+    pub fn validation(user_message: &str) -> Self {
+        Self::new(ErrorKind::Validation, user_message, "", true)
+    }
+
+    pub fn store(detail: &str) -> Self {
+        Self::new(ErrorKind::StoreError, "Storage error", detail, true)
+    }
+
+    pub fn unsupported(user_message: &str) -> Self {
+        Self::new(ErrorKind::Unsupported, user_message, "", true)
     }
 }
 
@@ -42,10 +116,43 @@ mod tests {
 
     #[test]
     fn display_shows_user_message_only() {
-        let mut e = AppError::internal("something failed");
-        e.detail_redacted = "detail".to_owned();
+        let e = AppError::new(ErrorKind::Internal, "something failed", "detail", false);
         assert_eq!(e.to_string(), "something failed");
-        assert_eq!(e.kind, ErrorKind::Internal);
+        assert_eq!(e.detail_redacted, "detail");
         assert!(!e.recoverable);
+    }
+
+    #[test]
+    fn access_denied_keeps_action() {
+        let e = AppError::access_denied("ssm:DescribeInstanceInformation", "not authorized");
+        assert_eq!(e.kind, ErrorKind::AccessDenied);
+        assert!(e
+            .detail_redacted
+            .contains("action=ssm:DescribeInstanceInformation"));
+    }
+
+    #[test]
+    fn constructor_redacts_detail() {
+        let e = AppError::network("failed with AKIAABCDEFGHIJKLMNOP");
+        assert!(!e.detail_redacted.contains("AKIAABCDEFGHIJKLMNOP"));
+    }
+
+    #[test]
+    fn kinds_and_recoverability() {
+        assert_eq!(
+            AppError::sign_in_required("").kind,
+            ErrorKind::SignInRequired
+        );
+        assert_eq!(AppError::cancelled().kind, ErrorKind::Cancelled);
+        assert!(!AppError::audit_unavailable("x").recoverable);
+        assert!(!AppError::context_invalidated("x").recoverable);
+        assert_eq!(AppError::unsupported("mfa").kind, ErrorKind::Unsupported);
+        assert_eq!(AppError::validation("bad").kind, ErrorKind::Validation);
+        assert_eq!(AppError::store("x").kind, ErrorKind::StoreError);
+        assert_eq!(AppError::throttled("x").kind, ErrorKind::Throttled);
+        assert_eq!(
+            AppError::credential_error("m", "x").kind,
+            ErrorKind::CredentialError
+        );
     }
 }

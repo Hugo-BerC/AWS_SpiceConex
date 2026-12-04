@@ -1,5 +1,7 @@
 //! Stub of the Session Manager plugin and of `credential_process` for spikes S1, S3 and S4.
-//! Modes: `plugin`, `portforward <port> [--document NAME] [--silent]`, `cred`.
+//! Modes: `plugin`, `portforward <port> [--document NAME] [--silent]`, `cred`,
+//! `aws-export <file> | --exit <code> <stderr> | --sleep | --env-probe <VAR>` and `aws-login --exit <code> | --sleep`.
+//! The last two stand in for `aws configure export-credentials` and `aws sso login`; any further arguments are ignored.
 #![forbid(unsafe_code)]
 use std::io::{self, Read, Write};
 use std::net::TcpListener;
@@ -121,12 +123,76 @@ fn cred_mode() -> ExitCode {
     ExitCode::SUCCESS
 }
 
+fn aws_export_mode(args: &[String]) -> ExitCode {
+    match args.first().map(String::as_str) {
+        Some("--exit") => {
+            let code = args.get(1).and_then(|c| c.parse::<u8>().ok()).unwrap_or(1);
+            err(args.get(2).map_or("", String::as_str));
+            ExitCode::from(code)
+        }
+        Some("--sleep") => {
+            std::thread::sleep(Duration::from_secs(30));
+            ExitCode::SUCCESS
+        }
+        Some("--env-probe") => {
+            let var = args.get(1).map_or("", String::as_str);
+            let state = if std::env::var_os(var).is_some() {
+                "present"
+            } else {
+                "absent"
+            };
+            err(&format!("ENV {var} {state}"));
+            ExitCode::from(1)
+        }
+        Some(path) => match std::fs::read_to_string(path) {
+            Ok(text) => {
+                out(&text);
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                err(&format!("ERROR: cannot read {path}: {e}"));
+                ExitCode::from(2)
+            }
+        },
+        None => ExitCode::from(2),
+    }
+}
+
+fn aws_login_mode(args: &[String]) -> ExitCode {
+    match args.first().map(String::as_str) {
+        Some("--sleep") => {
+            std::thread::sleep(Duration::from_secs(30));
+            ExitCode::SUCCESS
+        }
+        Some("--exit") => {
+            ExitCode::from(args.get(1).and_then(|c| c.parse::<u8>().ok()).unwrap_or(1))
+        }
+        _ => ExitCode::from(2),
+    }
+}
+
+/// When STUB_ARGV_LOG names a file, append this process's argument vector (canary tests read it).
+fn log_argv(args: &[String]) {
+    if let Some(path) = std::env::var_os("STUB_ARGV_LOG") {
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+        {
+            let _ = writeln!(f, "{}", args.join(" "));
+        }
+    }
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    log_argv(&args);
     match args.first().map(String::as_str) {
         Some("plugin") => plugin_mode(),
         Some("portforward") => portforward_mode(&args[1..]),
         Some("cred") => cred_mode(),
+        Some("aws-export") => aws_export_mode(&args[1..]),
+        Some("aws-login") => aws_login_mode(&args[1..]),
         _ => {
             err("usage: stub-plugin plugin | portforward <port> | cred");
             ExitCode::from(2)

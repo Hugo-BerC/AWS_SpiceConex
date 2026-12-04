@@ -1,0 +1,209 @@
+//! Audit records and the hash chain (docs/10 section 8). Free text never enters a record.
+use crate::error::ErrorKind;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use time::{format_description::well_known::Rfc3339, OffsetDateTime};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AuditAction {
+    ContextSelected,
+    SignIn,
+    SessionStart,
+    SessionEnd,
+    TunnelStart,
+    TunnelReady,
+    TunnelEnd,
+    Terminate,
+    SettingsChanged,
+    AuditVerify,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OpClass {
+    Inspect,
+    Access,
+    Local,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Outcome {
+    Intent,
+    Success,
+    Failure,
+    Cancelled,
+}
+
+/// Context fields recorded with an entry.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuditContext {
+    pub profile: String,
+    pub account_id: String,
+    pub region: String,
+    pub principal_arn: String,
+}
+
+/// Allow-listed content of one audit record, before chaining.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuditEntry {
+    pub ts: String,
+    pub app_version: String,
+    pub context: Option<AuditContext>,
+    pub action: AuditAction,
+    pub class: OpClass,
+    pub targets: Vec<String>,
+    pub session_id: Option<String>,
+    pub outcome: Outcome,
+    pub error_kind: Option<ErrorKind>,
+}
+
+/// Format a timestamp as RFC 3339 UTC. Returns an empty string only if formatting fails.
+pub fn rfc3339(t: OffsetDateTime) -> String {
+    t.format(&Rfc3339).unwrap_or_default()
+}
+
+/// A chained record: `hash = sha256(prev_hash \n seq \n canonical_json(entry))`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuditRecord {
+    pub seq: u64,
+    pub prev_hash: String,
+    pub hash: String,
+    #[serde(flatten)]
+    pub entry: AuditEntry,
+}
+
+/// Hash of the empty chain.
+pub const GENESIS_HASH: &str = "";
+
+pub fn compute_hash(prev_hash: &str, seq: u64, entry: &AuditEntry) -> String {
+    let json = serde_json::to_string(entry).unwrap_or_default();
+    let mut h = Sha256::new();
+    h.update(prev_hash.as_bytes());
+    h.update(b"\n");
+    h.update(seq.to_string().as_bytes());
+    h.update(b"\n");
+    h.update(json.as_bytes());
+    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+impl AuditRecord {
+    /// Seal `entry` as the record after `prev` (or the first record).
+    pub fn seal(prev: Option<&AuditRecord>, entry: AuditEntry) -> Self {
+        let (seq, prev_hash) = match prev {
+            Some(p) => (p.seq + 1, p.hash.clone()),
+            None => (0, GENESIS_HASH.to_owned()),
+        };
+        let hash = compute_hash(&prev_hash, seq, &entry);
+        Self {
+            seq,
+            prev_hash,
+            hash,
+            entry,
+        }
+    }
+}
+
+/// Verify a chain from the first record. `Err(i)` is the index of the first bad record.
+pub fn verify_chain(records: &[AuditRecord]) -> Result<(), usize> {
+    let mut prev_hash = GENESIS_HASH;
+    for (i, r) in records.iter().enumerate() {
+        let ok = r.seq == i as u64
+            && r.prev_hash == prev_hash
+            && r.hash == compute_hash(&r.prev_hash, r.seq, &r.entry);
+        if !ok {
+            return Err(i);
+        }
+        prev_hash = &r.hash;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(n: usize) -> AuditEntry {
+        AuditEntry {
+            ts: "2026-01-01T00:00:00Z".to_owned(),
+            app_version: "0.0.0".to_owned(),
+            context: None,
+            action: AuditAction::ContextSelected,
+            class: OpClass::Inspect,
+            targets: vec![format!("t-{n}")],
+            session_id: None,
+            outcome: Outcome::Success,
+            error_kind: None,
+        }
+    }
+
+    fn chain(n: usize) -> Vec<AuditRecord> {
+        let mut v: Vec<AuditRecord> = Vec::new();
+        for i in 0..n {
+            let r = AuditRecord::seal(v.last(), entry(i));
+            v.push(r);
+        }
+        v
+    }
+
+    #[test]
+    fn chain_verifies() {
+        assert_eq!(verify_chain(&chain(1000)), Ok(()));
+        assert_eq!(verify_chain(&[]), Ok(()));
+    }
+
+    #[test]
+    fn chain_detects_tamper_position() {
+        let mut c = chain(1000);
+        c[500].entry.targets = vec!["tampered".to_owned()];
+        assert_eq!(verify_chain(&c), Err(500));
+    }
+
+    #[test]
+    fn chain_detects_removed_record() {
+        let mut c = chain(10);
+        c.remove(4);
+        assert_eq!(verify_chain(&c), Err(4));
+    }
+
+    #[test]
+    fn record_round_trips_json() {
+        let r = chain(2).remove(1);
+        let s = serde_json::to_string(&r).unwrap_or_default();
+        let back: Result<AuditRecord, _> = serde_json::from_str(&s);
+        assert_eq!(back.ok(), Some(r));
+    }
+
+    #[test]
+    fn record_schema_is_allow_listed() {
+        let v = serde_json::to_value(chain(1).remove(0)).unwrap_or_default();
+        let mut keys: Vec<&str> = v
+            .as_object()
+            .map(|o| o.keys().map(String::as_str).collect())
+            .unwrap_or_default();
+        keys.sort_unstable();
+        assert_eq!(
+            keys,
+            [
+                "action",
+                "app_version",
+                "class",
+                "context",
+                "error_kind",
+                "hash",
+                "outcome",
+                "prev_hash",
+                "seq",
+                "session_id",
+                "targets",
+                "ts"
+            ]
+        );
+    }
+
+    #[test]
+    fn rfc3339_formats_utc() {
+        assert_eq!(rfc3339(OffsetDateTime::UNIX_EPOCH), "1970-01-01T00:00:00Z");
+    }
+}

@@ -12,5 +12,13 @@ auth = { path = "../auth" }
 exec = { path = "../exec" }
 store = { path = "../store" }
 
+[dev-dependencies]
+# Canary and smoke tests compose the fakes with the real store and auth adapters.
+core = { path = "../core", features = ["fakes"] }
+tokio = { version = "1.54.1", features = ["rt"] }
+tokio-util = { version = "0.7.20", default-features = false }
+serde_json = "1"
+time = "0.3"
+
 [lints]
 workspace = true
