@@ -124,3 +124,13 @@ flowchart LR
 - No agent loads MCP or Powers by default (`includeMcpJson: false`, `includePowers: false`).
 - Hooks (`.kiro/hooks`) are deterministic: `guard-shell`, `format-on-save`, `validate-kiro-config`, `cleanup-agent-processes`.
 - Diagrams render in GitHub and in Kiro's Markdown preview (Mermaid).
+
+## 6. MCP: AWS Documentation
+
+Server: `awslabs.aws-documentation-mcp-server` (AWS Labs, read-only documentation search and reading, no AWS credentials). Template: `.kiro/mcp.aws-docs.example.json`. Only `aws-ssm-specialist` and `security-reviewer` load MCP (`includeMcpJson: true`); the other agents keep it off.
+
+Kiro blocks agent writes to `.kiro/settings/`, so the owner installs it once (needs `uv`: https://docs.astral.sh/uv/):
+
+    Copy-Item .kiro\mcp.aws-docs.example.json .kiro\settings\mcp.json
+
+`@latest` is unpinned. Pin a reviewed version after the first run (supply-chain rule in `security.md`). The managed AWS MCP server of Agent Toolkit for AWS is not used: it makes real authenticated AWS API calls.

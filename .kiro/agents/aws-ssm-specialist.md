@@ -2,7 +2,7 @@
 name: aws-ssm-specialist
 description: AWS and Systems Manager contract expert. Use to define exact AWS API calls, pagination, error mapping, session and tunnel behaviour, fleet readiness rules, and least-privilege IAM policy files. Does not write Rust or UI code.
 tools: ["read", "write", "shell", "web"]
-includeMcpJson: false
+includeMcpJson: true
 includePowers: false
 resources:
   - file://.kiro/steering/autonomous-execution.md
