@@ -1,6 +1,10 @@
 //! Stub of the Session Manager plugin and of `credential_process` for spikes S1, S3 and S4.
 //! Modes: `plugin`, `portforward <port> [--document NAME] [--silent]`, `cred`,
 //! `aws-export <file> | --exit <code> <stderr> | --sleep | --env-probe <VAR>` and `aws-login --exit <code> | --sleep`.
+//! When argv[1] is `AWS_SSM_START_SESSION_RESPONSE` it acts as the real plugin: argv is
+//! `[VAR, region, "StartSession", profile, request_json, endpoint]` and the response JSON is in the
+//! environment. Knobs, passed through the environment: `STUB_MODE=silent|exit_early|flood`,
+//! `STUB_STDERR_CANARY=<text>`, `STUB_FLOOD_BYTES=<n>`.
 //! The last two stand in for `aws configure export-credentials` and `aws sso login`; any further arguments are ignored.
 #![forbid(unsafe_code)]
 use std::io::{self, Read, Write};
@@ -49,12 +53,77 @@ fn spawn_stdin_watcher(report_bytes: bool) {
     });
 }
 
+/// Text between `"key":"` and the next quote in a flat JSON string (stub-only, no escapes).
+fn json_str<'a>(json: &'a str, key: &str) -> Option<&'a str> {
+    let marker = format!("\"{key}\":\"");
+    let start = json.find(&marker)? + marker.len();
+    let len = json[start..].find('"')?;
+    Some(&json[start..start + len])
+}
+/// `localPortNumber` from the request JSON: `"localPortNumber":["15432"]`.
+fn json_local_port(json: &str) -> Option<u16> {
+    let marker = "\"localPortNumber\":[\"";
+    let start = json.find(marker)? + marker.len();
+    let len = json[start..].find('"')?;
+    json[start..start + len].parse().ok()
+}
+fn token_in_argv(token: Option<&str>) -> bool {
+    let Some(t) = token else {
+        return false;
+    };
+    let value = json_str(t, "TokenValue").filter(|v| !v.is_empty());
+    std::env::args().any(|a| a.contains(t) || value.is_some_and(|v| a.contains(v)))
+}
+fn real_plugin_mode(args: &[String]) -> ExitCode {
+    let request_json = args.get(4).map_or("", String::as_str);
+    let knob = std::env::var("STUB_MODE").unwrap_or_default();
+    if knob == "exit_early" {
+        err(&std::env::var("STUB_STDERR_CANARY").unwrap_or_else(|_| "stub: exiting early".into()));
+        return ExitCode::from(3);
+    }
+    if knob == "flood" {
+        let total: usize = std::env::var("STUB_FLOOD_BYTES")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(1024 * 1024);
+        let chunk = vec![b'x'; 1000];
+        let mut sent = 0;
+        let mut h = io::stdout().lock();
+        while sent < total {
+            let n = chunk.len().min(total - sent);
+            if h.write_all(&chunk[..n]).is_err() {
+                return ExitCode::from(1);
+            }
+            sent += n;
+        }
+        let _ = writeln!(h, "\nFLOOD_DONE");
+        let _ = h.flush();
+        return ExitCode::SUCCESS;
+    }
+    let is_port_forward =
+        json_str(request_json, "DocumentName").is_some_and(|d| d.contains("PortForwarding"));
+    if !is_port_forward {
+        return plugin_mode();
+    }
+    let Some(port) = json_local_port(request_json) else {
+        err("ERROR: request has no localPortNumber");
+        return ExitCode::from(2);
+    };
+    let token = std::env::var(RESPONSE_VAR).ok();
+    out(&format!(
+        "STUB env_present={} token_in_argv={}",
+        token.is_some(),
+        token_in_argv(token.as_deref())
+    ));
+    let mut forward = vec!["portforward".to_owned(), port.to_string()];
+    if knob == "silent" {
+        forward.push("--silent".to_owned());
+    }
+    portforward_mode(&forward[1..])
+}
 fn plugin_mode() -> ExitCode {
     let token = std::env::var(RESPONSE_VAR).ok();
-    let in_argv = token
-        .as_deref()
-        .map(|t| std::env::args().any(|a| a.contains(t)))
-        .unwrap_or(false);
+    let in_argv = token_in_argv(token.as_deref());
     out(&format!(
         "STUB env_present={} token_in_argv={in_argv}",
         token.is_some()
@@ -189,6 +258,7 @@ fn main() -> ExitCode {
     log_argv(&args);
     match args.first().map(String::as_str) {
         Some("plugin") => plugin_mode(),
+        Some(RESPONSE_VAR) => real_plugin_mode(&args),
         Some("portforward") => portforward_mode(&args[1..]),
         Some("cred") => cred_mode(),
         Some("aws-export") => aws_export_mode(&args[1..]),
