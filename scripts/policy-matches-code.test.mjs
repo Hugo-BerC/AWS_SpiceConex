@@ -13,6 +13,8 @@ const OPERATIONS = {
   get_caller_identity: null,
   describe_instance_information: 'ssm:DescribeInstanceInformation',
   describe_instances: 'ec2:DescribeInstances',
+  start_session: 'ssm:StartSession',
+  terminate_session: 'ssm:TerminateSession',
 };
 
 function callsInAdapter() {
@@ -33,20 +35,33 @@ test('every SDK call in crates/aws is a known read operation', () => {
   for (const c of calls) assert.ok(c in OPERATIONS, `unexpected SDK call: ${c}`);
 });
 
-test('no session SDK call exists in crates/aws until layer B wires it', () => {
+function policyActions(file) {
+  const policy = JSON.parse(read(file));
+  return new Set(policy.Statement.flatMap((s) => [s.Action].flat()));
+}
+const SESSION_ACTIONS = ['ssm:StartSession', 'ssm:TerminateSession'];
+test('only the known operations are called, and resume_session or send_command never are', () => {
   const src = read('crates/aws/src/sdk.rs') + read('crates/aws/src/lib.rs');
-  assert.doesNotMatch(src, /\.(start_session|terminate_session|resume_session|send_command)\(\)/);
+  assert.doesNotMatch(src, /\.(resume_session|send_command)\(\)/);
 });
-
-test('actions derived from calls equal the ReadFleet policy statement', () => {
+test('actions derived from calls equal ReadFleet plus the two session actions', () => {
   const derived = [...new Set(callsInAdapter().map((c) => OPERATIONS[c]).filter(Boolean))].sort();
-  assert.deepEqual(derived, readFleetActions());
+  assert.deepEqual(derived, [...readFleetActions(), ...SESSION_ACTIONS].sort());
 });
-
-test('ACTIONS_USED in crates/aws equals the ReadFleet policy statement', () => {
+test('the MVP policy grants StartSession and TerminateSession', () => {
+  const granted = policyActions('policies/mvp-least-privilege.json');
+  for (const a of SESSION_ACTIONS) assert.ok(granted.has(a), `${a} in the MVP policy`);
+});
+test('the sessions and tunnels policies grant the session actions', () => {
+  for (const f of ['policies/sessions-least-privilege.json', 'policies/tunnels-least-privilege.json']) {
+    const granted = policyActions(f);
+    for (const a of SESSION_ACTIONS) assert.ok(granted.has(a), `${a} in ${f}`);
+  }
+});
+test('ACTIONS_USED in crates/aws equals ReadFleet plus the two session actions', () => {
   const src = read('crates/aws/src/sdk.rs');
   const block = /ACTIONS_USED:\s*&\[&str\]\s*=\s*&\[([^\]]*)\]/.exec(src);
   assert.ok(block, 'ACTIONS_USED found');
   const listed = [...block[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort();
-  assert.deepEqual(listed, readFleetActions());
+  assert.deepEqual(listed, [...readFleetActions(), ...SESSION_ACTIONS].sort());
 });

@@ -8,8 +8,9 @@ use aws_smithy_types::body::SdkBody;
 use core::domain::readiness::PingStatus;
 use core::domain::{context::Generation, region::Region};
 use core::error::ErrorKind;
-use core::ports::{AwsApi, Credentials, Scope};
+use core::ports::{AwsApi, Credentials, Scope, StartSessionRequest};
 use core::secret::Secret;
+use std::collections::BTreeMap;
 
 const JSON: &str = "application/x-amz-json-1.1";
 
@@ -235,12 +236,214 @@ fn expired_token_maps_to_credential_error_and_redacts() {
     let _ = (&c, &r);
 }
 
-/// `StartSession` and `TerminateSession` are not part of this adapter: the only IAM actions it
-/// names are the two read calls, so there is nothing to retry or to leave unretried.
+const NODE: &str = "i-0123456789abcdef0";
+const TOKEN_CANARY: &str = "TOKEN-CANARY-0123456789";
+fn start_ok() -> ReplayEvent {
+    event(
+        200,
+        JSON,
+        format!(
+            r#"{{"SessionId":"user-0abc","StreamUrl":"wss://ssmmessages.example/v1/data-channel/user-0abc","TokenValue":"{TOKEN_CANARY}"}}"#
+        ),
+    )
+}
+fn shell_request() -> StartSessionRequest {
+    StartSessionRequest {
+        target: NODE.to_owned(),
+        document: None,
+        parameters: BTreeMap::new(),
+        reason: "SpiceConex 0.0.0; test".to_owned(),
+    }
+}
+fn sent_body(replay: &StaticReplayClient) -> String {
+    replay
+        .actual_requests()
+        .next()
+        .map(|r| String::from_utf8_lossy(r.body().bytes().unwrap_or_default()).into_owned())
+        .unwrap_or_default()
+}
+fn throttle() -> ReplayEvent {
+    event(
+        400,
+        JSON,
+        r#"{"__type":"ThrottlingException","message":"Rate exceeded"}"#.to_owned(),
+    )
+}
+#[test]
+fn start_session_shell_omits_document_and_parameters() {
+    let (aws, replay) = adapter(vec![start_ok()]);
+    scope!(c, r, scope);
+    let out = run(aws.start_session(&scope, &shell_request())).unwrap();
+    assert_eq!(out.session_id, "user-0abc");
+    let body = sent_body(&replay);
+    assert!(body.contains(NODE) && body.contains("SpiceConex 0.0.0; test"));
+    assert!(!body.contains("DocumentName"), "{body}");
+    assert!(!body.contains("Parameters"), "{body}");
+    let json = out.response.expose();
+    assert!(
+        json.contains("SessionId") && json.contains("StreamUrl") && json.contains(TOKEN_CANARY)
+    );
+    let _ = (&c, &r);
+}
+#[test]
+fn start_session_tunnel_sends_document_and_parameters() {
+    let (aws, replay) = adapter(vec![start_ok()]);
+    scope!(c, r, scope);
+    let mut parameters = BTreeMap::new();
+    parameters.insert("portNumber".to_owned(), vec!["5432".to_owned()]);
+    parameters.insert("localPortNumber".to_owned(), vec!["15432".to_owned()]);
+    parameters.insert("host".to_owned(), vec!["db.internal".to_owned()]);
+    let req = StartSessionRequest {
+        document: Some("AWS-StartPortForwardingSessionToRemoteHost".to_owned()),
+        parameters,
+        ..shell_request()
+    };
+    run(aws.start_session(&scope, &req)).unwrap();
+    let body = sent_body(&replay);
+    for needle in [
+        "AWS-StartPortForwardingSessionToRemoteHost",
+        "portNumber",
+        "localPortNumber",
+        "db.internal",
+        "Reason",
+    ] {
+        assert!(body.contains(needle), "{needle} missing in {body}");
+    }
+    let _ = (&c, &r);
+}
+#[test]
+fn start_session_refuses_unknown_document_and_bad_target_before_any_call() {
+    let (aws, replay) = adapter(vec![]);
+    scope!(c, r, scope);
+    let bad_doc = StartSessionRequest {
+        document: Some("AWS-RunShellScript".to_owned()),
+        ..shell_request()
+    };
+    assert_eq!(
+        run(aws.start_session(&scope, &bad_doc)).err().unwrap().kind,
+        ErrorKind::Validation
+    );
+    let bad_target = StartSessionRequest {
+        target: "web-1".to_owned(),
+        ..shell_request()
+    };
+    assert!(run(aws.start_session(&scope, &bad_target)).is_err());
+    assert_eq!(replay.actual_requests().count(), 0);
+    let _ = (&c, &r);
+}
 #[test]
 fn no_retry_on_start_session() {
+    // Three throttles are queued. A retrying client would consume more than one.
+    let (aws, replay) = adapter(vec![throttle(), throttle(), throttle()]);
+    scope!(c, r, scope);
+    let e = run(aws.start_session(&scope, &shell_request()))
+        .err()
+        .unwrap();
+    assert_eq!(e.kind, ErrorKind::Throttled);
+    assert_eq!(replay.actual_requests().count(), 1);
+    let _ = (&c, &r);
+}
+#[test]
+fn no_retry_on_server_error_for_start_and_terminate() {
+    let fail = || {
+        event(
+            500,
+            JSON,
+            r#"{"__type":"InternalServerError","message":"boom"}"#.to_owned(),
+        )
+    };
+    let (aws, replay) = adapter(vec![fail(), fail(), fail()]);
+    scope!(c, r, scope);
+    let e = run(aws.start_session(&scope, &shell_request()))
+        .err()
+        .unwrap();
+    assert_eq!(e.kind, ErrorKind::Internal);
+    assert_eq!(replay.actual_requests().count(), 1);
+    let (aws, replay) = adapter(vec![fail(), fail(), fail()]);
+    let e = run(aws.terminate_session(&scope, "user-0abc"))
+        .err()
+        .unwrap();
+    assert_eq!(e.kind, ErrorKind::Internal);
+    assert_eq!(replay.actual_requests().count(), 1);
+    let _ = (&c, &r);
+}
+#[test]
+fn start_session_access_denied_keeps_action() {
+    let (aws, _) = adapter(vec![event(
+        400,
+        JSON,
+        r#"{"__type":"AccessDeniedException","message":"not authorized to perform ssm:StartSession"}"#.to_owned(),
+    )]);
+    scope!(c, r, scope);
+    let e = run(aws.start_session(&scope, &shell_request()))
+        .err()
+        .unwrap();
+    assert_eq!(e.kind, ErrorKind::AccessDenied);
+    assert!(e.detail_redacted.contains("action=ssm:StartSession"));
+    let _ = (&c, &r);
+}
+#[test]
+fn target_not_connected_maps_to_validation() {
+    let (aws, _) = adapter(vec![event(
+        400,
+        JSON,
+        r#"{"__type":"TargetNotConnected","message":"not connected"}"#.to_owned(),
+    )]);
+    scope!(c, r, scope);
+    let e = run(aws.start_session(&scope, &shell_request()))
+        .err()
+        .unwrap();
+    assert_eq!(e.kind, ErrorKind::Validation);
+    assert!(e.detail_redacted.contains("code=TargetNotConnected"));
+    let _ = (&c, &r);
+}
+#[test]
+fn incomplete_start_response_is_internal_and_not_recoverable() {
+    let (aws, _) = adapter(vec![event(
+        200,
+        JSON,
+        r#"{"SessionId":"user-0abc"}"#.to_owned(),
+    )]);
+    scope!(c, r, scope);
+    let e = run(aws.start_session(&scope, &shell_request()))
+        .err()
+        .unwrap();
+    assert_eq!(e.kind, ErrorKind::Internal);
+    assert!(!e.recoverable);
+    let _ = (&c, &r);
+}
+#[test]
+fn debug_output_never_shows_the_token() {
+    let (aws, _) = adapter(vec![start_ok()]);
+    scope!(c, r, scope);
+    let out = run(aws.start_session(&scope, &shell_request())).unwrap();
+    let shown = format!("{out:?}");
+    assert!(shown.contains("user-0abc"));
+    assert!(!shown.contains(TOKEN_CANARY) && !shown.contains("StreamUrl"));
+    let _ = (&c, &r);
+}
+#[test]
+fn terminate_session_sends_the_session_id() {
+    let (aws, replay) = adapter(vec![event(
+        200,
+        JSON,
+        r#"{"SessionId":"user-0abc"}"#.to_owned(),
+    )]);
+    scope!(c, r, scope);
+    run(aws.terminate_session(&scope, "user-0abc")).unwrap();
+    assert!(sent_body(&replay).contains("user-0abc"));
+    assert!(run(aws.terminate_session(&scope, "")).is_err());
+    let _ = (&c, &r);
+}
+#[test]
+fn actions_used_lists_all_four_calls() {
     assert_eq!(
         aws::ACTIONS_USED,
-        &["ssm:DescribeInstanceInformation", "ec2:DescribeInstances"]
+        &[
+            "ssm:DescribeInstanceInformation",
+            "ec2:DescribeInstances",
+            "ssm:StartSession",
+            "ssm:TerminateSession"
+        ]
     );
 }

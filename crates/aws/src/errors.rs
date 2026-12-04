@@ -68,6 +68,45 @@ where
     }
 }
 
+/// Map a session-call error: the codes the contract names (docs/aws/m3-start-terminate-session.md
+/// s6) first, everything else through `map_sdk_error`.
+pub(crate) fn map_session_error<E, R>(
+    action: &str,
+    err: &aws_smithy_runtime_api::client::result::SdkError<E, R>,
+) -> AppError
+where
+    E: Error + ProvideErrorMetadata + Send + Sync + 'static,
+    R: Debug,
+{
+    let code = match err {
+        aws_smithy_runtime_api::client::result::SdkError::ServiceError(_) => {
+            ProvideErrorMetadata::code(err)
+        }
+        _ => None,
+    };
+    let detail = |c: &str| format!("code={c} {}", DisplayErrorContext(err));
+    match code {
+        Some("TargetNotConnected") => AppError::new(
+            ErrorKind::Validation,
+            "The node is not connected to Session Manager",
+            &detail("TargetNotConnected"),
+            true,
+        ),
+        Some("InvalidDocument") => AppError::new(
+            ErrorKind::Unsupported,
+            "The session document is not available in this account or Region",
+            &detail("InvalidDocument"),
+            true,
+        ),
+        Some("InternalServerError") => AppError::new(
+            ErrorKind::Internal,
+            "AWS reported an internal error",
+            &detail("InternalServerError"),
+            true,
+        ),
+        _ => map_sdk_error(action, err),
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;

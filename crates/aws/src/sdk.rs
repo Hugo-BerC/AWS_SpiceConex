@@ -1,5 +1,5 @@
 //! `SdkAws`: `AwsApi` over `aws-sdk-sts`, `aws-sdk-ssm` and `aws-sdk-ec2`.
-use crate::errors::map_sdk_error;
+use crate::errors::{map_sdk_error, map_session_error};
 use aws_credential_types::provider::SharedCredentialsProvider;
 use aws_credential_types::Credentials as SdkCredentials;
 use aws_smithy_async::rt::sleep::{SharedAsyncSleep, TokioSleep};
@@ -10,18 +10,30 @@ use aws_types::region::Region as SdkRegion;
 use aws_types::SdkConfig;
 use core::domain::fleet_inputs::{Ec2Instance, SsmInstance};
 use core::domain::readiness::PingStatus;
-use core::error::AppError;
-use core::ports::{AwsApi, Identity, Scope, SsmPage};
+use core::domain::tunnel::TunnelDocument;
+use core::domain::validate::validate_node_id;
+use core::error::{AppError, ErrorKind};
+use core::ports::{AwsApi, Identity, Scope, SsmPage, StartSessionRequest, StartedSession};
+use core::secret::Secret;
 use std::collections::BTreeMap;
 use std::time::{Duration, SystemTime};
 
 /// IAM actions this adapter calls. The policy test compares them with `policies/`.
 /// `sts:GetCallerIdentity` needs no permission and is not listed.
-pub const ACTIONS_USED: &[&str] = &["ssm:DescribeInstanceInformation", "ec2:DescribeInstances"];
+pub const ACTIONS_USED: &[&str] = &[
+    "ssm:DescribeInstanceInformation",
+    "ec2:DescribeInstances",
+    "ssm:StartSession",
+    "ssm:TerminateSession",
+];
 
 const SSM_PAGE_SIZE: i32 = 50;
 const EC2_MAX_IDS: usize = 100;
 const MAX_ATTEMPTS: u32 = 3;
+/// `StartSession` and `TerminateSession` are never retried (docs/aws/m3-start-terminate-session.md s5).
+const SESSION_ATTEMPTS: u32 = 1;
+const MAX_SESSION_ID_LEN: usize = 96;
+const SHELL_DOCUMENT_ERR: &str = "Unsupported session document";
 
 /// Real implementation of the read-only AWS port.
 #[derive(Clone, Default)]
@@ -47,6 +59,10 @@ impl SdkAws {
     /// Build the SDK configuration for one call. Credentials come from the scope, so a refresh is
     /// used at once and no client outlives its credentials.
     fn sdk_config(&self, scope: &Scope<'_>) -> SdkConfig {
+        self.sdk_config_with_attempts(scope, MAX_ATTEMPTS)
+    }
+    /// Same as `sdk_config` with an explicit attempt budget. Session calls use one attempt.
+    fn sdk_config_with_attempts(&self, scope: &Scope<'_>, attempts: u32) -> SdkConfig {
         let c = scope.credentials;
         let expiry = c.expiration.map(SystemTime::from);
         let creds = SdkCredentials::new(
@@ -56,7 +72,7 @@ impl SdkAws {
             expiry,
             "spiceconex",
         );
-        let mut retry = RetryConfig::standard().with_max_attempts(MAX_ATTEMPTS);
+        let mut retry = RetryConfig::standard().with_max_attempts(attempts);
         if self.fast_retry {
             retry = retry.with_initial_backoff(Duration::from_millis(1));
         }
@@ -92,20 +108,70 @@ fn ping(status: Option<&aws_sdk_ssm::types::PingStatus>) -> PingStatus {
 }
 
 impl AwsApi for SdkAws {
-    // Layer B (M3) implements the two session calls with a single attempt.
     async fn start_session(
         &self,
-        _scope: &Scope<'_>,
-        _request: &core::ports::StartSessionRequest,
-    ) -> Result<core::ports::StartedSession, AppError> {
-        Err(AppError::unsupported("StartSession is not wired yet"))
+        scope: &Scope<'_>,
+        request: &StartSessionRequest,
+    ) -> Result<StartedSession, AppError> {
+        validate_node_id(&request.target)?;
+        if let Some(doc) = &request.document {
+            let known = [
+                TunnelDocument::PortForward.name(),
+                TunnelDocument::PortForwardToRemoteHost.name(),
+            ];
+            if !known.contains(&doc.as_str()) {
+                return Err(AppError::validation(SHELL_DOCUMENT_ERR));
+            }
+        }
+        let client =
+            aws_sdk_ssm::Client::new(&self.sdk_config_with_attempts(scope, SESSION_ATTEMPTS));
+        let out = client
+            .start_session()
+            .target(&request.target)
+            .set_document_name(request.document.clone())
+            .set_parameters(
+                (!request.parameters.is_empty())
+                    .then(|| request.parameters.clone().into_iter().collect()),
+            )
+            .reason(&request.reason)
+            .send()
+            .await
+            .map_err(|e| map_session_error("ssm:StartSession", &e))?;
+        match (out.session_id(), out.stream_url(), out.token_value()) {
+            (Some(id), Some(url), Some(token)) if !id.is_empty() => {
+                // The adapter owns the plugin payload shape (docs/aws contract s2). The JSON goes
+                // straight into a `Secret`: it is never logged, audited or put in an error.
+                let json = serde_json::json!({
+                    "SessionId": id,
+                    "StreamUrl": url,
+                    "TokenValue": token,
+                });
+                Ok(StartedSession {
+                    session_id: id.to_owned(),
+                    response: Secret::new(json.to_string()),
+                })
+            }
+            _ => Err(AppError::new(
+                ErrorKind::Internal,
+                "Unexpected response from AWS",
+                "StartSession response lacked SessionId, StreamUrl or TokenValue",
+                false,
+            )),
+        }
     }
-    async fn terminate_session(
-        &self,
-        _scope: &Scope<'_>,
-        _session_id: &str,
-    ) -> Result<(), AppError> {
-        Err(AppError::unsupported("TerminateSession is not wired yet"))
+    async fn terminate_session(&self, scope: &Scope<'_>, session_id: &str) -> Result<(), AppError> {
+        if session_id.is_empty() || session_id.len() > MAX_SESSION_ID_LEN {
+            return Err(AppError::validation("Invalid session ID"));
+        }
+        let client =
+            aws_sdk_ssm::Client::new(&self.sdk_config_with_attempts(scope, SESSION_ATTEMPTS));
+        client
+            .terminate_session()
+            .session_id(session_id)
+            .send()
+            .await
+            .map_err(|e| map_session_error("ssm:TerminateSession", &e))?;
+        Ok(())
     }
     async fn caller_identity(&self, scope: &Scope<'_>) -> Result<Identity, AppError> {
         let client = aws_sdk_sts::Client::new(&self.sdk_config(scope));
