@@ -113,7 +113,8 @@ Apache-2.0 allows redistribution. The cost is owning version currency. AWS state
 
 | B24 | S1 Ctrl+C assertion is weak | The spike accepts either outcome (child killed by ConPTY, or byte delivered). Tighten once the real plugin is tested on all three OSes. |
 | B25 | check-deps covers only part of ADR-0006 | Resolved in M2: `scripts/check-deps.mjs` also scans `crates/core/src` for `tokio::process`, `std::fs`, `std::process`, `aws_sdk_` and `tauri` (its test injects a violation). |
-| B26 | CI toolchain pin unverified on runners | The `rust-toolchain.toml` pin 1.100.1 has not been installed on macOS or Linux runners. Confirm on the first CI run. Still open in M2. |ust-toolchain.toml pin 1.100.1 has not been installed on macOS or Linux runners. Confirm on the first CI run. |
+| B26 | CI toolchain pin unverified on runners | The `rust-toolchain.toml` pin 1.100.1 has not been installed on macOS or Linux runners. Confirm on the first CI run. Still open in M2. |
+ust-toolchain.toml pin 1.100.1 has not been installed on macOS or Linux runners. Confirm on the first CI run. |
 | B27 | deny.toml is lenient | Duplicate crate versions only warn. M2 added the AWS SDK dependencies and `cargo deny check` stays clean (duplicate `syn` warns), so tightening waits until the dependency set settles after M3. Still open. |
 | B28 | Stale FEAT-003 note on shell:true | Fixed in 425e2d5. The task note is outdated. |
 | B29 | S2 throughput variance | One Windows msedge run (7.75 MB/s). Record several runs and the webkit result from CI. Out of M2 scope (UI). |
@@ -121,6 +122,12 @@ Apache-2.0 allows redistribution. The cost is owning version currency. AWS state
 | B31 | Fleet load lists the whole region | `FleetService` calls `DescribeInstances` with no IDs once (all instances, paged inside the adapter) to find unmanaged instances and to build `Unknown` rows when SSM is denied, then fetches IDs missing from that listing in batches of 100. Very large regions may need a server-side filter. Same IAM action. |
 | B32 | Layer d items of the M2 specs | Context tasks 6 and 7 (commands, context bar, `ui_context_bar_renders`) and fleet task 5 (table, search UI, hostile-name rendering 3.3) move to M3/M4 with the first Tauri commands. |
 | B33 | Security review of M2 | Spec tasks "Security review" (context 9, fleet 7, audit 6) and `docs/reviews/fleet-view-aws-review.md` are written by the reviewer step, not by the author. |
+| B34 | Owner-only files not enforced | Settings, audit and diagnostic files use default modes. Set 0700/0600 (user-only ACL on Windows) before M3 writes to real directories. docs/11 s3. Found in M2 review. |
+| B35 | Secret residue in memory | `export-credentials` JSON `Value`, stdout buffer and the SDK credential copy are not zeroised. Use `Zeroizing` buffers where possible and document the limit. |
+| B36 | Audit chain tail truncation | Removing the tail or whole files is undetected, and `open` does not verify the chain. Add a head anchor and verify at start. |
+| B37 | `compute_hash` swallows encoding errors | `unwrap_or_default()` on JSON encoding. Return a `Result`. |
+| B38 | Redaction edge cases | Access key ID glued to alphanumerics is not matched. `AppError` fields are `pub` and `user_message` is not redacted. Add a canary and private fields. |
+| B39 | Broken B26 row in this file | The row has a stray continuation line. Fix the markdown. |
 
 - Session Manager prerequisites, start a session, plugin install: https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html , https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-sessions-start.html
 - SSH over Session Manager `ProxyCommand`: https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-getting-started-enable-ssh-connections.html
@@ -130,10 +137,3 @@ Apache-2.0 allows redistribution. The cost is owning version currency. AWS state
 - EC2 Instance Connect Endpoint: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/connect-using-eice.html
 - `SendCommand` limits and output limits, as cited in `docs/legacy/04-runel-and-connection-analysis.md`.
 - Not re-verified in this step: `ListCommandInvocations` behaviour, `GetServiceSetting` setting ID, CloudWatch and Reachability Analyzer pricing.
-
-| B34 | Owner-only files not enforced | Settings, audit and diagnostic files use default modes. Set 0700/0600 (user-only ACL on Windows) before M3 writes to real directories. docs/11 s3. Found in M2 review. |
-| B35 | Secret residue in memory | `export-credentials` JSON `Value`, stdout buffer and the SDK credential copy are not zeroised. Use `Zeroizing` buffers where possible and document the limit. |
-| B36 | Audit chain tail truncation | Removing the tail or whole files is undetected, and `open` does not verify the chain. Add a head anchor and verify at start. |
-| B37 | `compute_hash` swallows encoding errors | `unwrap_or_default()` on JSON encoding. Return a `Result`. |
-| B38 | Redaction edge cases | Access key ID glued to alphanumerics is not matched. `AppError` fields are `pub` and `user_message` is not redacted. Add a canary and private fields. |
-| B39 | Broken B26 row in this file | The row has a stray continuation line. Fix the markdown. |
