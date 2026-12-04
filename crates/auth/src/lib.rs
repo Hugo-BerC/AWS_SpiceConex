@@ -1,22 +1,10 @@
-//! auth adapter. Scaffold only: no behaviour yet.
+//! auth adapter: credentials and sign-in through the AWS CLI (ADR-0004, docs/11 section 2).
 #![forbid(unsafe_code)]
 
-/// Name of this crate, used by the scaffold smoke test.
-pub const CRATE_NAME: &str = "auth";
+mod cli;
+mod export;
+mod profiles;
 
-/// Error returned by every entry point until the adapter is implemented.
-pub fn not_implemented() -> core::error::AppError {
-    core::error::AppError::internal("not implemented")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn crate_links_core() {
-        assert_eq!(CRATE_NAME, "auth");
-        let e = not_implemented();
-        assert!(!e.recoverable);
-    }
-}
+pub use cli::{allowed_env, find_in_path, AwsCliConfig};
+pub use export::ExportCredentialsSource;
+pub use profiles::parse_profiles;
