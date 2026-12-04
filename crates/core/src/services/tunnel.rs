@@ -368,6 +368,10 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock, P: ProcessHost, Q: 
             self.outcome(req, Outcome::Cancelled, Some(e.kind)).await;
             return Err(e);
         }
+        if !self.is_starting(&run_id) {
+            // stop/stop_all ran while StartSession was in flight and had no session id to end.
+            return Err(self.cancel_started(session, &run_id, &sid, req).await);
+        }
         let launch = PluginLaunch {
             mode: LaunchMode::Piped,
             // Moved into the launch: the host drops it right after the spawn.
@@ -396,13 +400,23 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock, P: ProcessHost, Q: 
                 ));
             }
         };
-        {
+        let handle = Arc::new(handle);
+        let attached = {
             let mut reg = self.lock();
-            if let Some(e) = reg.entries.iter_mut().find(|e| e.record.run_id == run_id) {
-                e.record.session_id = Some(sid);
-                e.handle = Some(Arc::new(handle));
-                e.ready_deadline = self.clock.now() + READY_DEADLINE;
+            match reg.entries.iter_mut().find(|e| e.record.run_id == run_id) {
+                Some(e) if e.record.state == TunnelState::Starting => {
+                    e.record.session_id = Some(sid.clone());
+                    e.handle = Some(Arc::clone(&handle));
+                    e.ready_deadline = self.clock.now() + READY_DEADLINE;
+                    true
+                }
+                _ => false,
             }
+        };
+        if !attached {
+            // Stopped during the spawn: do not leave a live plugin or AWS session behind.
+            let _ = handle.kill();
+            return Err(self.cancel_started(session, &run_id, &sid, req).await);
         }
         Ok(TunnelStarted {
             run_id,
@@ -411,6 +425,35 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock, P: ProcessHost, Q: 
         })
     }
 
+    fn is_starting(&self, run_id: &RunId) -> bool {
+        self.lock()
+            .entries
+            .iter()
+            .any(|e| &e.record.run_id == run_id && e.record.state == TunnelState::Starting)
+    }
+
+    /// A stop arrived while the tunnel was starting: end the AWS session once, audit it as
+    /// cancelled and leave the run to nforce_kill_deadlines (it is already Ending or Ended).
+    async fn cancel_started(
+        &self,
+        session: &Session,
+        run_id: &RunId,
+        sid: &str,
+        req: AuditRequest,
+    ) -> AppError {
+        self.terminate_failed_start(session, sid).await;
+        if let Some(e) = self
+            .lock()
+            .entries
+            .iter_mut()
+            .find(|e| &e.record.run_id == run_id)
+        {
+            e.record.session_id = Some(sid.to_owned());
+        }
+        let err = AppError::cancelled();
+        self.outcome(req, Outcome::Cancelled, Some(err.kind)).await;
+        err
+    }
     /// Registry check, then the OS probe. No AWS call, no reservation.
     fn check_port(&self, spec: &TunnelSpec) -> Result<(), AppError> {
         if let LocalPort::Fixed(p) = spec.local_port() {

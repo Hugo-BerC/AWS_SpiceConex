@@ -373,6 +373,10 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock, P: ProcessHost>
             self.outcome(req, Outcome::Cancelled, Some(e.kind)).await;
             return Err(e);
         }
+        if !self.is_starting(&run_id) {
+            // stop/stop_all ran while StartSession was in flight and had no session id to end.
+            return Err(self.cancel_started(session, &run_id, &sid, req).await);
+        }
         let launch = PluginLaunch {
             mode: LaunchMode::Pty {
                 rows: DEFAULT_ROWS,
@@ -404,16 +408,58 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock, P: ProcessHost>
                 ));
             }
         };
-        {
+        let handle = Arc::new(handle);
+        let attached = {
             let mut reg = self.lock();
-            if let Some(e) = reg.entries.iter_mut().find(|e| e.record.run_id == run_id) {
-                e.record.session_id = Some(sid);
-                e.record.apply(SessionEvent::Started)?;
-                e.handle = Some(Arc::new(handle));
+            match reg.entries.iter_mut().find(|e| e.record.run_id == run_id) {
+                Some(e) => {
+                    let ok = e.record.apply(SessionEvent::Started).is_ok();
+                    if ok {
+                        e.record.session_id = Some(sid.clone());
+                        e.handle = Some(Arc::clone(&handle));
+                    }
+                    ok
+                }
+                None => false,
             }
+        };
+        if !attached {
+            // Stopped during the spawn: do not leave a live plugin or AWS session behind.
+            let _ = handle.kill();
+            return Err(self.cancel_started(session, &run_id, &sid, req).await);
         }
         self.outcome(req, Outcome::Success, None).await;
         Ok(run_id)
+    }
+
+    fn is_starting(&self, run_id: &RunId) -> bool {
+        self.lock()
+            .entries
+            .iter()
+            .any(|e| &e.record.run_id == run_id && e.record.state == SessionState::Starting)
+    }
+
+    /// A stop arrived while the session was starting: end the AWS session once, audit it as
+    /// cancelled and leave the run to nforce_kill_deadlines (it is already Ending or Ended).
+    async fn cancel_started(
+        &self,
+        session: &Session,
+        run_id: &RunId,
+        sid: &str,
+        req: AuditRequest,
+    ) -> AppError {
+        self.terminate_failed_start(session, sid).await;
+        if let Some(e) = self
+            .lock()
+            .entries
+            .iter_mut()
+            .find(|e| &e.record.run_id == run_id)
+        {
+            e.record.session_id = Some(sid.to_owned());
+        }
+        let err = AppError::cancelled();
+        self.outcome(req, Outcome::Cancelled, Some(err.kind)).await;
+        err
     }
 
     /// Terminate a session that never became usable. True when AWS confirmed.

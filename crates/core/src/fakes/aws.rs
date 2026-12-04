@@ -4,8 +4,11 @@ use crate::domain::fleet_inputs::{Ec2Instance, SsmInstance};
 use crate::error::AppError;
 use crate::ports::{AwsApi, Identity, Scope, SsmPage, StartSessionRequest, StartedSession};
 use crate::secret::Secret;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
+use std::task::{Context as TaskContext, Poll};
 
 /// Number of calls per operation.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -34,6 +37,7 @@ pub struct FakeAws {
     start_requests: Mutex<Vec<StartSessionRequest>>,
     terminated: Mutex<Vec<String>>,
     advance_on_start: Mutex<Option<GenerationGate>>,
+    hold_start: AtomicBool,
     start_calls: AtomicUsize,
     terminate_calls: AtomicUsize,
     identity_calls: AtomicUsize,
@@ -56,6 +60,7 @@ impl FakeAws {
             start_requests: Mutex::new(Vec::new()),
             terminated: Mutex::new(Vec::new()),
             advance_on_start: Mutex::new(None),
+            hold_start: AtomicBool::new(false),
             start_calls: AtomicUsize::new(0),
             terminate_calls: AtomicUsize::new(0),
             identity_calls: AtomicUsize::new(0),
@@ -84,6 +89,13 @@ impl FakeAws {
     /// Advance this generation gate during the next `start_session` (a context change in flight).
     pub fn advance_generation_on_start(&self, gate: GenerationGate) {
         *lock(&self.advance_on_start) = Some(gate);
+    }
+    /// Keep the next start_session call pending until release_start is called.
+    pub fn hold_start(&self) {
+        self.hold_start.store(true, Ordering::SeqCst);
+    }
+    pub fn release_start(&self) {
+        self.hold_start.store(false, Ordering::SeqCst);
     }
     pub fn start_requests(&self) -> Vec<StartSessionRequest> {
         lock(&self.start_requests).clone()
@@ -167,6 +179,9 @@ impl AwsApi for FakeAws {
     ) -> Result<StartedSession, AppError> {
         let n = self.start_calls.fetch_add(1, Ordering::SeqCst) + 1;
         lock(&self.start_requests).push(request.clone());
+        while self.hold_start.load(Ordering::SeqCst) {
+            YieldOnce(false).await;
+        }
         if let Some(gate) = lock(&self.advance_on_start).take() {
             gate.advance();
         }
@@ -192,6 +207,22 @@ impl AwsApi for FakeAws {
         match lock(&self.terminate_error).clone() {
             Some(e) => Err(e),
             None => Ok(()),
+        }
+    }
+}
+
+/// Runtime-free cooperative yield (core has no async runtime dependency).
+struct YieldOnce(bool);
+
+impl Future for YieldOnce {
+    type Output = ();
+    fn poll(mut self: Pin<&mut Self>, cx: &mut TaskContext<'_>) -> Poll<()> {
+        if self.0 {
+            Poll::Ready(())
+        } else {
+            self.0 = true;
+            cx.waker().wake_by_ref();
+            Poll::Pending
         }
     }
 }

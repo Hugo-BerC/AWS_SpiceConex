@@ -798,3 +798,62 @@ async fn ready_tunnel_that_exits_ends() {
     r.tunnels.poll().await;
     assert_eq!(r.tunnels.list()[0].record.state, TunnelState::Ended);
 }
+
+#[tokio::test]
+async fn stop_during_starting_terminates_session() {
+    let r = ready(ContextPatterns::default(), 1).await;
+    r.aws.hold_start();
+    let nodes = ids(1);
+    let open = r.sessions.open_session(&nodes, None);
+    let stopper = async {
+        while r.aws.calls().start_session == 0 {
+            tokio::task::yield_now().await;
+        }
+        let id = r.sessions.running()[0].run_id.clone();
+        r.sessions.stop(&id).await.unwrap();
+        r.aws.release_start();
+    };
+    let (res, ()) = tokio::join!(open, stopper);
+    assert_eq!(res.unwrap_err().kind, ErrorKind::Cancelled);
+    assert_eq!(r.aws.calls().terminate_session, 1);
+    assert_eq!(r.aws.terminated_sessions(), vec!["alice-0001".to_owned()]);
+    assert_eq!(r.process.spawn_count(), 0);
+    assert!(r
+        .sessions
+        .list()
+        .iter()
+        .all(|s| s.state != SessionState::Active));
+    assert_eq!(
+        r.audit_actions().last(),
+        Some(&(AuditAction::SessionStart, Outcome::Cancelled))
+    );
+    r.clock.advance(Duration::seconds(6));
+    r.sessions.enforce_kill_deadlines().await;
+    assert!(r.sessions.running().is_empty());
+}
+
+#[tokio::test]
+async fn stop_all_during_starting_tunnel_terminates_session() {
+    let r = ready(ContextPatterns::default(), 1).await;
+    r.aws.hold_start();
+    let open = r.tunnels.open_tunnel(spec(Some(8080)), None);
+    let stopper = async {
+        while r.aws.calls().start_session == 0 {
+            tokio::task::yield_now().await;
+        }
+        r.tunnels.stop_all().await.unwrap();
+        r.aws.release_start();
+    };
+    let (res, ()) = tokio::join!(open, stopper);
+    assert_eq!(res.unwrap_err().kind, ErrorKind::Cancelled);
+    assert_eq!(r.aws.calls().terminate_session, 1);
+    assert_eq!(r.process.spawn_count(), 0);
+    assert!(r
+        .tunnels
+        .list()
+        .iter()
+        .all(|t| !matches!(t.record.state, TunnelState::Ready)));
+    r.clock.advance(Duration::seconds(6));
+    r.tunnels.enforce_kill_deadlines().await;
+    assert!(r.tunnels.running().is_empty());
+}
