@@ -1,9 +1,11 @@
 use super::lock;
 use crate::domain::context::GenerationGate;
 use crate::domain::fleet_inputs::{Ec2Instance, SsmInstance};
+use crate::domain::readiness::PingStatus;
 use crate::error::AppError;
 use crate::ports::{AwsApi, Identity, Scope, SsmPage, StartSessionRequest, StartedSession};
 use crate::secret::Secret;
+use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -69,6 +71,56 @@ impl FakeAws {
         }
     }
 
+    /// Synthetic fleet for demo mode and tests: `n` nodes in pages of 50. Every tenth node is a
+    /// hybrid `mi-` node without an EC2 record, one in seven is not Online, and every node past
+    /// the 762 addresses of the three documentation ranges has no IP. Account `123456789012`.
+    /// Addresses come only from 192.0.2.0/24, 198.51.100.0/24 and 203.0.113.0/24 (RFC 5737).
+    pub fn demo_fleet(n: usize) -> Self {
+        const BLOCKS: [&str; 3] = ["192.0.2", "198.51.100", "203.0.113"];
+        let mut aws = Self::new(Identity {
+            account_id: "123456789012".to_owned(),
+            principal_arn: "arn:aws:sts::123456789012:assumed-role/Demo/demo-user".to_owned(),
+        });
+        let mut ssm = Vec::with_capacity(n);
+        let mut ec2 = Vec::new();
+        for i in 0..n {
+            let hybrid = i % 10 == 9;
+            let id = format!("{}-0123456789{i:07x}", if hybrid { "mi" } else { "i" });
+            let ip = (i < BLOCKS.len() * 254)
+                .then(|| format!("{}.{}", BLOCKS[i % BLOCKS.len()], i / BLOCKS.len() + 1));
+            let ping = match i % 7 {
+                3 => PingStatus::ConnectionLost,
+                5 => PingStatus::Inactive,
+                _ => PingStatus::Online,
+            };
+            ssm.push(SsmInstance {
+                id: id.clone(),
+                ping,
+                agent_version: Some("3.3.808.0".to_owned()),
+                platform: Some("Linux".to_owned()),
+                computer_name: Some(format!("demo-node-{i}")),
+                ip_address: ip.clone(),
+            });
+            if !hybrid {
+                let tags = BTreeMap::from([
+                    ("Name".to_owned(), format!("demo-node-{i}")),
+                    (
+                        "Env".to_owned(),
+                        if i % 2 == 0 { "dev" } else { "stage" }.to_owned(),
+                    ),
+                ]);
+                ec2.push(Ec2Instance {
+                    id,
+                    state: "running".to_owned(),
+                    private_ip: ip,
+                    tags,
+                });
+            }
+        }
+        aws.ssm_pages = ssm.chunks(50).map(<[SsmInstance]>::to_vec).collect();
+        aws.ec2_instances = ec2;
+        aws
+    }
     pub fn calls(&self) -> CallCounts {
         CallCounts {
             identity: self.identity_calls.load(Ordering::SeqCst),

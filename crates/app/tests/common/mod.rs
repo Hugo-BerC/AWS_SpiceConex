@@ -89,7 +89,7 @@ pub mod m3 {
     use core::domain::fleet_inputs::SsmInstance;
     use core::domain::patterns::ContextPatterns;
     use core::domain::readiness::PingStatus;
-    use core::fakes::{FakeAws, FakeClock, FakeCredentials};
+    use core::fakes::{FakeAws, FakeClock, FakeCredentials, FakeToolProbe};
     use core::ports::{Identity, ProfileInfo, ProfileKind};
     use exec::{ExecHost, TcpPortProbe};
     use std::path::PathBuf;
@@ -97,8 +97,15 @@ pub mod m3 {
     use store::FileAuditSink;
     use time::OffsetDateTime;
 
-    pub type Rt =
-        Runtime<FakeAws, FakeCredentials, FileAuditSink, FakeClock, ExecHost, TcpPortProbe>;
+    pub type Rt = Runtime<
+        FakeAws,
+        FakeCredentials,
+        FileAuditSink,
+        FakeClock,
+        ExecHost,
+        TcpPortProbe,
+        FakeToolProbe,
+    >;
 
     pub struct M3 {
         pub rt: Rt,
@@ -146,6 +153,7 @@ pub mod m3 {
             clock.clone(),
             Arc::new(host),
             Arc::new(TcpPortProbe),
+            Arc::new(FakeToolProbe::all_ok()),
             ContextPatterns::default(),
         );
         M3 {

@@ -6,11 +6,13 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-core = { path = "../core" }
+# Demo mode (src/demo.rs) ships the fakes on purpose: it is the only consumer in a release build.
+core = { path = "../core", features = ["fakes"] }
 aws = { path = "../aws" }
 auth = { path = "../auth" }
 exec = { path = "../exec" }
 store = { path = "../store" }
+time = "0.3"
 
 [dev-dependencies]
 # Canary and smoke tests compose the fakes with the real store and auth adapters.
@@ -18,7 +20,6 @@ core = { path = "../core", features = ["fakes"] }
 tokio = { version = "1.54.1", features = ["rt"] }
 tokio-util = { version = "0.7.20", default-features = false }
 serde_json = "1"
-time = "0.3"
 
 [lints]
 workspace = true

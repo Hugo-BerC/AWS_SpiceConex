@@ -2,6 +2,8 @@
 #![forbid(unsafe_code)]
 
 pub mod compose;
+pub mod demo;
+pub mod paths;
 
 fn crate_of<T>() -> &'static str {
     std::any::type_name::<T>()

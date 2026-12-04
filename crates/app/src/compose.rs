@@ -1,33 +1,55 @@
 //! Composition of the services over their ports (no Tauri). The Tauri shell (backlog B40) calls
-//! `wire` with the real adapters; the smoke tests call it with fakes and the stub plugin.
+//! `wire` with the real adapters; the smoke tests call it with fakes and the stub plugin, and
+//! `demo::demo_runtime` calls it with fakes only.
 use core::domain::patterns::ContextPatterns;
-use core::ports::{AuditSink, AwsApi, Clock, CredentialSource, PortProbe, ProcessHost};
+use core::domain::preflight::ConnectGate;
+use core::ports::{AuditSink, AwsApi, Clock, CredentialSource, PortProbe, ProcessHost, ToolProbe};
 use core::services::audit::AuditService;
 use core::services::context::ContextService;
 use core::services::fleet::FleetService;
+use core::services::preflight::PreflightService;
 use core::services::session::SessionService;
 use core::services::tunnel::TunnelService;
 use std::sync::Arc;
+use store::Settings;
+use time::OffsetDateTime;
+
+/// Wall clock for the real composition. Demo mode and tests use `FakeClock` or this one.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SystemClock;
+
+impl Clock for SystemClock {
+    fn now(&self) -> OffsetDateTime {
+        OffsetDateTime::now_utc()
+    }
+}
 
 /// The wired services. Every service shares one context, one fleet and one audit service.
-pub struct Runtime<A, C, S, K, P: ProcessHost, Q> {
+pub struct Runtime<A, C, S, K, P: ProcessHost, Q, T> {
     pub context: Arc<ContextService<A, C, S, K>>,
     pub fleet: Arc<FleetService<A>>,
     pub audit: Arc<AuditService<S, K>>,
+    pub preflight: Arc<PreflightService<T>>,
     pub sessions: SessionService<A, C, S, K, P>,
     pub tunnels: TunnelService<A, C, S, K, P, Q>,
+    /// True for the demo composition. The UI shows a banner for it.
+    pub demo: bool,
 }
 
 /// Build the services. Adapters are passed in, so `app` stays the only crate that sees them all.
-pub fn wire<A, C, S, K, P, Q>(
+/// The preflight gate starts open. Call `runtime.preflight.report()` (blocking) once at start-up
+/// so a missing or old tool closes it before the first connect.
+#[allow(clippy::too_many_arguments)]
+pub fn wire<A, C, S, K, P, Q, T>(
     aws: Arc<A>,
     creds: Arc<C>,
     sink: Arc<S>,
     clock: Arc<K>,
     host: Arc<P>,
     probe: Arc<Q>,
+    tools: Arc<T>,
     patterns: ContextPatterns,
-) -> Runtime<A, C, S, K, P, Q>
+) -> Runtime<A, C, S, K, P, Q, T>
 where
     A: AwsApi,
     C: CredentialSource,
@@ -35,7 +57,9 @@ where
     K: Clock,
     P: ProcessHost,
     Q: PortProbe,
+    T: ToolProbe,
 {
+    let gate = ConnectGate::new();
     let audit = Arc::new(AuditService::new(sink, clock.clone()));
     let context = Arc::new(ContextService::new(
         aws.clone(),
@@ -52,7 +76,8 @@ where
         audit.clone(),
         clock.clone(),
         host.clone(),
-    );
+    )
+    .with_gate(gate.clone());
     let tunnels = TunnelService::new(
         context.clone(),
         fleet.clone(),
@@ -61,12 +86,23 @@ where
         clock,
         host,
         probe,
-    );
+    )
+    .with_gate(gate.clone());
     Runtime {
         context,
         fleet,
         audit,
+        preflight: Arc::new(PreflightService::new(tools, gate)),
         sessions,
         tunnels,
+        demo: false,
+    }
+}
+
+/// Production and read-only patterns from loaded settings. Empty lists mean nothing is marked.
+pub fn patterns_from_settings(settings: &Settings) -> ContextPatterns {
+    ContextPatterns {
+        production: settings.production_patterns.clone(),
+        read_only: settings.read_only_patterns.clone(),
     }
 }

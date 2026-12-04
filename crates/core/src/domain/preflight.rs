@@ -1,9 +1,11 @@
 //! Preflight model: tool versions, minimums and findings (docs/10 section 7, MVP criterion 11).
 //! Pure data. The app never downloads or installs anything: it only reports and links.
 use super::tunnel::TunnelMode;
+use crate::error::AppError;
 use serde::Serialize;
 use std::cmp::Ordering;
 use std::fmt;
+use std::sync::{Arc, Mutex, MutexGuard};
 
 /// Install page for the AWS CLI. Shown as text, never opened automatically.
 pub const AWS_CLI_INSTALL_URL: &str =
@@ -220,6 +222,36 @@ pub fn agent_warning(agent_version: &str, mode: TunnelMode) -> Option<String> {
     };
     (version < min)
         .then(|| format!("SSM Agent {version} is older than {min}; this tunnel may fail"))
+}
+
+/// Shared switch between `PreflightService` and the connect services. Open until a preflight run
+/// finds a problem. Cloning shares the state, so no generic parameter is needed on the services.
+#[derive(Debug, Clone, Default)]
+pub struct ConnectGate(Arc<Mutex<Option<String>>>);
+
+impl ConnectGate {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    fn state(&self) -> MutexGuard<'_, Option<String>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    /// Refuse connect actions with this reason.
+    pub fn close(&self, reason: String) {
+        *self.state() = Some(reason);
+    }
+    pub fn open(&self) {
+        *self.state() = None;
+    }
+    /// `Unsupported` ("Preflight failed: ...") while closed. Checked before any AWS call or audit.
+    pub fn check(&self) -> Result<(), AppError> {
+        match self.state().as_deref() {
+            None => Ok(()),
+            Some(reason) => Err(AppError::unsupported(&format!(
+                "Preflight failed: {reason}"
+            ))),
+        }
+    }
 }
 
 #[cfg(test)]
