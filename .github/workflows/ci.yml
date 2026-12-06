@@ -95,3 +95,24 @@ jobs:
       - name: spike S2
         working-directory: ui
         run: npm run spike:s2
+      # Demo-mode end-to-end (ADR-0012): the built UI in a real browser against the demo backend over
+      # stdio. No AWS credentials are set in this job and the page may only load from its own origin.
+      - name: build e2e host
+        run: cargo build -p app --example e2e_host
+      - name: e2e demo mode
+        working-directory: ui
+        run: npm run e2e
+      # B54: on Linux the demo backend also runs in a network namespace with no external interface.
+      - name: build app binary (Linux)
+        if: runner.os == 'Linux'
+        run: cargo build -p app
+      - name: network-denied proof (Linux)
+        if: runner.os == 'Linux'
+        run: node scripts/run-no-network.mjs node scripts/netdeny-probe.mjs
+      - name: demo self-check without network (Linux)
+        if: runner.os == 'Linux'
+        run: node scripts/run-no-network.mjs target/debug/app --self-check
+      - name: e2e demo mode without network (Linux)
+        if: runner.os == 'Linux'
+        working-directory: ui
+        run: npm run e2e -- --host-wrapper no-network

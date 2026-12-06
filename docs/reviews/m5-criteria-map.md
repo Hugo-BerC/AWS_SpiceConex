@@ -27,6 +27,15 @@ Status values: `covered`; `new test (layer X)` (a gap that a later layer closes,
 | mvp/9 | Plugin exits early: Failed with redacted stderr, audit failure | `crates/core/src/services/run_tests.rs` | `early_exit_failed_redacted` | unit | covered |
 | mvp/10 | Quit with running runs lists them, stop-all or cancel | `crates/core/src/services/run_tests.rs` | `quit_lists_running_sessions_and_stop_all_ends_them` | unit | covered |
 | mvp/10 | same, UI | `ui/src/App.test.tsx` | `lists the running runs and stops all with quit` | ui | covered |
+| mvp/1 | e2e: demo context bar in a real browser against the demo backend | `tests/e2e/scenarios.mjs` | `e2e_select_demo_context; e2e_demo_banner_visible_on_every_screen` | e2e | covered |
+| mvp/3 | e2e: 1,000 nodes through the pager, rendered | `tests/e2e/scenarios.mjs` | `e2e_fleet_loads_1000_nodes` | e2e | covered |
+| mvp/5 | e2e: session opens, terminal shows scripted output, audit under the demo dir | `tests/e2e/scenarios.mjs` | `e2e_open_session_non_production_and_terminal_shows_scripted_output; e2e_audit_files_only_under_demo_dir` | e2e | covered |
+| mvp/6 | e2e: stop updates the registry | `tests/e2e/scenarios.mjs` | `e2e_stop_session_and_tunnel_updates_registry` | e2e | covered |
+| mvp/7 | e2e: production needs the typed last 4 digits, more than 3 nodes needs a counted confirmation | `tests/e2e/scenarios.mjs` | `e2e_production_context_requires_typed_last_4_digits; e2e_more_than_3_nodes_requires_confirmation_with_count` | e2e | covered |
+| mvp/8 | e2e: tunnel reaches Ready | `tests/e2e/scenarios.mjs` | `e2e_open_tunnel_reaches_ready` | e2e | covered |
+| mvp/10 | e2e: quit dialog lists runs, stop all ends them | `tests/e2e/scenarios.mjs` | `e2e_quit_dialog_lists_runs_and_stop_all_ends_them` | e2e | covered |
+| mvp/12 | e2e: hostile node name is text, no CSP violation | `tests/e2e/scenarios.mjs` | `e2e_hostile_node_name_renders_as_text; e2e_no_csp_violation` | e2e | covered |
+| mvp/13 | Plugin contract with the stub (argv positions, env only, no credential variables, early exit) | `crates/exec/tests/plugin_contract.rs` | `contract_argv_is_six_positions_in_the_documented_order; contract_response_travels_only_in_the_environment; contract_child_environment_carries_no_credential_variables; contract_early_exit_gives_code_and_redacted_stderr_before_the_exit_event` | integration | covered |
 | mvp/11 | Preflight minimum versions and no download | `crates/core/src/domain/preflight.rs` | `cli_minimum_boundaries; plugin_minimum_boundaries` | unit | covered |
 | mvp/11 | same, scan | `scripts/scan-preflight-no-download.test.mjs` | `flags a seeded download reference` | script | covered |
 | mvp/12 | Seeded canary secrets absent from log, audit, UI state, argv, dialogs | `crates/app/tests/canary.rs` | `canary_suite_finds_no_seeded_secret; start_session_token_canary_absent_everywhere` | integration | covered |
@@ -81,7 +90,8 @@ Status values: `covered`; `new test (layer X)` (a gap that a later layer closes,
 | context-and-sign-in/3.1 | sign in then re-resolve | `crates/core/src/services/tests.rs` | `sign_in_then_resolve` | unit | covered |
 | context-and-sign-in/3.2 | Cancel kills the child | `crates/auth/tests/adapter.rs` | `sign_in_cancel_kills_child` | adapter | covered |
 | context-and-sign-in/3.3 | mfa_serial profile unsupported | `crates/core/src/services/tests.rs` | `mfa_profile_unsupported` | unit | covered |
-| demo-mode/1.1 | 0 outbound connections in a full demo flow (OS-level deny harness, B54) | - | - | e2e | new test (layer E) |
+| demo-mode/1.1 | 0 outbound connections in a full demo flow: browser traffic checked in every e2e run | `tests/e2e/scenarios.mjs` | `e2e_no_non_loopback_request` | e2e | covered |
+| demo-mode/1.1 | OS-level deny harness (B54): argv wrapper tests, and on the Linux CI leg the e2e host runs inside a network namespace | `scripts/run-no-network.test.mjs` | `no_network_argv_is_passed_through_unchanged; no_network_refuses_an_empty_argv; no_network_exits_3_on_non_linux` | script | covered |
 | demo-mode/1.1 | Owner part: network off, connection monitor | - | - | manual | blocked by manual checklist (m4-checklist.md: Demo mode) |
 | demo-mode/1.2 | DEMO banner on every screen | `ui/src/App.test.tsx` | `is visible on every screen` | ui | covered |
 | demo-mode/1.3 | Demo audit in a separate directory | `crates/app/tests/demo_mode.rs` | `demo_audit_dir_must_be_separate_from_the_real_one` | integration | covered |
@@ -165,10 +175,10 @@ Status values: `covered`; `new test (layer X)` (a gap that a later layer closes,
 
 | Item | State | Layer |
 |---|---|---|
-| demo-mode 1.1 OS-level network deny proof (B54) | open, row above is `new test (layer E)` | E |
+| demo-mode 1.1 OS-level network deny proof (B54) | resolved on the Linux CI leg (namespace harness, `scripts/netdeny-probe.mjs`). Windows and macOS stay on the owner connection-monitor item | none |
 | sessions 3.1 asserts the queue high-water mark, not RSS growth (B45) | covered as stated, RSS measure stays in the backlog | none |
 | Property tests for validators, redaction, state machines, audit chain (truncation, tamper) | done in layer B: rows marked `property` in table 2 | none |
 | Canary paths added since M2 (stderr, SDK errors, AWS names and tags, plugin text, preflight output) | extend mvp/12 and audit-and-redaction 2.2 | done in layer C, see `docs/reviews/m5-canary-paths.md` |
-| Demo e2e: context, fleet, session, tunnel, production confirm, stop, quit | extends mvp/1, 3, 5 to 8, 10 at e2e level | D |
+| Demo e2e: context, fleet, session, tunnel, production confirm, stop, quit | extends mvp/1, 3, 5 to 8, 10 at e2e level: done in layer D, rows tagged `e2e` in table 1 | none |
 
 Tests added in layer A to close criteria that had no test: `scripts/ci-gates.test.mjs` (release-packaging 1.1, 1.3), `scripts/policy-docs.test.mjs` (iam-policies 1.3), `ui/src/m5-criteria.test.tsx` (context-and-sign-in 1.1 UI, tunnels 3.3 UI).

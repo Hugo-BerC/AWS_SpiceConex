@@ -265,3 +265,192 @@ PASS (rustfmt)
 
 SMOKE M5 layer c passed
 ```
+
+## layer d-e
+
+Run on Windows 11 (msedge), 2026-12-06, in the worktree of branch `feat/m5-test-depth-e2e`. No AWS call, no credentials, no `~/.aws` or `.env` read. Output lines with non-ASCII characters (checkmarks, box drawing) are shown with `?`. The Linux-only steps (network namespace) run in CI, see the PR.
+
+Also run once by hand: `cd ui; npm run e2e` (same 13 scenarios, all PASS) and, after the run, no `e2e_host`, `cargo`, or Playwright `msedge` process was left (Get-Process and a CIM command-line filter on `remote-debugging-pipe`).
+
+### Layer d
+
+Command: `node scripts/smoke-m5.mjs --layer d`
+
+```text
+
+== [d] UI build (the e2e serves ui/dist)
+$ node node_modules/vite/bin/vite.js build
+?[36mvite v8.4.1 ?[32mbuilding client environment for production...?[36m?[39m
+transforming...
+??? 36 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.41 kB ??? gzip:   0.27 kB
+dist/assets/index-Bxvg-RZg.css    5.34 kB ??? gzip:   1.57 kB
+dist/assets/index-AOlDEUNU.js   574.97 kB ??? gzip: 158.60 kB
+
+?[32m??? built in 211ms?[39m
+PASS (UI build (the e2e serves ui/dist))
+
+== [d] e2e host builds
+$ cargo build -p app --example e2e_host
+
+PASS (e2e host builds)
+
+== [d] e2e host protocol: closed command list, demo only, events
+$ cargo test -p app --test e2e_host_protocol -- --test-threads=1
+running 4 tests
+test host_answers_known_command ... ok
+test host_emits_run_state_changed_after_open_tunnel ... ok
+test host_refuses_to_run_without_demo_mode ... ok
+test host_rejects_unknown_command_name ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.53s
+PASS (e2e host protocol: closed command list, demo only, events)
+
+== [d] demo e2e: 13 scenarios in a real browser against the demo backend (CSP from tauri.conf.json, no foreign request)
+$ node tests/e2e/run.mjs
+e2e browser=msedge csp=tauri.conf.json host=direct
+PASS e2e_demo_banner_visible_on_every_screen (454 ms)
+PASS e2e_select_demo_context (165 ms)
+PASS e2e_fleet_loads_1000_nodes (776 ms)
+PASS e2e_open_session_non_production_and_terminal_shows_scripted_output (312 ms)
+PASS e2e_open_tunnel_reaches_ready (254 ms)
+PASS e2e_more_than_3_nodes_requires_confirmation_with_count (724 ms)
+PASS e2e_hostile_node_name_renders_as_text (997 ms)
+PASS e2e_stop_session_and_tunnel_updates_registry (11294 ms)
+PASS e2e_quit_dialog_lists_runs_and_stop_all_ends_them (337 ms)
+PASS e2e_production_context_requires_typed_last_4_digits (1578 ms)
+PASS e2e_no_csp_violation (1 ms)
+PASS e2e_no_non_loopback_request (0 ms)
+PASS e2e_audit_files_only_under_demo_dir (98 ms)
+PASS e2e_no_csp_violation (2 ms)
+PASS e2e_no_non_loopback_request (0 ms)
+PASS e2e_audit_files_only_under_demo_dir (81 ms)
+E2E PASSED
+PASS (demo e2e: 13 scenarios in a real browser against the demo backend (CSP from tauri.conf.json, no foreign request))
+
+== [d] B49 probe: same flow under style-src self only
+$ node tests/e2e/run.mjs --strict-style
+e2e browser=msedge csp=strict style-src host=direct
+PASS e2e_select_demo_context (363 ms)
+PASS e2e_fleet_loads_1000_nodes (748 ms)
+PASS e2e_open_session_non_production_and_terminal_shows_scripted_output (303 ms)
+B49 probe: 12 CSP violations under style-src 'self' (directives: style-src-elem); console errors: 12
+E2E PASSED
+PASS (B49 probe: same flow under style-src self only)
+
+== [d] clippy -D warnings
+$ cargo clippy --workspace --all-targets -- -D warnings
+
+PASS (clippy -D warnings)
+
+== [d] rustfmt
+$ cargo fmt --all -- --check
+
+PASS (rustfmt)
+
+SMOKE M5 layer d passed
+```
+
+### Layer e
+
+Command: `node scripts/smoke-m5.mjs --layer e`
+
+```text
+
+== [e] network harness script tests (argv vector, exit 3 off Linux, empty argv)
+$ node --test scripts/run-no-network.test.mjs
+usage: run-no-network.mjs <program> [args...]
+run-no-network: not supported on win32 (Linux network namespaces only)
+run-no-network: not supported on darwin (Linux network namespaces only)
+??? no_network_argv_is_passed_through_unchanged (1.3371ms)
+??? no_network_refuses_an_empty_argv (1.3543ms)
+??? no_network_exits_3_on_non_linux (0.179ms)
+??? tests 3
+??? suites 0
+??? pass 3
+??? fail 0
+??? cancelled 0
+??? skipped 0
+??? todo 0
+??? duration_ms 85.1518
+PASS (network harness script tests (argv vector, exit 3 off Linux, empty argv))
+
+== [e] network harness on this OS (Linux runs the probe in a namespace, others must exit 3)
+$ node scripts/smoke-netdeny.mjs
+run-no-network: not supported on win32 (Linux network namespaces only)
+netdeny: harness correctly reports "not supported" on win32 (exit 3); the namespace proof runs on the Linux CI leg
+PASS (network harness on this OS (Linux runs the probe in a namespace, others must exit 3))
+
+== [e] plugin contract against the stub plugin
+$ cargo test -p exec --test plugin_contract -- --test-threads=1
+running 6 tests
+test contract_a_silent_plugin_is_not_reported_waiting ... ok
+test contract_argv_is_six_positions_in_the_documented_order ... ok
+test contract_child_environment_carries_no_credential_variables ... ok
+test contract_china_partition_endpoint ... ok
+test contract_early_exit_gives_code_and_redacted_stderr_before_the_exit_event ... ok
+test contract_response_travels_only_in_the_environment ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.94s
+PASS (plugin contract against the stub plugin)
+
+== [e] plugin adapter unit tests (argv, env allow list)
+$ cargo test -p exec --lib -- --test-threads=1
+running 9 tests
+test plugin::tests::argv_has_no_token_and_env_has_it ... ok
+test plugin::tests::china_endpoint_suffix ... ok
+test plugin::tests::env_allow_list_drops_credential_variables ... ok
+test plugin::tests::override_must_be_an_absolute_file ... ok
+test plugin::tests::relative_path_entries_and_cwd_are_skipped ... ok
+test plugin_output::tests::classifies_waiting_line ... ok
+test plugin_output::tests::excerpt_redacts_and_caps ... ok
+test probe::tests::busy_port_is_not_free_and_connectable ... ok
+test probe::tests::picked_port_is_free ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.52s
+PASS (plugin adapter unit tests (argv, env allow list))
+
+== [e] headless boot of the demo wiring
+$ cargo run --quiet -p app -- --self-check
+self-check: 18 allowlisted commands
+self-check: demo banner state = visible
+self-check: context demo 123456789012 us-east-1, fleet 1000 of 1000 nodes
+self-check: preflight connect_allowed = true
+self-check: no network: demo wiring names no network adapter and no AWS call was made
+self-check: ok
+PASS (headless boot of the demo wiring)
+
+== [e] criteria map (final)
+$ node scripts/check-criteria-map.mjs --final
+criteria map ok: 157 rows, 104 criteria (final)
+PASS (criteria map (final))
+
+== [e] AWS endpoint scan
+$ node scripts/scan-aws-endpoints.mjs
+scan-aws-endpoints: no non-allowlisted AWS endpoints
+PASS (AWS endpoint scan)
+
+== [e] dependency rule
+$ node scripts/check-deps.mjs
+check-deps: dependency rule and core source scan satisfied
+PASS (dependency rule)
+
+SMOKE M5 layer e passed
+```
+
+### Full verification at the same commit
+
+| Command | Exit |
+|---|---|
+| `cargo fmt --all -- --check` | 0 |
+| `cargo clippy --workspace --all-targets -- -D warnings` (inside both smoke layers) | 0 |
+| `cargo test --workspace -- --test-threads=1` | 0 |
+| `cargo deny check` | 0 |
+| `cargo audit` | 0 |
+| `node --test "scripts/*.test.mjs"` | 0 |
+| `node scripts/check-workflows.mjs` | 0 |
+| `git diff --exit-code -- ui/src/generated` | 0 |
+| `npm run lint`, `npm run typecheck`, `npm test`, `npm audit --audit-level=high` (in `ui`) | 0 |
+

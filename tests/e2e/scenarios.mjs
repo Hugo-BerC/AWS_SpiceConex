@@ -1,0 +1,229 @@
+// Demo-mode end-to-end scenarios (ADR-0012). Each scenario is a named async function that throws
+// on the first failed assertion. `env` is { page, host, dataDir, origin, ... } built by run.mjs.
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const SHORT = 15_000;
+const LONG = 30_000;
+// Stop keeps the run in "Ending" for the 5 s kill grace of the plugin, then it ends.
+const STOP = 25_000;
+
+function assert(cond, text) {
+  if (!cond) throw new Error(text);
+}
+
+async function poll(fn, text, timeout = SHORT) {
+  const end = Date.now() + timeout;
+  let last;
+  while (Date.now() < end) {
+    try {
+      last = await fn();
+      if (last) return last;
+    } catch (e) {
+      last = e;
+    }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error(`timeout (${timeout} ms): ${text}${last instanceof Error ? ` (${last.message})` : ''}`);
+}
+
+const nav = (page, name) => page.getByRole('navigation', { name: 'Screens' }).getByRole('button', { name, exact: true }).click();
+
+async function selectDemoContext(env) {
+  const { page } = env;
+  await poll(async () => (await page.locator('select option').count()) > 0, 'profile list loaded');
+  await page.getByLabel('Region').fill('us-east-1');
+  await page.getByRole('button', { name: 'Select context' }).click();
+  await poll(async () => (await page.getByTestId('ctx-account').innerText()) === '123456789012', 'context bar shows the demo account');
+}
+
+async function loadFleet(env) {
+  const { page } = env;
+  await nav(page, 'Fleet');
+  await page.getByRole('button', { name: 'Load fleet' }).click();
+  await page.getByText(/^1000 nodes, \d+ SSM calls$/).waitFor({ timeout: LONG });
+  const fleet = await page.evaluate(() => window.__e2e.lastFleet);
+  env.ready = fleet.rows.filter((r) => r.readiness === 'Ready' && r.managed).map((r) => r.id);
+  assert(env.ready.length >= 6, `the demo fleet has at least 6 ready nodes (got ${env.ready.length})`);
+  return fleet;
+}
+
+const terminalText = (page) => page.locator('[data-testid^="terminal-"]').first().innerText();
+
+async function openOneSession(env, id) {
+  const { page } = env;
+  await nav(page, 'Fleet');
+  await page.getByLabel(`Select ${id}`).check();
+  await page.getByRole('button', { name: 'Open 1 session' }).click();
+}
+
+export const scenarios = {
+  async e2e_demo_banner_visible_on_every_screen(env) {
+    const { page } = env;
+    for (const tab of ['Fleet', 'Sessions', 'Tunnels', 'Preflight', 'Settings']) {
+      await nav(page, tab);
+      await page.getByRole('status').filter({ hasText: 'DEMO MODE' }).waitFor({ timeout: SHORT });
+    }
+    await nav(page, 'Fleet');
+  },
+
+  async e2e_select_demo_context(env) {
+    const { page } = env;
+    await selectDemoContext(env);
+    assert((await page.getByTestId('ctx-region').innerText()) === 'us-east-1', 'region shown');
+    assert((await page.getByTestId('ctx-profile').innerText()) === 'demo', 'profile shown');
+    assert((await page.getByRole('alert').filter({ hasText: 'PRODUCTION' }).count()) === 0, 'no production banner without a pattern');
+  },
+
+  async e2e_fleet_loads_1000_nodes(env) {
+    const { page } = env;
+    await loadFleet(env);
+    assert((await page.locator('section[aria-label="Fleet"] tbody tr').count()) === 1000, 'table has 1000 rows');
+  },
+
+  async e2e_open_session_non_production_and_terminal_shows_scripted_output(env) {
+    const { page } = env;
+    env.firstSession = env.ready[0];
+    await openOneSession(env, env.firstSession);
+    await page.getByRole('tab', { name: new RegExp(env.firstSession) }).waitFor({ timeout: SHORT });
+    await poll(async () => /SpiceConex demo session/.test(await terminalText(page)), 'terminal shows the scripted demo banner');
+    assert(!(await page.getByRole('dialog').count()), 'no confirmation for one node in a non-production context');
+  },
+
+  async e2e_open_tunnel_reaches_ready(env) {
+    const { page } = env;
+    await nav(page, 'Tunnels');
+    await page.locator('label').filter({ hasText: /^\s*Node/ }).locator('select').selectOption(env.ready[1]);
+    await page.getByLabel('Remote port', { exact: true }).fill('5432');
+    await page.getByRole('button', { name: 'Start tunnel' }).click();
+    const table = page.locator('section[aria-label="Tunnels"] table').last();
+    await table.getByRole('cell', { name: 'Ready', exact: true }).waitFor({ timeout: LONG });
+    env.tunnelNode = env.ready[1];
+  },
+
+  async e2e_more_than_3_nodes_requires_confirmation_with_count(env) {
+    const { page } = env;
+    await nav(page, 'Fleet');
+    await page.getByLabel(`Select ${env.firstSession}`).uncheck();
+    const targets = env.ready.slice(2, 6);
+    for (const id of targets) await page.getByLabel(`Select ${id}`).check();
+    await page.getByRole('button', { name: 'Open 4 sessions' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.waitFor({ timeout: SHORT });
+    const text = await dialog.innerText();
+    for (const id of targets) assert(text.includes(id), `dialog names target ${id}`);
+    assert(text.includes('123456789012') && text.includes('us-east-1'), 'dialog names account and region');
+    await dialog.getByRole('button', { name: 'Open 4 targets' }).click();
+    await dialog.waitFor({ state: 'detached', timeout: SHORT });
+    await poll(async () => (await page.getByRole('tab').count()) >= 5, 'five session tabs (1 + 4)');
+    env.fourSessions = targets;
+  },
+
+  async e2e_hostile_node_name_renders_as_text(env) {
+    const { page } = env;
+    const hostile = ['<img src=x onerror=alert(1)>', '<script>window.__pwned=1</script>', '\u001b]52;c;ZXZpbA==\u0007'];
+    page.on('dialog', (d) => {
+      env.failures.push(`unexpected browser dialog: ${d.message()}`);
+      void d.dismiss();
+    });
+    await nav(page, 'Fleet');
+    const fleet = await page.evaluate(() => window.__e2e.lastFleet);
+    const rows = fleet.rows.map((r, i) => (i < hostile.length ? { ...r, name: hostile[i] } : r));
+    await env.host.sink('fleet_loaded', { ...fleet, rows });
+    await page.getByRole('cell', { name: hostile[0], exact: true }).waitFor({ timeout: SHORT });
+    assert((await page.locator('table img, table script, main img, main script').count()) === 0, 'no element was created from node names');
+    assert((await page.evaluate(() => window.__pwned)) === undefined, 'no script from node names ran');
+    // Put the real fleet back for the later steps.
+    await env.host.sink('fleet_loaded', fleet);
+  },
+
+  async e2e_stop_session_and_tunnel_updates_registry(env) {
+    const { page } = env;
+    await nav(page, 'Sessions');
+    await page.getByRole('button', { name: `Stop ${env.firstSession}` }).click();
+    const row = page.locator('section[aria-label="Sessions"] tbody tr', { hasText: env.firstSession });
+    await row.getByRole('cell', { name: 'Ended', exact: true }).waitFor({ timeout: STOP });
+    await nav(page, 'Tunnels');
+    await page.getByRole('button', { name: /^Stop tunnel / }).click();
+    const table = page.locator('section[aria-label="Tunnels"] table').last();
+    await table.getByRole('cell', { name: 'Ended', exact: true }).waitFor({ timeout: STOP });
+  },
+
+  async e2e_quit_dialog_lists_runs_and_stop_all_ends_them(env) {
+    const { page, host } = env;
+    const before = host.events.length;
+    const reply = await host.op('close');
+    assert(reply.ok === 4, `host reports 4 running runs (got ${JSON.stringify(reply)})`);
+    await host.waitEvent('quit_requested', SHORT, before);
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('heading', { name: 'Sessions and tunnels are still running' }).waitFor({ timeout: SHORT });
+    assert((await dialog.getByRole('listitem').count()) === 4, 'dialog lists the four running sessions');
+    const text = await dialog.innerText();
+    for (const id of env.fourSessions) assert(text.includes(id), `quit dialog lists ${id}`);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await dialog.waitFor({ state: 'detached', timeout: SHORT });
+    const again = host.events.length;
+    await host.op('close');
+    await host.waitEvent('quit_requested', SHORT, again);
+    await page.getByRole('dialog').getByRole('button', { name: 'Stop all and quit' }).click();
+    await host.waitEvent('app_exit', LONG, again);
+    await poll(
+      () => host.lastRuns.length > 0 && host.lastRuns.every((r) => r.state === 'Ending' || r.state === 'Ended'),
+      'every run is Ending or Ended after stop all',
+      STOP,
+    );
+  },
+
+  async e2e_production_context_requires_typed_last_4_digits(env) {
+    const { page } = env;
+    await selectDemoContext(env);
+    const banner = page.getByRole('alert').filter({ hasText: 'PRODUCTION' });
+    await banner.waitFor({ timeout: SHORT });
+    await loadFleet(env);
+    const id = env.ready[0];
+    await page.getByLabel(`Select ${id}`).check();
+    await page.getByRole('button', { name: 'Open 1 session' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.waitFor({ timeout: SHORT });
+    assert((await dialog.getByTestId('confirm-account').innerText()) === '123456789012', 'dialog shows the full account');
+    const confirm = dialog.getByRole('button', { name: 'Confirm', exact: true });
+    assert(await confirm.isDisabled(), 'Confirm is disabled before typing');
+    const input = dialog.getByLabel(/Type the last 4 digits/);
+    await input.fill('0000');
+    assert(await confirm.isDisabled(), 'Confirm stays disabled for the wrong digits');
+    await input.fill('9012');
+    assert(await confirm.isEnabled(), 'Confirm is enabled for the right digits');
+    await confirm.click();
+    await dialog.waitFor({ state: 'detached', timeout: SHORT });
+    await poll(async () => /SpiceConex demo session/.test(await terminalText(page)), 'production session opened and shows output');
+  },
+};
+
+/** Run after every scenario of an environment (scenarios 11 and 12). */
+export const checks = {
+  async e2e_no_csp_violation(env) {
+    const violations = await env.page.evaluate(() => window.__e2e.violations);
+    assert(violations.length === 0, `CSP violations: ${JSON.stringify(violations.slice(0, 5))}`);
+    assert(env.consoleErrors.length === 0, `console or page errors: ${JSON.stringify(env.consoleErrors.slice(0, 5))}`);
+    assert(env.failures.length === 0, `failures: ${JSON.stringify(env.failures)}`);
+  },
+
+  async e2e_no_non_loopback_request(env) {
+    assert(env.foreignRequests.length === 0, `requests outside the app origin: ${JSON.stringify(env.foreignRequests.slice(0, 5))}`);
+    assert(env.appRequests > 0, 'the app origin served requests (the check saw traffic)');
+  },
+
+  async e2e_audit_files_only_under_demo_dir(env) {
+    const info = (await env.host.op('info')).ok;
+    assert(info.demo === true, 'host runs the demo composition');
+    const demoAudit = join(env.dataDir, 'demo', 'audit');
+    assert(existsSync(demoAudit), 'demo audit directory exists');
+    assert(!existsSync(join(env.dataDir, 'audit')), 'the real audit directory was not created');
+    const files = readdirSync(demoAudit).filter((f) => f.endsWith('.jsonl'));
+    assert(files.length > 0, 'audit file written');
+    const text = files.map((f) => readFileSync(join(demoAudit, f), 'utf8')).join('\n');
+    for (const action of env.expectAudit) assert(text.includes(`"${action}"`), `audit has ${action}`);
+    const verify = (await env.host.call('verify_audit')).ok;
+    assert(verify.ok === true, 'audit chain verifies');
+  },
+};

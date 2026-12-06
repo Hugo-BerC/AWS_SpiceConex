@@ -24,3 +24,12 @@ New dependencies introduced by milestone 5, with the reason for each. Updated pe
 
 - `trybuild`: the `Secret<T>` no-`Debug`, no-`Serialize`, no-`Clone` guarantees are `compile_fail` doc-tests in `crates/core/src/secret.rs`, with a passing control example so a broken import cannot make them pass by accident.
 - No npm package in layer B.
+
+## Layers D and E: no new dependency
+
+| Item | Decision |
+|---|---|
+| Crates | None added. `crates/app/examples/e2e_host.rs` uses `serde_json`, `tokio` (features `rt`, `time`, already enabled) and workspace crates. `Cargo.lock` is unchanged by these layers |
+| npm | None added. Playwright is already a devDependency since spike S2. The driver resolves it from `ui/node_modules`. `ui/package.json` gets one script, `e2e`. `npm audit --audit-level=high`: 0 |
+| Release artifacts | An example is not bundled by the Tauri bundler, so the host never ships. It refuses to start without `SPICECONEX_DEMO=1` or `--demo` and can only build the demo composition |
+| CI tools | `sudo`, `unshare` and `setpriv` from the Ubuntu runner image (util-linux), Linux leg only, for the B54 harness. Nothing is installed |

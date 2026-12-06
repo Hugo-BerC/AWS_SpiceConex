@@ -1,0 +1,162 @@
+// Demo-mode end-to-end run (ADR-0012). Drives the built UI (ui/dist) in a real browser against the
+// real demo backend (crates/app/examples/e2e_host.rs) through a stdio bridge. No AWS, no credentials,
+// no listener: the page is served from disk by request interception on a fake origin, and every
+// request outside that origin is aborted and counted as a failure.
+//
+// Usage: node tests/e2e/run.mjs [--strict-style] [--host-wrapper no-network] [--only <scenario>]
+// Browser: msedge on Windows (as spike S2), WebKit elsewhere.
+import { createRequire } from 'node:module';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, extname, join, normalize, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Host, hostArgv, hostBinary } from './host.mjs';
+import { checks, scenarios } from './scenarios.mjs';
+import { shimSource } from './tauri-shim.mjs';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+// Playwright is a devDependency of ui/ (spike S2). Resolve it from there.
+const { chromium, webkit } = createRequire(join(root, 'ui', 'package.json'))('playwright');
+const ORIGIN = 'http://spiceconex.test';
+const dist = join(root, 'ui', 'dist');
+const out = (s) => process.stdout.write(`${s}\n`);
+
+const argv = process.argv.slice(2);
+const flag = (name) => argv.includes(name);
+const option = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
+const strict = flag('--strict-style');
+const wrapper = option('--host-wrapper');
+const only = option('--only');
+
+/** The CSP of the real window, read from the Tauri configuration (never copied here). */
+function cspHeader() {
+  const conf = JSON.parse(readFileSync(join(root, 'crates', 'app', 'tauri.conf.json'), 'utf8'));
+  const csp = { ...conf.app.security.csp };
+  if (strict) csp['style-src'] = "'self'";
+  return Object.entries(csp)
+    .map(([k, v]) => `${k} ${v}`)
+    .join('; ');
+}
+
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.woff2': 'font/woff2', '.ico': 'image/x-icon' };
+
+async function newEnv(browser, name, settingsToml) {
+  const dataDir = mkdtempSync(join(tmpdir(), `spiceconex-e2e-${name}-`));
+  if (settingsToml !== undefined) {
+    mkdirSync(join(dataDir, 'demo'), { recursive: true });
+    writeFileSync(join(dataDir, 'demo', 'settings.toml'), settingsToml);
+  }
+  const host = new Host(hostArgv({ root, binary: hostBinary(root), dataDir, wrapper }));
+  await host.ready;
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await context.newPage();
+  const env = { name, dataDir, host, page, context, consoleErrors: [], foreignRequests: [], failures: [], appRequests: 0, expectAudit: [] };
+  const csp = cspHeader();
+  await page.route('**/*', async (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin !== ORIGIN) {
+      env.foreignRequests.push(`${route.request().method()} ${url.origin}${url.pathname}`);
+      await route.abort();
+      return;
+    }
+    env.appRequests += 1;
+    const rel = normalize(decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname));
+    const file = join(dist, rel);
+    if (!file.startsWith(dist + sep) || !existsSync(file)) {
+      await route.fulfill({ status: 404, body: 'not found' });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      body: readFileSync(file),
+      headers: { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'content-security-policy': csp },
+    });
+  });
+  page.on('request', (r) => {
+    const u = r.url();
+    if (!u.startsWith(ORIGIN) && !/^(data|about|blob):/.test(u)) env.foreignRequests.push(`(request event) ${r.method()} ${u.slice(0, 80)}`);
+  });
+  page.on('websocket', (w) => env.foreignRequests.push(`websocket ${w.url().slice(0, 80)}`));
+  page.on('console', (m) => {
+    if (m.type() === 'error') env.consoleErrors.push(m.text().slice(0, 200));
+  });
+  page.on('pageerror', (e) => env.consoleErrors.push(String(e.message).slice(0, 200)));
+  await page.exposeFunction('__e2eInvoke', (cmd, args) => new Promise((resolve) => host.call(cmd, args).then(resolve)));
+  await page.addInitScript(shimSource('__e2eInvoke'));
+  host.sink = (event, payload) => page.evaluate(([e, p]) => window.__e2eEmit(e, p), [event, payload]);
+  await page.goto(`${ORIGIN}/`);
+  await page.getByRole('navigation', { name: 'Screens' }).waitFor({ timeout: 30000 });
+  return env;
+}
+
+async function closeEnv(env) {
+  await env.context.close();
+  await env.host.close();
+  rmSync(env.dataDir, { recursive: true, force: true });
+}
+
+let failed = false;
+async function step(env, name, fn) {
+  if (only !== undefined && only !== name) return true;
+  const start = Date.now();
+  try {
+    await fn(env);
+    out(`PASS ${name} (${Date.now() - start} ms)`);
+    return true;
+  } catch (e) {
+    failed = true;
+    out(`FAIL ${name}: ${e instanceof Error ? e.message : String(e)}`);
+    mkdirSync(join(root, 'tests', 'e2e', 'out'), { recursive: true });
+    await env.page.screenshot({ path: join(root, 'tests', 'e2e', 'out', `${name}.png`) }).catch(() => {});
+    return false;
+  }
+}
+
+async function runEnv(env, list, audit) {
+  env.expectAudit = audit;
+  for (const name of list) if (!(await step(env, name, scenarios[name]))) return false;
+  return true;
+}
+
+async function main() {
+  const browserType = process.platform === 'win32' ? chromium : webkit;
+  const browser = await browserType.launch(process.platform === 'win32' ? { channel: 'msedge' } : {});
+  out(`e2e browser=${process.platform === 'win32' ? 'msedge' : 'webkit'} csp=${strict ? 'strict style-src' : 'tauri.conf.json'} host=${wrapper ?? 'direct'}`);
+  const envs = [];
+  try {
+    const a = await newEnv(browser, 'a');
+    envs.push(a);
+    if (strict) {
+      // B49 probe: the same flow with `style-src 'self'` only. Records what breaks, never fails the run.
+      for (const n of ['e2e_select_demo_context', 'e2e_fleet_loads_1000_nodes', 'e2e_open_session_non_production_and_terminal_shows_scripted_output']) {
+        const ok = await step(a, n, scenarios[n]);
+        if (!ok) out(`B49 probe: ${n} did not pass under style-src 'self'`);
+        failed = false;
+      }
+      const v = await a.page.evaluate(() => window.__e2e.violations);
+      const kinds = [...new Set(v.map((x) => x.directive))];
+      out(`B49 probe: ${v.length} CSP violations under style-src 'self' (directives: ${kinds.join(', ') || 'none'}); console errors: ${a.consoleErrors.length}`);
+      return;
+    }
+    const listA = Object.keys(scenarios).filter((n) => n !== 'e2e_production_context_requires_typed_last_4_digits');
+    const okA = await runEnv(a, listA, ['context_selected', 'session_start', 'tunnel_start', 'terminate']);
+    // Scenario 6 runs against a second host whose demo settings mark the demo profile as production
+    // (read through the normal settings path, not through a command).
+    const b = await newEnv(browser, 'b', 'schema_version = 1\nproduction_patterns = ["demo"]\n');
+    envs.push(b);
+    const okB = await runEnv(b, ['e2e_production_context_requires_typed_last_4_digits'], ['context_selected', 'session_start']);
+    for (const env of envs) {
+      if (env === a && !okA) continue;
+      if (env === b && !okB) continue;
+      if (only !== undefined && !(only in checks)) continue;
+      for (const [name, fn] of Object.entries(checks)) await step(env, name, fn);
+    }
+  } finally {
+    for (const env of envs) await closeEnv(env).catch(() => {});
+    await browser.close();
+  }
+}
+
+await main();
+out(failed ? 'E2E FAILED' : 'E2E PASSED');
+process.exit(failed ? 1 : 0);

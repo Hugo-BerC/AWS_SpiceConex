@@ -31,9 +31,25 @@ const layers = {
     ['clippy -D warnings', 'cargo', ['clippy', '--workspace', '--all-targets', '--', '-D', 'warnings']],
     ['rustfmt', 'cargo', ['fmt', '--all', '--', '--check']],
   ],
-  d: [],
-  e: [],
-  f: [],
+  d: [
+    ['UI build (the e2e serves ui/dist)', node, ['node_modules/vite/bin/vite.js', 'build'], 'ui'],
+    ['e2e host builds', 'cargo', ['build', '-p', 'app', '--example', 'e2e_host']],
+    ['e2e host protocol: closed command list, demo only, events', 'cargo', ['test', '-p', 'app', '--test', 'e2e_host_protocol', '--', '--test-threads=1']],
+    ['demo e2e: 13 scenarios in a real browser against the demo backend (CSP from tauri.conf.json, no foreign request)', node, ['tests/e2e/run.mjs']],
+    ['B49 probe: same flow under style-src self only', node, ['tests/e2e/run.mjs', '--strict-style']],
+    ['clippy -D warnings', 'cargo', ['clippy', '--workspace', '--all-targets', '--', '-D', 'warnings']],
+    ['rustfmt', 'cargo', ['fmt', '--all', '--', '--check']],
+  ],
+  e: [
+    ['network harness script tests (argv vector, exit 3 off Linux, empty argv)', node, ['--test', 'scripts/run-no-network.test.mjs']],
+    ['network harness on this OS (Linux runs the probe in a namespace, others must exit 3)', node, ['scripts/smoke-netdeny.mjs']],
+    ['plugin contract against the stub plugin', 'cargo', ['test', '-p', 'exec', '--test', 'plugin_contract', '--', '--test-threads=1']],
+    ['plugin adapter unit tests (argv, env allow list)', 'cargo', ['test', '-p', 'exec', '--lib', '--', '--test-threads=1']],
+    ['headless boot of the demo wiring', 'cargo', ['run', '--quiet', '-p', 'app', '--', '--self-check']],
+    ['criteria map (final)', node, ['scripts/check-criteria-map.mjs', '--final']],
+    ['AWS endpoint scan', node, ['scripts/scan-aws-endpoints.mjs']],
+    ['dependency rule', node, ['scripts/check-deps.mjs']],
+  ],  f: [],
 };
 const arg = process.argv.indexOf('--layer');
 const layer = arg >= 0 ? process.argv[arg + 1] : undefined;

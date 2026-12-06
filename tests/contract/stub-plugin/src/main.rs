@@ -74,9 +74,20 @@ fn token_in_argv(token: Option<&str>) -> bool {
     let value = json_str(t, "TokenValue").filter(|v| !v.is_empty());
     std::env::args().any(|a| a.contains(t) || value.is_some_and(|v| a.contains(v)))
 }
+/// STUB_ENV_PROBE=A,B makes the stub print which of those variables it inherited (contract test).
+fn report_env_probe() {
+    if let Ok(names) = std::env::var("STUB_ENV_PROBE") {
+        let present: Vec<&str> = names
+            .split(',')
+            .filter(|n| !n.is_empty() && std::env::var_os(n).is_some())
+            .collect();
+        out(&format!("STUB env_probe present=[{}]", present.join(",")));
+    }
+}
 fn real_plugin_mode(args: &[String]) -> ExitCode {
     let request_json = args.get(4).map_or("", String::as_str);
     let knob = std::env::var("STUB_MODE").unwrap_or_default();
+    report_env_probe();
     if knob == "exit_early" {
         err(&std::env::var("STUB_STDERR_CANARY").unwrap_or_else(|_| "stub: exiting early".into()));
         return ExitCode::from(3);
