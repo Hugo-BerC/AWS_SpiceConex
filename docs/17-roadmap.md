@@ -43,6 +43,7 @@ Done when:
 - Criteria 7, 11, 13 pass. Each policy file reviewed against the Service Authorization Reference.
 - Demo mode runs with no network and a visible banner.
 - UI component tests cover production banner, context clearing and hostile text.
+- Status (layers a to d, 2026-12-04): met with fakes, the stub plugin and demo mode. Evidence: `docs/reviews/production-safety-qa.md`, `preflight-qa.md`, `iam-policies-qa.md`, `demo-mode-qa.md`, `docs/reviews/m4-dependencies.md`. Open for the owner: `docs/release/m4-checklist.md` (real plugin and S4, Windows ACL, Access Analyzer and sandbox, real window and CSP). Backlog B40 and B41 resolved, B35, B38, B42 to B46 stay open.
 
 ## M5. Test depth and end-to-end
 
