@@ -56,6 +56,15 @@ Status values: `covered`; `new test (layer X)` (a gap that a later layer closes,
 | audit-and-redaction/3.2 | Release ignores RUST_LOG, no bodies logged | `crates/store/src/diagnostic.rs` | `release_ignores_rust_log` | unit | covered |
 | audit-and-redaction/3.2 | same, SDK debug output | `crates/aws/tests/replay.rs` | `debug_output_never_shows_the_token` | adapter | covered |
 | audit-and-redaction/3.3 | Audit records allow-listed fields only | `crates/core/src/domain/audit.rs` | `record_schema_is_allow_listed` | unit | covered |
+| audit-and-redaction/1.2 | Property: any single field change is detected at its index; rehash, reorder, insert, middle and head deletion detected | `crates/core/tests/prop_audit_chain.rs` | `prop_any_single_field_change_is_detected_at_that_index; prop_rehashed_tamper_is_detected_by_the_following_record; prop_deleting_a_middle_record_is_detected; prop_deleting_head_records_is_detected; prop_reordering_is_detected; prop_inserting_a_forged_record_is_detected` | property | covered |
+| audit-and-redaction/1.2 | Property: file tamper, head and tail truncation, removed files, anchor, rotation, documented limit | `crates/store/tests/prop_audit_chain.rs` | `prop_tampering_a_record_is_detected_at_its_index_and_blocks_reopen; prop_truncating_tail_is_detected_via_anchor; prop_dropping_the_first_files_is_detected; prop_rotation_boundary_keeps_chain_continuous; fixed_anchor_one_ahead_after_crash_is_accepted; documented_limit_full_rewrite_with_anchor_is_not_detected` | property | covered |
+| audit-and-redaction/2.1 | Property: every seeded secret shape removed, idempotent, never panics, no rule is dead | `crates/core/tests/prop_redact.rs` | `prop_redact_removes_seeded_access_key_ids; prop_redact_removes_seeded_key_value_secrets; prop_redact_removes_seeded_base64_runs; prop_redact_is_idempotent; prop_every_rule_is_needed; fixed_b43_word_with_akia_prefix_is_redacted` | property | covered |
+| audit-and-redaction/2.1 | Property and regression: secret straddling the 8192 byte plugin line split (B44) | `crates/exec/tests/prop_plugin_output.rs` | `prop_secret_straddling_8192_byte_split_is_redacted; regression_b44_secret_straddles_line_split` | property | covered |
+| sessions/1.2 | Property: session state machine equals the docs/10 section 4 model | `crates/core/tests/prop_state.rs` | `prop_session_next_matches_reference_model_for_every_state_event_pair; prop_session_random_event_sequences_never_leave_a_terminal_state` | property | covered |
+| tunnels/1.2 | Property: tunnel state machine equals the docs/10 section 4 model | `crates/core/tests/prop_state.rs` | `prop_tunnel_next_matches_reference_model_for_every_state_event_pair; prop_tunnel_failed_is_absorbing` | property | covered |
+| context-and-sign-in/1.1 | Property: stale generation rows never visible | `crates/core/tests/prop_state.rs` | `prop_stale_generation_rows_never_visible` | property | covered |
+| mvp/7 | Property: node ID, port, host, reason, region, profile validators against independent references | `crates/core/tests/prop_validate.rs` | `prop_node_id_matches_reference_for_arbitrary_input; prop_port_zero_and_above_65535_rejected_rest_accepted; prop_remote_host_never_accepts_whitespace_or_control_chars_or_over_253; prop_region_parse_matches_regex_in_docs_10_s6; prop_profile_membership_only` | property | covered |
+| mvp/12 | `Secret<T>` has no Debug, Serialize or Clone (compile-fail) | `crates/core/src/secret.rs` | `secret::Secret` | doc-test | covered |
 | context-and-sign-in/1.1 | Context shows account, ARN, region | `crates/core/src/services/tests.rs` | `context_shows_identity` | unit | covered |
 | context-and-sign-in/1.1 | same, UI | `ui/src/m5-criteria.test.tsx` | `ui_context_bar_renders` | ui | covered |
 | context-and-sign-in/1.2 | Second select clears fleet, late response dropped | `crates/core/src/services/tests.rs` | `stale_generation_dropped` | unit | covered |
@@ -153,7 +162,7 @@ Status values: `covered`; `new test (layer X)` (a gap that a later layer closes,
 |---|---|---|
 | demo-mode 1.1 OS-level network deny proof (B54) | open, row above is `new test (layer E)` | E |
 | sessions 3.1 asserts the queue high-water mark, not RSS growth (B45) | covered as stated, RSS measure stays in the backlog | none |
-| Property tests for validators, redaction, state machines, audit chain (truncation, tamper) | extend rows of criteria audit-and-redaction 1.x and 2.x, tunnels 1.x, sessions state edges | B |
+| Property tests for validators, redaction, state machines, audit chain (truncation, tamper) | done in layer B: rows marked `property` in table 2 | none |
 | Canary paths added since M2 (stderr, SDK errors, AWS names and tags, plugin text, preflight output) | extend mvp/12 and audit-and-redaction 2.2 | C |
 | Demo e2e: context, fleet, session, tunnel, production confirm, stop, quit | extends mvp/1, 3, 5 to 8, 10 at e2e level | D |
 

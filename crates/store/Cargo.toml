@@ -12,5 +12,7 @@ serde_json = "1.0.154"
 time = "0.3.55"
 toml = "1.2.3"
 
+[dev-dependencies]
+proptest = "1"
 [lints]
 workspace = true
