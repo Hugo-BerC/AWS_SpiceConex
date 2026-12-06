@@ -1,0 +1,43 @@
+// Milestone 5 smoke test, one layer at a time. No AWS, no credentials, no network.
+// Usage: node scripts/smoke-m5.mjs --layer a|b|c|d|e|f|all
+import { spawnSync } from 'node:child_process';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const node = process.execPath;
+// Fixed command lists: no user input reaches these argument vectors. Later layers append their steps.
+const layers = {
+  a: [
+    ['criteria map matches the repository (open gaps are listed)', node, ['scripts/check-criteria-map.mjs']],
+    ['criteria map checker tests', node, ['--test', 'scripts/check-criteria-map.test.mjs']],
+    ['CI gate list and SAR link tests', node, ['--test', 'scripts/ci-gates.test.mjs', 'scripts/policy-docs.test.mjs']],
+    ['UI tests added for the map', node, ['node_modules/vitest/vitest.mjs', 'run', 'src/m5-criteria.test.tsx'], 'ui'],
+  ],
+  b: [],
+  c: [],
+  d: [],
+  e: [],
+  f: [],
+};
+const arg = process.argv.indexOf('--layer');
+const layer = arg >= 0 ? process.argv[arg + 1] : undefined;
+const out = (s) => process.stdout.write(`${s}\n`);
+if (layer !== 'all' && !(layer in layers)) {
+  out('usage: node scripts/smoke-m5.mjs --layer a|b|c|d|e|f|all');
+  process.exit(2);
+}
+const names = layer === 'all' ? Object.keys(layers) : [layer];
+for (const name of names) {
+  for (const [label, cmd, args, dir] of layers[name]) {
+    out(`\n== [${name}] ${label}\n$ ${[cmd === node ? 'node' : cmd, ...args].join(' ')}`);
+    const r = spawnSync(cmd, args, { cwd: dir ? join(root, dir) : root, encoding: 'utf8', shell: false });
+    const text = r.status === 0 ? (r.stdout ?? '') : `${r.stdout ?? ''}${r.stderr ?? ''}`;
+    out(text.trim().split('\n').slice(-25).join('\n'));
+    if (r.status !== 0) {
+      out(`FAIL (${label}) exit=${r.status ?? r.error?.message}`);
+      process.exit(1);
+    }
+    out(`PASS (${label})`);
+  }
+}
+out(`\nSMOKE M5 layer ${layer} passed`);
