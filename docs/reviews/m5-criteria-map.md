@@ -182,3 +182,6 @@ Status values: `covered`; `new test (layer X)` (a gap that a later layer closes,
 | Demo e2e: context, fleet, session, tunnel, production confirm, stop, quit | extends mvp/1, 3, 5 to 8, 10 at e2e level: done in layer D, rows tagged `e2e` in table 1 | none |
 
 Tests added in layer A to close criteria that had no test: `scripts/ci-gates.test.mjs` (release-packaging 1.1, 1.3), `scripts/policy-docs.test.mjs` (iam-policies 1.3), `ui/src/m5-criteria.test.tsx` (context-and-sign-in 1.1 UI, tunnels 3.3 UI).
+
+Final reconciliation (layer F): 
+ode scripts/check-criteria-map.mjs --final passes with 157 rows over 104 criteria. Every covered row names a test that exists in its file, and no row is an open gap. Rows that are blocked by the manual checklist point at a checklist heading that exists. The owner's real-account steps for them are consolidated in docs/release/m5-checklist.md. Review A findings on the checker are in the backlog (B56).

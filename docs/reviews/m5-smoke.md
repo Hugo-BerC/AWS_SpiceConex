@@ -454,3 +454,33 @@ SMOKE M5 layer e passed
 | `git diff --exit-code -- ui/src/generated` | 0 |
 | `npm run lint`, `npm run typecheck`, `npm test`, `npm audit --audit-level=high` (in `ui`) | 0 |
 
+
+## final
+Run on Windows (win32) from the root of the M5 worktree, once, in single-run mode, at the commit that precedes the documentation commit of layer F. No AWS, no credentials, no network. Result: every command exited 0. No code changed in layer F, so no fix was needed.
+
+| Command | Exit | Output (key lines) |
+|---|---|---|
+| `cargo fmt --all -- --check` | 0 | no output |
+| `cargo clippy --workspace --all-targets -- -D warnings` | 0 | `Finished` |
+| `cargo test --workspace -- --test-threads=1` | 0 | 423 tests passed, 0 failed (includes proptest suites, canary suites, plugin contract, e2e host protocol, 4 core doc-tests) |
+| `node scripts/check-deps.mjs` (ADR-0006) | 0 | `check-deps: dependency rule and core source scan satisfied` |
+| `cargo deny check` | 0 | licence `Unicode-DFS-2016` allowance unused (warning only) |
+| `cargo audit` | 0 | 526 crates, one allowed warning: `chrono` 0.4.45 unmaintained (B48) |
+| `npm ci --ignore-scripts` (in `ui`) | 0 | |
+| `npm run lint` (in `ui`) | 0 | |
+| `npm run typecheck` (in `ui`) | 0 | |
+| `npm test` (in `ui`) | 0 | `Test Files 6 passed (6)`, `Tests 32 passed (32)` |
+| `npm audit --audit-level=high` (in `ui`) | 0 | `found 0 vulnerabilities` |
+| `node --test scripts/*.test.mjs` (file list expanded) | 0 | `tests 93`, `pass 93`, `fail 0` |
+| `node scripts/check-workflows.mjs` | 0 | |
+| `node scripts/check-policies.mjs` | 0 | |
+| `node scripts/check-criteria-map.mjs --final` | 0 | `criteria map ok: 157 rows, 104 criteria (final)` |
+| `node scripts/scan-aws-endpoints.mjs` | 0 | `no non-allowlisted AWS endpoints` |
+| `node scripts/scan-preflight-no-download.mjs` | 0 | |
+| `node node_modules/vite/bin/vite.js build` (in `ui`) | 0 | built `ui/dist` for the e2e |
+| `cargo build -p app --example e2e_host` | 0 | |
+| `node tests/e2e/run.mjs` (M5 e2e, msedge, CSP from `tauri.conf.json`) | 0 | 13 scenarios `PASS`, `E2E PASSED`, including `e2e_no_csp_violation`, `e2e_no_non_loopback_request`, `e2e_audit_files_only_under_demo_dir` |
+| `node scripts/smoke-netdeny.mjs` | 0 | `harness correctly reports "not supported" on win32 (exit 3)`. The namespace proof runs on the Linux CI leg (B54, B55) |
+| `git diff --exit-code -- ui/src/generated` | 0 | no drift (only CRLF notices) |
+
+Background processes: the commands above left no cargo, node or browser process of this run. One orphaned `npx prettier --write src/m5-criteria.test.tsx` node process, started at 13:00 by an earlier layer, was found hanging and was stopped. The Edge windows belong to the user's session and were left alone. No node or cargo process remains.
