@@ -184,3 +184,84 @@ PASS (rustfmt)
 
 SMOKE M5 layer b passed
 ```
+
+## layer c
+
+Command: `node scripts/smoke-m5.mjs --layer c` (2026-12-06). Also run once before the commit: `cargo test --workspace -- --test-threads=1` (all test binaries `ok`, 413 Rust tests passed, 0 failed), `node scripts/check-criteria-map.mjs` (147 rows, 104 criteria, one open gap for layer E: demo-mode/1.1).
+
+Leaks found and fixed in this layer: see `docs/reviews/m5-canary-paths.md`.
+
+```text
+
+== [c] canary: SDK error text (aws)
+$ cargo test -p aws --test canary_sdk -- --test-threads=1
+running 2 tests
+test canary_sdk_error_text_absent_from_every_mapped_error ... ok
+test canary_sdk_incomplete_start_response_does_not_echo_the_token ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+PASS (canary: SDK error text (aws))
+
+== [c] canary: app paths, original suite and mutation guard
+$ cargo test -p app --test canary --test canary_m5 --test canary_mutation -- --test-threads=1
+
+running 12 tests
+test canary_aws_names_and_tags_absent_from_ui_state_log_audit ... ok
+test canary_cli_stderr_absent_from_sign_in_and_credential_errors ... ok
+test canary_favourite_and_remote_host_and_reason_absent_from_audit_unredacted_free_text ... ok
+test canary_plugin_stderr_and_stdout_absent_everywhere ... ok
+test canary_preflight_output_absent ... ok
+test canary_preflight_probe_text_is_redacted_at_the_source ... ok
+test canary_sdk_error_text_absent_from_error_dialog_dto_log_audit ... ok
+test canary_ui_dtos_have_no_secret_typed_or_token_named_fields ... ok
+test canary_warning_events_redacted ... ok
+test regression_audit_remote_host_and_principal_with_key_shape_are_redacted ... ok
+test regression_node_dto_redacts_name_tag_key_and_tag_value ... ok
+test regression_startup_warning_with_key_shape_is_redacted ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.71s
+
+
+running 4 tests
+test dropping_any_one_rule_makes_the_canary_scan_fail ... ok
+test each_rule_protects_its_own_class ... ok
+test full_rule_set_leaves_no_canary ... ok
+test mutation_each_new_canary_path_detects_a_leak_when_redaction_is_removed ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+PASS (canary: app paths, original suite and mutation guard)
+
+== [c] canary: UI (hostile text is inert, no storage or console copy)
+$ node node_modules/vitest/vitest.mjs run src/canary.test.tsx
+RUN  v5.1.2 C:/Users/hberm/Desktop/AWS_SpiceConex/.worktrees/m5/ui
+
+
+ Test Files  1 passed (1)
+      Tests  3 passed (3)
+   Start at  13:48:16
+   Duration  1.89s (environment 59%, setup 16%, tests 15%, import 6%, transform 4%, worker 1%)
+PASS (canary: UI (hostile text is inert, no storage or console copy))
+
+== [c] whole UI suite
+$ node node_modules/vitest/vitest.mjs run
+RUN  v5.1.2 C:/Users/hberm/Desktop/AWS_SpiceConex/.worktrees/m5/ui
+
+
+ Test Files  6 passed (6)
+      Tests  32 passed (32)
+   Start at  13:48:19
+   Duration  3.72s (environment 53%, tests 27%, setup 13%, import 4%, transform 1%, worker 1%)
+PASS (whole UI suite)
+
+== [c] clippy -D warnings
+$ cargo clippy --workspace --all-targets -- -D warnings
+
+PASS (clippy -D warnings)
+
+== [c] rustfmt
+$ cargo fmt --all -- --check
+
+PASS (rustfmt)
+
+SMOKE M5 layer c passed
+```

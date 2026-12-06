@@ -51,6 +51,11 @@ Status values: `covered`; `new test (layer X)` (a gap that a later layer closes,
 | audit-and-redaction/1.4 | fsync per record, crash after 10 leaves 10 | `crates/store/src/audit.rs` | `crash_after_10_leaves_10_valid` | unit | covered |
 | audit-and-redaction/2.1 | One redaction test per class | `crates/core/src/redact.rs` | `access_key_id_akia_and_asia; secret_access_key_json_and_kv; session_token_value; token_value; stream_url; authorization_header; base64_run_40_or_more` | unit | covered |
 | audit-and-redaction/2.2 | Canary across log, audit, UI state, argv, dialogs (3 OS in CI) | `crates/app/tests/canary.rs` | `canary_suite_finds_no_seeded_secret` | integration | covered |
+| audit-and-redaction/2.2 | Extended canary: plugin text, DTO and error dialog, names and tags, CLI stderr, preflight, user free text, warnings | `crates/app/tests/canary_m5.rs` | `canary_plugin_stderr_and_stdout_absent_everywhere; canary_sdk_error_text_absent_from_error_dialog_dto_log_audit; canary_aws_names_and_tags_absent_from_ui_state_log_audit; canary_cli_stderr_absent_from_sign_in_and_credential_errors; canary_preflight_output_absent; canary_favourite_and_remote_host_and_reason_absent_from_audit_unredacted_free_text; canary_warning_events_redacted` | integration | covered |
+| audit-and-redaction/2.2 | Canary: SDK error text in every mapped error | `crates/aws/tests/canary_sdk.rs` | `canary_sdk_error_text_absent_from_every_mapped_error` | adapter | covered |
+| audit-and-redaction/2.2 | Canary: UI renders hostile text as text, no storage or console copy | `ui/src/canary.test.tsx` | `canary_hostile_fleet_text_renders_as_text; canary_error_dialog_text_is_not_html; canary_ui_state_holds_no_token_fields` | component | covered |
+| audit-and-redaction/2.3 | New canary paths can fail (scan flags raw DTO text) | `crates/app/tests/canary_mutation.rs` | `mutation_each_new_canary_path_detects_a_leak_when_redaction_is_removed` | integration | covered |
+| audit-and-redaction/2.2 | Regression: leaks found by layer c (audit remote_host, node DTO text, startup warnings) | `crates/app/tests/canary_m5.rs` | `regression_audit_remote_host_and_principal_with_key_shape_are_redacted; regression_node_dto_redacts_name_tag_key_and_tag_value; regression_startup_warning_with_key_shape_is_redacted` | integration | covered |
 | audit-and-redaction/2.3 | Removing a rule fails the canary test | `crates/app/tests/canary_mutation.rs` | `dropping_any_one_rule_makes_the_canary_scan_fail` | integration | covered |
 | audit-and-redaction/3.1 | Rotation keeps 5 files of 5 MiB | `crates/store/src/diagnostic.rs` | `rotation_keeps_5_files_5mib` | unit | covered |
 | audit-and-redaction/3.2 | Release ignores RUST_LOG, no bodies logged | `crates/store/src/diagnostic.rs` | `release_ignores_rust_log` | unit | covered |
@@ -163,7 +168,7 @@ Status values: `covered`; `new test (layer X)` (a gap that a later layer closes,
 | demo-mode 1.1 OS-level network deny proof (B54) | open, row above is `new test (layer E)` | E |
 | sessions 3.1 asserts the queue high-water mark, not RSS growth (B45) | covered as stated, RSS measure stays in the backlog | none |
 | Property tests for validators, redaction, state machines, audit chain (truncation, tamper) | done in layer B: rows marked `property` in table 2 | none |
-| Canary paths added since M2 (stderr, SDK errors, AWS names and tags, plugin text, preflight output) | extend mvp/12 and audit-and-redaction 2.2 | C |
+| Canary paths added since M2 (stderr, SDK errors, AWS names and tags, plugin text, preflight output) | extend mvp/12 and audit-and-redaction 2.2 | done in layer C, see `docs/reviews/m5-canary-paths.md` |
 | Demo e2e: context, fleet, session, tunnel, production confirm, stop, quit | extends mvp/1, 3, 5 to 8, 10 at e2e level | D |
 
 Tests added in layer A to close criteria that had no test: `scripts/ci-gates.test.mjs` (release-packaging 1.1, 1.3), `scripts/policy-docs.test.mjs` (iam-policies 1.3), `ui/src/m5-criteria.test.tsx` (context-and-sign-in 1.1 UI, tunnels 3.3 UI).

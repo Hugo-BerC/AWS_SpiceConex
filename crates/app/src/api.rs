@@ -122,7 +122,12 @@ where
             settings: Mutex::new(settings),
             settings_store,
             favourites,
-            startup_warnings: Mutex::new(startup_warnings),
+            startup_warnings: Mutex::new(
+                startup_warnings
+                    .iter()
+                    .map(|w| spice_core::redact::redact(w))
+                    .collect(),
+            ),
             sign_in: Mutex::new(None),
             last_runs: Mutex::new(None),
         }

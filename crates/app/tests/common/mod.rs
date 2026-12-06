@@ -121,6 +121,15 @@ pub mod m3 {
 
     /// `extra_env` carries the stub knobs (`STUB_MODE`, `STUB_STDERR_CANARY`, `STUB_ARGV_LOG`).
     pub fn build(name: &str, nodes: usize, extra_env: Vec<(String, String)>) -> M3 {
+        build_with(name, nodes, extra_env, |_| {})
+    }
+    /// Like `build`, with a hook to change the fake AWS backend before it is shared.
+    pub fn build_with(
+        name: &str,
+        nodes: usize,
+        extra_env: Vec<(String, String)>,
+        customize: impl FnOnce(&mut FakeAws),
+    ) -> M3 {
         let dir = temp_dir(name);
         let mut aws = FakeAws::new(Identity {
             account_id: "123456789012".to_owned(),
@@ -136,6 +145,7 @@ pub mod m3 {
                 ip_address: None,
             })
             .collect()];
+        customize(&mut aws);
         let aws = Arc::new(aws);
         let creds = Arc::new(FakeCredentials::new(vec![ProfileInfo {
             name: "dev".to_owned(),

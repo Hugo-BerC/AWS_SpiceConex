@@ -4,7 +4,7 @@
 //! When argv[1] is `AWS_SSM_START_SESSION_RESPONSE` it acts as the real plugin: argv is
 //! `[VAR, region, "StartSession", profile, request_json, endpoint]` and the response JSON is in the
 //! environment. Knobs, passed through the environment: `STUB_MODE=silent|exit_early|flood`,
-//! `STUB_STDERR_CANARY=<text>`, `STUB_FLOOD_BYTES=<n>`.
+//! `STUB_STDERR_CANARY=<text>`, `STUB_STDOUT_CANARY=<text>` (both printed by `exit_early`), `STUB_FLOOD_BYTES=<n>`.
 //! The last two stand in for `aws configure export-credentials` and `aws sso login`; any further arguments are ignored.
 #![forbid(unsafe_code)]
 use std::io::{self, Read, Write};

@@ -5,6 +5,7 @@ use crate::domain::audit::{
 use crate::domain::context::Context;
 use crate::error::{AppError, ErrorKind};
 use crate::ports::{AuditSink, Clock};
+use crate::redact::redact;
 use std::sync::Arc;
 
 /// What happened, before it is stamped and chained. Targets and IDs only, never free text.
@@ -83,18 +84,25 @@ impl<S: AuditSink, K: Clock> AuditService<S, K> {
         outcome: Outcome,
         error_kind: Option<ErrorKind>,
     ) -> Result<AuditRecord, AppError> {
+        // Defence in depth: the request holds IDs and validated values, but a hostile hostname,
+        // principal name or session ID must still never put a secret shape into the file.
         let entry = AuditEntry {
             ts: rfc3339(self.clock.now()),
             app_version: env!("CARGO_PKG_VERSION").to_owned(),
-            context: req.context,
+            context: req.context.map(|c| AuditContext {
+                profile: redact(&c.profile),
+                account_id: c.account_id,
+                region: c.region,
+                principal_arn: redact(&c.principal_arn),
+            }),
             action: req.action,
             class: req.class,
-            targets: req.targets,
-            session_id: req.session_id,
+            targets: req.targets.iter().map(|t| redact(t)).collect(),
+            session_id: req.session_id.as_deref().map(redact),
             outcome,
             error_kind,
             local_port: req.local_port,
-            remote_host: req.remote_host,
+            remote_host: req.remote_host.as_deref().map(redact),
         };
         self.sink.append(entry).await.map_err(unavailable)
     }
