@@ -109,6 +109,8 @@ async fn context_shows_identity() {
     assert_eq!(c.principal_arn, identity().principal_arn);
     assert_eq!(c.region.as_str(), "us-east-1");
     assert!(c.production && !c.read_only);
+    assert_eq!(c.matched_pattern.as_deref(), Some("123456789012"));
+    assert!(!r.ctx.patterns_empty());
     assert_eq!(r.ctx.current(), Some(c));
     let recs = r.sink.snapshot();
     assert_eq!(recs.len(), 1);

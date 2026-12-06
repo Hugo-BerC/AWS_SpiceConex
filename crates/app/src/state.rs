@@ -1,0 +1,133 @@
+//! `AppState`: the composed runtime, real or demo. The services are generic over their ports, so
+//! the two compositions have different types. This enum is the only place that names both, and
+//! the macro forwards every method to the variant in use (no feature flags inside services).
+use crate::api::{Api, ApiResult, Tick};
+use crate::compose::SystemClock;
+use crate::dto::{
+    AuditVerifyDto, ContextDto, FavouriteDto, FleetDto, OpenResultDto, PreflightDto, ProfileDto,
+    RunDto, SettingsDto, SettingsInput, TunnelRequest,
+};
+use auth::ExportCredentialsSource;
+use aws::SdkAws;
+use exec::{ExecHost, ExecToolProbe, TcpPortProbe};
+use spice_core::fakes::{FakeAws, FakeCredentials, FakePortProbe, FakeProcess, FakeToolProbe};
+use store::FileAuditSink;
+
+pub type RealApi = Api<
+    SdkAws,
+    ExportCredentialsSource,
+    FileAuditSink,
+    SystemClock,
+    ExecHost,
+    TcpPortProbe,
+    ExecToolProbe,
+>;
+pub type DemoApi = Api<
+    FakeAws,
+    FakeCredentials,
+    FileAuditSink,
+    SystemClock,
+    FakeProcess,
+    FakePortProbe,
+    FakeToolProbe,
+>;
+
+pub enum Backend {
+    Real(Box<RealApi>),
+    Demo(Box<DemoApi>),
+}
+
+/// Tauri managed state.
+pub struct AppState {
+    pub backend: Backend,
+}
+
+macro_rules! each {
+    ($self:expr, $a:ident => $body:expr) => {
+        match &$self.backend {
+            Backend::Real($a) => $body,
+            Backend::Demo($a) => $body,
+        }
+    };
+}
+
+impl AppState {
+    pub fn new(backend: Backend) -> Self {
+        Self { backend }
+    }
+
+    pub fn is_demo(&self) -> bool {
+        matches!(self.backend, Backend::Demo(_))
+    }
+
+    pub async fn list_profiles(&self) -> ApiResult<Vec<ProfileDto>> {
+        each!(self, a => a.list_profiles().await)
+    }
+    pub fn current_context(&self) -> Option<ContextDto> {
+        each!(self, a => a.current_context())
+    }
+    pub async fn select_context(&self, profile: &str, region: &str) -> ApiResult<ContextDto> {
+        each!(self, a => a.select_context(profile, region).await)
+    }
+    pub async fn sign_in(&self, profile: &str) -> ApiResult<()> {
+        each!(self, a => a.sign_in(profile).await)
+    }
+    pub async fn load_fleet(&self, refresh: bool) -> ApiResult<Option<FleetDto>> {
+        each!(self, a => a.load_fleet(refresh).await)
+    }
+    pub async fn open_session(
+        &self,
+        node_ids: Vec<String>,
+        reason: Option<String>,
+    ) -> ApiResult<OpenResultDto> {
+        each!(self, a => a.open_session(node_ids, reason).await)
+    }
+    pub async fn open_tunnel(&self, req: TunnelRequest) -> ApiResult<OpenResultDto> {
+        each!(self, a => a.open_tunnel(req).await)
+    }
+    pub async fn confirm(&self, token: &str, typed: Option<String>) -> ApiResult<OpenResultDto> {
+        each!(self, a => a.confirm(token, typed).await)
+    }
+    pub async fn stop(&self, run_id: &str) -> ApiResult<bool> {
+        each!(self, a => a.stop(run_id).await)
+    }
+    pub async fn stop_all(&self) -> ApiResult<()> {
+        each!(self, a => a.stop_all().await)
+    }
+    pub fn running(&self) -> Vec<RunDto> {
+        each!(self, a => a.running())
+    }
+    pub fn terminal_input(&self, run_id: &str, data: &str) -> ApiResult<()> {
+        each!(self, a => a.terminal_input(run_id, data))
+    }
+    pub fn terminal_resize(&self, run_id: &str, rows: u32, cols: u32) -> ApiResult<()> {
+        each!(self, a => a.terminal_resize(run_id, rows, cols))
+    }
+    pub fn list_favourites(&self) -> ApiResult<Vec<FavouriteDto>> {
+        each!(self, a => a.list_favourites())
+    }
+    pub fn save_favourite(&self, name: &str, req: TunnelRequest) -> ApiResult<()> {
+        each!(self, a => a.save_favourite(name, req))
+    }
+    pub fn delete_favourite(&self, name: &str) -> ApiResult<()> {
+        each!(self, a => a.delete_favourite(name))
+    }
+    pub async fn preflight(&self) -> ApiResult<PreflightDto> {
+        each!(self, a => a.preflight().await)
+    }
+    pub async fn startup_preflight(&self) -> PreflightDto {
+        each!(self, a => a.startup_preflight().await)
+    }
+    pub fn get_settings(&self) -> SettingsDto {
+        each!(self, a => a.get_settings())
+    }
+    pub async fn set_settings(&self, input: SettingsInput) -> ApiResult<SettingsDto> {
+        each!(self, a => a.set_settings(input).await)
+    }
+    pub async fn verify_audit(&self) -> ApiResult<AuditVerifyDto> {
+        each!(self, a => a.verify_audit().await)
+    }
+    pub async fn tick(&self) -> Tick {
+        each!(self, a => a.tick().await)
+    }
+}

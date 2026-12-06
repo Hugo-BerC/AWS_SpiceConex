@@ -3,17 +3,19 @@
 use super::audit::AuditService;
 use super::context::ContextService;
 use super::fleet::FleetService;
+use super::preflight::PreflightService;
 use super::session::{OpenSessions, SessionService};
 use super::tunnel::{OpenTunnel, TunnelService, READY_DEADLINE};
 use crate::domain::audit::{AuditAction, Outcome};
 use crate::domain::fleet_inputs::SsmInstance;
 use crate::domain::patterns::ContextPatterns;
+use crate::domain::preflight::{ConnectGate, Tool};
 use crate::domain::readiness::PingStatus;
 use crate::domain::session::{RunId, SessionState};
 use crate::domain::tunnel::{FailReason, LocalPort, TunnelMode, TunnelSpec, TunnelState};
 use crate::error::ErrorKind;
 use crate::fakes::{
-    FakeAws, FakeClock, FakeCredentials, FakePortProbe, FakeProcess, MemoryAudit,
+    FakeAws, FakeClock, FakeCredentials, FakePortProbe, FakeProcess, FakeToolProbe, MemoryAudit,
     CANARY_START_SESSION_TOKEN, RESPONSE_ENV,
 };
 use crate::ports::{Identity, ProcessEvent, ProfileInfo, ProfileKind};
@@ -31,6 +33,7 @@ struct Rig {
     clock: Arc<FakeClock>,
     process: FakeProcess,
     probe: Arc<FakePortProbe>,
+    gate: ConnectGate,
     ctx: Arc<Ctx>,
     fleet: Arc<FleetService<FakeAws>>,
     sessions: Sessions,
@@ -76,6 +79,7 @@ fn rig(patterns: ContextPatterns, nodes: usize) -> Rig {
     let fleet = Arc::new(FleetService::new(aws.clone()));
     let process = FakeProcess::new();
     let probe = Arc::new(FakePortProbe::new());
+    let gate = ConnectGate::new();
     let sessions = SessionService::new(
         ctx.clone(),
         fleet.clone(),
@@ -83,7 +87,8 @@ fn rig(patterns: ContextPatterns, nodes: usize) -> Rig {
         audit.clone(),
         clock.clone(),
         Arc::new(process.clone()),
-    );
+    )
+    .with_gate(gate.clone());
     let tunnels = TunnelService::new(
         ctx.clone(),
         fleet.clone(),
@@ -92,13 +97,15 @@ fn rig(patterns: ContextPatterns, nodes: usize) -> Rig {
         clock.clone(),
         Arc::new(process.clone()),
         probe.clone(),
-    );
+    )
+    .with_gate(gate.clone());
     Rig {
         aws,
         sink,
         clock,
         process,
         probe,
+        gate,
         ctx,
         fleet,
         sessions,
@@ -440,6 +447,10 @@ async fn stop_works_when_audit_is_down() {
     r.sink.set_failing(true);
     assert!(r.sessions.stop(&run).await.unwrap());
     assert_eq!(r.aws.calls().terminate_session, 1);
+    assert!(
+        !r.sessions.take_warnings().is_empty(),
+        "ADR-0009 stop exception: the failed audit write is surfaced"
+    );
 }
 
 #[tokio::test]
@@ -856,4 +867,219 @@ async fn stop_all_during_starting_tunnel_terminates_session() {
     r.clock.advance(Duration::seconds(6));
     r.tunnels.enforce_kill_deadlines().await;
     assert!(r.tunnels.running().is_empty());
+}
+
+// ---- preflight gate (MVP criterion 11, spec preflight 1.3) ----
+
+fn preflight(r: &Rig, probe: &Arc<FakeToolProbe>) -> PreflightService<FakeToolProbe> {
+    PreflightService::new(probe.clone(), r.gate.clone())
+}
+
+/// Preflight with the given probe outputs refuses sessions and tunnels with no AWS call, no audit
+/// record and no spawn.
+async fn assert_connect_refused(probe: FakeToolProbe, expect_in_message: &str) {
+    let r = ready(ContextPatterns::default(), 1).await;
+    let probe = Arc::new(probe);
+    let report = preflight(&r, &probe).report();
+    assert!(!report.connect_allowed());
+    let before_audit = r.sink.snapshot().len();
+    let calls = r.aws.calls();
+    let e = r.sessions.open_session(&ids(1), None).await.unwrap_err();
+    assert_eq!(e.kind, ErrorKind::Unsupported);
+    assert!(e.user_message.contains("Preflight failed"), "{e:?}");
+    assert!(e.user_message.contains(expect_in_message), "{e:?}");
+    let t = r.tunnels.open_tunnel(spec(Some(8080)), None).await;
+    assert_eq!(t.unwrap_err().kind, ErrorKind::Unsupported);
+    assert_eq!(
+        r.sessions.confirm("t1", None).await.unwrap_err().kind,
+        ErrorKind::Unsupported
+    );
+    assert_eq!(
+        r.tunnels.confirm("t1", None).await.unwrap_err().kind,
+        ErrorKind::Unsupported
+    );
+    assert_eq!(r.sink.snapshot().len(), before_audit);
+    assert_eq!(r.aws.calls(), calls);
+    assert_eq!(r.process.spawn_count(), 0);
+}
+
+#[tokio::test]
+async fn preflight_cli_missing_refuses_connect() {
+    let probe = FakeToolProbe::all_ok();
+    probe.remove(Tool::AwsCli);
+    assert_connect_refused(probe, "AWS CLI").await;
+}
+
+#[tokio::test]
+async fn preflight_cli_too_old_refuses_connect() {
+    let probe = FakeToolProbe::all_ok();
+    probe.set(Tool::AwsCli, "aws-cli/2.8.9 Python/3.11 Linux/6.1");
+    assert_connect_refused(probe, "2.8.9").await;
+}
+
+#[tokio::test]
+async fn preflight_plugin_missing_refuses_connect() {
+    let probe = FakeToolProbe::all_ok();
+    probe.remove(Tool::Plugin);
+    assert_connect_refused(probe, "plugin").await;
+}
+
+#[tokio::test]
+async fn preflight_plugin_too_old_refuses_connect() {
+    let probe = FakeToolProbe::all_ok();
+    probe.set(Tool::Plugin, "1.2.763.0");
+    assert_connect_refused(probe, "1.2.763.0").await;
+}
+
+#[tokio::test]
+async fn preflight_ok_allows_connect() {
+    let r = ready(ContextPatterns::default(), 1).await;
+    let probe = Arc::new(FakeToolProbe::all_ok());
+    let report = preflight(&r, &probe).report();
+    assert!(report.connect_allowed());
+    assert_eq!(report.cli_version.as_deref(), Some("2.15.0"));
+    assert_eq!(report.plugin_version.as_deref(), Some("1.2.764.0"));
+    assert_eq!(
+        started(r.sessions.open_session(&ids(1), None).await.unwrap()).len(),
+        1
+    );
+}
+
+#[tokio::test]
+async fn preflight_caches_and_refresh_reopens_the_gate() {
+    let r = ready(ContextPatterns::default(), 1).await;
+    let probe = Arc::new(FakeToolProbe::all_ok());
+    probe.remove(Tool::Plugin);
+    let svc = preflight(&r, &probe);
+    svc.report();
+    svc.report();
+    assert_eq!(probe.spawn_count(Tool::AwsCli), 1);
+    assert_eq!(probe.spawn_count(Tool::Plugin), 1);
+    assert!(r.sessions.open_session(&ids(1), None).await.is_err());
+    // The user installs the plugin and refreshes.
+    probe.set(Tool::Plugin, "1.2.764.0");
+    assert!(svc.refresh().connect_allowed());
+    assert_eq!(probe.spawn_count(Tool::AwsCli), 2);
+    assert_eq!(probe.spawn_count(Tool::Plugin), 2);
+    assert_eq!(
+        started(r.sessions.open_session(&ids(1), None).await.unwrap()).len(),
+        1
+    );
+}
+
+#[tokio::test]
+async fn preflight_findings_carry_install_links_and_no_tool_output() {
+    let r = ready(ContextPatterns::default(), 1).await;
+    let probe = Arc::new(FakeToolProbe::all_ok());
+    probe.set(Tool::AwsCli, "garbage AKIACANARY0000000001");
+    let report = preflight(&r, &probe).report();
+    assert_eq!(report.findings.len(), 1);
+    let f = &report.findings[0];
+    assert!(f.install_url.starts_with("https://docs.aws.amazon.com/"));
+    assert!(!f.message().contains("AKIACANARY"));
+}
+
+// ---- production and read-only gate matrix (MVP criterion 7, spec production-safety 2.3) ----
+
+fn both() -> ContextPatterns {
+    ContextPatterns {
+        production: vec!["123456789012".to_owned()],
+        read_only: vec!["123456789012".to_owned()],
+    }
+}
+
+#[tokio::test]
+async fn read_only_wins_over_production_and_prompts_nothing() {
+    let r = ready(both(), 5).await;
+    let before = r.sink.snapshot().len();
+    let calls = r.aws.calls();
+    for n in [1, 4] {
+        let e = r.sessions.open_session(&ids(n), None).await.unwrap_err();
+        assert_eq!(e.kind, ErrorKind::ReadOnlyContext);
+    }
+    let e = r.tunnels.open_tunnel(spec(Some(8080)), None).await;
+    assert_eq!(e.unwrap_err().kind, ErrorKind::ReadOnlyContext);
+    assert_eq!(r.sink.snapshot().len(), before);
+    assert_eq!(r.aws.calls(), calls);
+    assert_eq!(r.process.spawn_count(), 0);
+}
+
+#[tokio::test]
+async fn production_wins_over_count_and_prompt_names_the_match() {
+    let r = ready(production(), 5).await;
+    let OpenSessions::ConfirmationRequired { token, prompt } =
+        r.sessions.open_session(&ids(4), None).await.unwrap()
+    else {
+        panic!("expected confirmation");
+    };
+    assert_eq!(prompt.targets.len(), 4);
+    assert_eq!(prompt.operation, "shell session");
+    assert_eq!(prompt.matched_pattern.as_deref(), Some("123456789012"));
+    // The button alone is not enough in production: the last four digits are required.
+    let e = r.sessions.confirm(&token, None).await.unwrap_err();
+    assert_eq!(e.kind, ErrorKind::ConfirmationInvalid);
+    assert_eq!(r.aws.calls().start_session, 0);
+    assert_eq!(
+        r.sessions
+            .confirm(&token, Some(" 9012 "))
+            .await
+            .unwrap()
+            .len(),
+        4
+    );
+}
+
+#[tokio::test]
+async fn wrong_digits_start_nothing_for_tunnels_and_sessions() {
+    let r = ready(production(), 1).await;
+    let OpenTunnel::ConfirmationRequired { token, prompt } =
+        r.tunnels.open_tunnel(spec(Some(8080)), None).await.unwrap()
+    else {
+        panic!("expected confirmation");
+    };
+    assert_eq!(prompt.operation, "tunnel to node port 5432");
+    assert_eq!(prompt.ports, vec![8080, 5432]);
+    assert_eq!(prompt.matched_pattern.as_deref(), Some("123456789012"));
+    for wrong in [None, Some("0000"), Some(""), Some("123456789012")] {
+        let e = r.tunnels.confirm(&token, wrong).await.unwrap_err();
+        assert_eq!(e.kind, ErrorKind::ConfirmationInvalid);
+    }
+    assert_eq!(r.aws.calls().start_session, 0);
+    assert_eq!(r.process.spawn_count(), 0);
+    assert!(r
+        .audit_actions()
+        .iter()
+        .all(|(a, _)| *a == AuditAction::ContextSelected));
+}
+
+#[tokio::test]
+async fn unknown_or_stale_token_is_rejected() {
+    let r = ready(production(), 1).await;
+    for token in ["", "t-999", "../etc"] {
+        assert_eq!(
+            r.sessions
+                .confirm(token, Some("9012"))
+                .await
+                .unwrap_err()
+                .kind,
+            ErrorKind::ConfirmationInvalid
+        );
+        assert_eq!(
+            r.tunnels
+                .confirm(token, Some("9012"))
+                .await
+                .unwrap_err()
+                .kind,
+            ErrorKind::ConfirmationInvalid
+        );
+    }
+    let OpenTunnel::ConfirmationRequired { token, .. } =
+        r.tunnels.open_tunnel(spec(Some(8080)), None).await.unwrap()
+    else {
+        panic!("expected confirmation");
+    };
+    r.ctx.select_context("dev", "us-west-2").await.unwrap();
+    let e = r.tunnels.confirm(&token, Some("9012")).await.unwrap_err();
+    assert_eq!(e.kind, ErrorKind::ConfirmationInvalid);
+    assert_eq!(r.aws.calls().start_session, 0);
 }

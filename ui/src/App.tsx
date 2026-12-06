@@ -1,8 +1,217 @@
+import { useCallback, useEffect, useReducer, useState } from 'react';
+import { api, toAppError } from './api';
+import { ConfirmDialog } from './components/ConfirmDialog';
+import { ContextBar } from './components/ContextBar';
+import { ErrorList } from './components/DeniedNotice';
+import { Fleet } from './components/Fleet';
+import { MarkerNotice } from './components/MarkerNotice';
+import { Preflight } from './components/Preflight';
+import { QuitDialog } from './components/QuitDialog';
+import { Settings } from './components/Settings';
+import { Terminals } from './components/Terminals';
+import { Tunnels } from './components/Tunnels';
+import { subscribe } from './events';
+import type { FavouriteDto } from './generated/FavouriteDto';
+import type { OpenResultDto } from './generated/OpenResultDto';
+import type { SettingsInput } from './generated/SettingsInput';
+import type { TunnelRequest } from './generated/TunnelRequest';
+import { connectBlockedReason, initialState, reducer, type Tab } from './state';
+import { pushTerminalData } from './terminalBus';
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'fleet', label: 'Fleet' },
+  { id: 'sessions', label: 'Sessions' },
+  { id: 'tunnels', label: 'Tunnels' },
+  { id: 'preflight', label: 'Preflight' },
+  { id: 'settings', label: 'Settings' },
+];
+
 export default function App() {
+  const [s, dispatch] = useReducer(reducer, initialState);
+  const [favourites, setFavourites] = useState<FavouriteDto[]>([]);
+
+  const fail = useCallback((e: unknown) => dispatch({ type: 'error', error: toAppError(e) }), []);
+
+  useEffect(() => {
+    let off: (() => void) | undefined;
+    let cancelled = false;
+    void subscribe({
+      contextChanged: (context) => dispatch({ type: 'context_changed', context }),
+      fleetLoaded: (fleet) => dispatch({ type: 'fleet_loaded', fleet }),
+      runStateChanged: (runs) => dispatch({ type: 'runs', runs }),
+      terminalData: (e) => pushTerminalData(e.run_id, e.data),
+      signinProgress: (e) => dispatch({ type: 'signin', state: e.state }),
+      warning: (text) => dispatch({ type: 'warning', text }),
+      quitRequested: (runs) => dispatch({ type: 'quit', runs }),
+    }).then((o) => {
+      if (cancelled) o();
+      else off = o;
+    });
+    api.listProfiles().then((profiles) => dispatch({ type: 'profiles', profiles }), fail);
+    api.getSettings().then((settings) => dispatch({ type: 'settings', settings }), fail);
+    api.preflight().then((report) => dispatch({ type: 'preflight', report }), fail);
+    return () => {
+      cancelled = true;
+      off?.();
+    };
+  }, [fail]);
+
+  const reloadFavourites = useCallback(() => {
+    api.listFavourites().then(setFavourites, fail);
+  }, [fail]);
+
+  useEffect(() => {
+    if (s.context !== null) reloadFavourites();
+  }, [s.context, reloadFavourites]);
+
+  const applyOpen = (r: OpenResultDto, tab: Tab) => {
+    if (r.confirmation !== null) dispatch({ type: 'confirmation', confirmation: r.confirmation });
+    else {
+      dispatch({ type: 'add_runs', runs: r.runs });
+      dispatch({ type: 'tab', tab });
+      if (r.runs[0] !== undefined) dispatch({ type: 'active_run', runId: r.runs[0].run_id });
+    }
+    if (r.warning !== null) dispatch({ type: 'warning', text: r.warning });
+  };
+
+  const blocked = connectBlockedReason(s);
+  const demo = s.settings?.demo_enabled === true || s.context?.demo === true;
+
   return (
-    <main>
-      <h1>AWS SpiceConex</h1>
-      <p>Scaffold placeholder. No backend connection yet.</p>
-    </main>
+    <div className="app">
+      {demo && (
+        <div className="banner demo" role="status">
+          DEMO MODE: synthetic data, no AWS connection is made
+        </div>
+      )}
+      <ContextBar
+        context={s.context}
+        profiles={s.profiles}
+        signInPending={s.signIn !== null}
+        onSelect={(profile, region) => {
+          api.selectContext(profile, region).catch(fail);
+        }}
+        onSignIn={(profile) => {
+          api.signIn(profile).catch(fail);
+        }}
+        onCancelSignIn={() => {
+          api.stop('sign-in').catch(fail);
+        }}
+      />
+      <MarkerNotice patternsEmpty={s.settings?.patterns_empty === true} />
+      {s.warnings.length > 0 && (
+        <section className="warnings" aria-label="Warnings">
+          {s.warnings.map((w, i) => (
+            <p key={`${i}-${w}`} role="status">
+              {w}
+            </p>
+          ))}
+        </section>
+      )}
+      <ErrorList errors={s.errors} onDismiss={() => dispatch({ type: 'dismiss_errors' })} />
+      <nav aria-label="Screens">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            aria-current={s.tab === t.id ? 'page' : undefined}
+            onClick={() => dispatch({ type: 'tab', tab: t.id })}
+          >
+            {t.label}
+          </button>
+        ))}
+      </nav>
+      <main>
+        {s.tab === 'fleet' && (
+          <Fleet
+            fleet={s.fleet}
+            selection={s.selection}
+            blockedReason={blocked}
+            onSelect={(ids) => dispatch({ type: 'select', ids })}
+            onLoad={(refresh) => {
+              api
+                .loadFleet(refresh)
+                .then((f) => {
+                  if (f !== null) dispatch({ type: 'fleet_loaded', fleet: f });
+                })
+                .catch(fail);
+            }}
+            onOpenSessions={() => {
+              api.openSession(s.selection, null).then((r) => applyOpen(r, 'sessions'), fail);
+            }}
+          />
+        )}
+        {s.tab === 'sessions' && (
+          <Terminals
+            runs={s.runs}
+            activeRun={s.activeRun}
+            onActivate={(runId) => dispatch({ type: 'active_run', runId })}
+            onStop={(runId) => {
+              api.stop(runId).catch(fail);
+            }}
+            onError={fail}
+          />
+        )}
+        {s.tab === 'tunnels' && (
+          <Tunnels
+            fleet={s.fleet}
+            runs={s.runs}
+            favourites={s.context === null ? [] : favourites}
+            blockedReason={blocked}
+            onOpen={(r: TunnelRequest) => {
+              api.openTunnel(r).then((res) => applyOpen(res, 'tunnels'), fail);
+            }}
+            onStop={(runId) => {
+              api.stop(runId).catch(fail);
+            }}
+            onSaveFavourite={(name, r) => {
+              api.saveFavourite(name, r).then(reloadFavourites, fail);
+            }}
+            onDeleteFavourite={(name) => {
+              api.deleteFavourite(name).then(reloadFavourites, fail);
+            }}
+          />
+        )}
+        {s.tab === 'preflight' && (
+          <Preflight
+            report={s.preflight}
+            onRecheck={() => {
+              api.preflight().then((report) => dispatch({ type: 'preflight', report }), fail);
+            }}
+          />
+        )}
+        {s.tab === 'settings' && (
+          <Settings
+            settings={s.settings}
+            onSave={(input: SettingsInput) => {
+              api
+                .setSettings(input)
+                .then((settings) => dispatch({ type: 'settings', settings }), fail);
+            }}
+          />
+        )}
+      </main>
+      {s.confirmation !== null && (
+        <ConfirmDialog
+          confirmation={s.confirmation}
+          onCancel={() => dispatch({ type: 'confirmation', confirmation: null })}
+          onConfirm={(token, typed) => {
+            api.confirm(token, typed).then((r) => {
+              dispatch({ type: 'confirmation', confirmation: null });
+              applyOpen(r, r.runs[0]?.kind === 'tunnel' ? 'tunnels' : 'sessions');
+            }, fail);
+          }}
+        />
+      )}
+      {s.quit !== null && (
+        <QuitDialog
+          runs={s.quit}
+          onCancel={() => dispatch({ type: 'quit', runs: null })}
+          onStopAll={() => {
+            api.stopAll(true).catch(fail);
+          }}
+        />
+      )}
+    </div>
   );
 }

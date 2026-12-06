@@ -9,7 +9,7 @@ pub const AKID: &str = "AKIACANARY0000000001";
 pub const SECRET: &str = "canary-secret-access-key-0001";
 pub const TOKEN: &str = "canary-session-token-0001";
 pub const TOKEN_VALUE: &str = "canary-token-value-0001";
-/// Token inside the fake StartSession response (core::fakes::CANARY_START_SESSION_TOKEN).
+/// Token inside the fake StartSession response (spice_core::fakes::CANARY_START_SESSION_TOKEN).
 pub const START_TOKEN: &str = "canary-start-session-token-0001";
 
 pub fn canaries() -> [&'static str; 5] {
@@ -86,19 +86,26 @@ pub fn run<F: std::future::Future>(f: F) -> F::Output {
 pub mod m3 {
     use super::{stub_path, temp_dir};
     use app::compose::{wire, Runtime};
-    use core::domain::fleet_inputs::SsmInstance;
-    use core::domain::patterns::ContextPatterns;
-    use core::domain::readiness::PingStatus;
-    use core::fakes::{FakeAws, FakeClock, FakeCredentials};
-    use core::ports::{Identity, ProfileInfo, ProfileKind};
     use exec::{ExecHost, TcpPortProbe};
+    use spice_core::domain::fleet_inputs::SsmInstance;
+    use spice_core::domain::patterns::ContextPatterns;
+    use spice_core::domain::readiness::PingStatus;
+    use spice_core::fakes::{FakeAws, FakeClock, FakeCredentials, FakeToolProbe};
+    use spice_core::ports::{Identity, ProfileInfo, ProfileKind};
     use std::path::PathBuf;
     use std::sync::Arc;
     use store::FileAuditSink;
     use time::OffsetDateTime;
 
-    pub type Rt =
-        Runtime<FakeAws, FakeCredentials, FileAuditSink, FakeClock, ExecHost, TcpPortProbe>;
+    pub type Rt = Runtime<
+        FakeAws,
+        FakeCredentials,
+        FileAuditSink,
+        FakeClock,
+        ExecHost,
+        TcpPortProbe,
+        FakeToolProbe,
+    >;
 
     pub struct M3 {
         pub rt: Rt,
@@ -146,6 +153,7 @@ pub mod m3 {
             clock.clone(),
             Arc::new(host),
             Arc::new(TcpPortProbe),
+            Arc::new(FakeToolProbe::all_ok()),
             ContextPatterns::default(),
         );
         M3 {

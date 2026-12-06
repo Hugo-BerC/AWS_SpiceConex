@@ -253,12 +253,27 @@ fn log_argv(args: &[String]) {
     }
 }
 
+/// --version: prints STUB_VERSION (default 1.2.764.0) and exits with STUB_VERSION_EXIT
+/// (default 0). STUB_VERSION_SLEEP=1 hangs instead, for the timeout test.
+fn version_mode() -> ExitCode {
+    if std::env::var_os("STUB_VERSION_SLEEP").is_some() {
+        std::thread::sleep(Duration::from_secs(120));
+    }
+    out(&std::env::var("STUB_VERSION").unwrap_or_else(|_| "1.2.764.0".to_owned()));
+    let code = std::env::var("STUB_VERSION_EXIT")
+        .ok()
+        .and_then(|v| v.parse::<u8>().ok())
+        .unwrap_or(0);
+    ExitCode::from(code)
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     log_argv(&args);
     match args.first().map(String::as_str) {
         Some("plugin") => plugin_mode(),
         Some(RESPONSE_VAR) => real_plugin_mode(&args),
+        Some("--version") => version_mode(),
         Some("portforward") => portforward_mode(&args[1..]),
         Some("cred") => cred_mode(),
         Some("aws-export") => aws_export_mode(&args[1..]),

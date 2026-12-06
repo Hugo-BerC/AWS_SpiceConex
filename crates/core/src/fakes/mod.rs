@@ -5,6 +5,7 @@ mod clock;
 mod credentials;
 mod probe;
 mod process;
+mod tool_probe;
 
 pub use audit::MemoryAudit;
 pub use aws::{CallCounts, FakeAws, CANARY_START_SESSION_TOKEN};
@@ -14,6 +15,7 @@ pub use credentials::{
 };
 pub use probe::FakePortProbe;
 pub use process::{FakeHandleControl, FakeProcess, RecordedLaunch, RESPONSE_ENV};
+pub use tool_probe::FakeToolProbe;
 
 use std::sync::{Mutex, MutexGuard};
 

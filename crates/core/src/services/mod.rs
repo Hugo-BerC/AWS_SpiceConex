@@ -2,6 +2,7 @@
 pub mod audit;
 pub mod context;
 pub mod fleet;
+pub mod preflight;
 pub mod runs;
 pub mod session;
 pub mod tunnel;

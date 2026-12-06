@@ -73,16 +73,31 @@ pub struct ConfirmationPrompt {
     pub principal_arn: String,
     /// Targets by name or ID, plus ports for tunnels.
     pub targets: Vec<String>,
+    /// What will happen, for example "shell session" or "tunnel to db.internal:5432".
+    pub operation: String,
+    /// Ports involved (local and remote) for tunnels. Empty for shell sessions.
+    pub ports: Vec<u16>,
+    /// The production pattern that matched the context, if any.
+    pub matched_pattern: Option<String>,
     pub requirement: ConfirmationRequirement,
 }
 
 impl ConfirmationPrompt {
-    pub fn new(ctx: &Context, targets: Vec<String>, requirement: ConfirmationRequirement) -> Self {
+    pub fn new(
+        ctx: &Context,
+        targets: Vec<String>,
+        operation: &str,
+        ports: Vec<u16>,
+        requirement: ConfirmationRequirement,
+    ) -> Self {
         Self {
             account_id: ctx.account_id.clone(),
             region: ctx.region.as_str().to_owned(),
             principal_arn: ctx.principal_arn.clone(),
             targets,
+            operation: operation.to_owned(),
+            ports,
+            matched_pattern: ctx.matched_pattern.clone(),
             requirement,
         }
     }
@@ -153,9 +168,43 @@ mod tests {
     #[test]
     fn prompt_names_account_region_targets() {
         let r = ConfirmationRequirement::Button { count: 4 };
-        let p = ConfirmationPrompt::new(&ctx(), vec!["a".into(), "b".into()], r);
+        let mut c = ctx();
+        c.matched_pattern = Some("prod-*".to_owned());
+        let p = ConfirmationPrompt::new(
+            &c,
+            vec!["a".into(), "b".into()],
+            "tunnel to db:5432",
+            vec![5432, 15432],
+            r,
+        );
         assert_eq!(p.account_id, "123456789012");
         assert_eq!(p.region, "us-east-1");
         assert_eq!(p.targets.len(), 2);
+        assert_eq!(p.operation, "tunnel to db:5432");
+        assert_eq!(p.ports, vec![5432, 15432]);
+        assert_eq!(p.matched_pattern.as_deref(), Some("prod-*"));
+    }
+
+    #[test]
+    fn production_with_one_node_needs_last4_not_none() {
+        let mut c = ctx();
+        c.production = true;
+        let r = ConfirmationRequirement::for_access(&c, 1);
+        assert!(r.needs_confirmation());
+        assert!(r.check(Some("9013")).is_err());
+        assert!(r.check(Some("12345")).is_err());
+        assert!(r.check(Some("9012")).is_ok());
+    }
+
+    #[test]
+    fn read_only_wins_and_has_no_prompt_path() {
+        let mut c = ctx();
+        c.read_only = true;
+        for n in [1, 4, 10] {
+            assert_eq!(
+                ConfirmationRequirement::for_access(&c, n),
+                ConfirmationRequirement::Refused
+            );
+        }
     }
 }

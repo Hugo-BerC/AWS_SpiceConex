@@ -64,4 +64,24 @@ test('ACTIONS_USED in crates/aws equals ReadFleet plus the two session actions',
   assert.ok(block, 'ACTIONS_USED found');
   const listed = [...block[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort();
   assert.deepEqual(listed, [...readFleetActions(), ...SESSION_ACTIONS].sort());
+});// Plugin-side actions: the Session Manager plugin, not crates/aws, calls these with the session
+// credentials. They are allowed explicitly and never called through the SDK adapter.
+const PLUGIN_SIDE = ['ssm:ResumeSession', 'ssmmessages:OpenDataChannel'];
+const POLICY_FILES = [
+  'policies/mvp-least-privilege.json',
+  'policies/sessions-least-privilege.json',
+  'policies/tunnels-least-privilege.json',
+];
+test('MVP policy actions equal the SDK calls plus the plugin-side actions (0 extra, 0 missing)', () => {
+  const derived = [...new Set(callsInAdapter().map((c) => OPERATIONS[c]).filter(Boolean))];
+  assert.deepEqual([...policyActions(POLICY_FILES[0])].sort(), [...derived, ...PLUGIN_SIDE].sort());
+});
+test('the sessions and tunnels policies together with ReadFleet equal the MVP actions', () => {
+  const union = new Set([...readFleetActions(), ...policyActions(POLICY_FILES[1]), ...policyActions(POLICY_FILES[2])]);
+  assert.deepEqual([...union].sort(), [...policyActions(POLICY_FILES[0])].sort());
+});
+test('each per-capability policy uses only session actions and the plugin-side ones', () => {
+  for (const f of POLICY_FILES.slice(1)) {
+    assert.deepEqual([...policyActions(f)].sort(), [...SESSION_ACTIONS, ...PLUGIN_SIDE].sort(), f);
+  }
 });

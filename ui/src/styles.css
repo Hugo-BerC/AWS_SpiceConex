@@ -1,0 +1,97 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+}
+body {
+  margin: 0;
+}
+.app {
+  padding: 0.5rem 1rem;
+}
+.banner {
+  padding: 0.4rem 0.8rem;
+  font-weight: 700;
+  margin-bottom: 0.4rem;
+  border: 2px solid currentColor;
+}
+.banner.production {
+  background: #7a0000;
+  color: #fff;
+  border-style: double;
+  border-width: 4px;
+  letter-spacing: 0.15em;
+}
+.banner.demo {
+  background: #004a7a;
+  color: #fff;
+  border-style: dashed;
+}
+.banner.read-only {
+  background: #444;
+  color: #fff;
+}
+.context-bar.production-frame {
+  border: 4px double #7a0000;
+  padding: 0.4rem;
+}
+.context-fields {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0 0.8rem;
+  margin: 0.3rem 0;
+}
+.context-fields dd {
+  margin: 0;
+  font-family: ui-monospace, monospace;
+  overflow-wrap: anywhere;
+}
+.context-form {
+  display: flex;
+  gap: 0.6rem;
+  align-items: end;
+  flex-wrap: wrap;
+}
+.notice,
+.errors,
+.warnings {
+  border: 1px solid currentColor;
+  padding: 0.4rem;
+  margin: 0.4rem 0;
+}
+.error pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dialog {
+  position: fixed;
+  inset: 15% 20%;
+  background: Canvas;
+  color: CanvasText;
+  border: 3px solid currentColor;
+  padding: 1rem;
+  overflow: auto;
+}
+.dialog-actions {
+  display: flex;
+  gap: 1rem;
+  justify-content: flex-end;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+th,
+td {
+  border: 1px solid #8888;
+  padding: 0.2rem 0.4rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+nav button[aria-current='page'] {
+  text-decoration: underline;
+  font-weight: 700;
+}
+.terminal {
+  height: 24rem;
+  margin-top: 0.5rem;
+}

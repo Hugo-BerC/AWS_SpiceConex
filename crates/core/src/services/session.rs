@@ -13,6 +13,7 @@ use super::runs::{
 use crate::domain::audit::{AuditAction, OpClass, Outcome};
 use crate::domain::confirm::{ConfirmationPrompt, ConfirmationRequirement};
 use crate::domain::context::{Context, Generation};
+use crate::domain::preflight::ConnectGate;
 use crate::domain::readiness::Readiness;
 use crate::domain::session::{RunId, SessionEvent, SessionRecord, SessionState};
 use crate::domain::validate::{
@@ -77,6 +78,7 @@ pub struct SessionService<A, C, S, K, P: ProcessHost> {
     audit: Arc<AuditService<S, K>>,
     clock: Arc<K>,
     host: Arc<P>,
+    gate: ConnectGate,
     reg: Mutex<Registry<P::Handle>>,
 }
 
@@ -98,6 +100,7 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock, P: ProcessHost>
             audit,
             clock,
             host,
+            gate: ConnectGate::new(),
             reg: Mutex::new(Registry {
                 next_run: 1,
                 next_token: 1,
@@ -106,6 +109,13 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock, P: ProcessHost>
                 warnings: Vec::new(),
             }),
         }
+    }
+
+    /// Share the preflight gate: while it is closed, nothing connects.
+    #[must_use]
+    pub fn with_gate(mut self, gate: ConnectGate) -> Self {
+        self.gate = gate;
+        self
     }
 
     /// Open one session per node. Read-only contexts are refused before anything else. In a
@@ -123,6 +133,7 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock, P: ProcessHost>
         if has_duplicates(node_ids) {
             return Err(AppError::validation("Each node can be selected once"));
         }
+        self.gate.check()?;
         if let Some(c) = self.ctx.current() {
             ConfirmationRequirement::for_access(&c, node_ids.len()).ensure_allowed()?;
         }
@@ -140,7 +151,13 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock, P: ProcessHost>
             });
             return Ok(OpenSessions::ConfirmationRequired {
                 token,
-                prompt: ConfirmationPrompt::new(&session.context, targets, requirement),
+                prompt: ConfirmationPrompt::new(
+                    &session.context,
+                    targets,
+                    "shell session",
+                    Vec::new(),
+                    requirement,
+                ),
             });
         }
         self.launch(&session, node_ids, reason)
@@ -154,6 +171,7 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock, P: ProcessHost>
         token: &str,
         typed_text: Option<&str>,
     ) -> Result<Vec<RunId>, AppError> {
+        self.gate.check()?;
         let pending = self
             .lock()
             .pending

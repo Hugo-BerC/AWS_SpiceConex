@@ -50,7 +50,7 @@ where
     match err {
         SdkError::ServiceError(_) | SdkError::ResponseError(_) => {
             match classify(ProvideErrorMetadata::code(err)) {
-                ErrorClass::AccessDenied => AppError::access_denied(action, &detail),
+                ErrorClass::AccessDenied => denied(action, &detail),
                 ErrorClass::Throttled => AppError::throttled(&detail),
                 ErrorClass::ExpiredCredentials => {
                     AppError::credential_error("AWS credentials are expired or invalid", &detail)
@@ -66,6 +66,54 @@ where
         SdkError::TimeoutError(_) | SdkError::DispatchFailure(_) => AppError::network(&detail),
         _ => AppError::new(ErrorKind::Internal, "AWS request failed", &detail, true),
     }
+}
+
+/// Build the AccessDenied error from the service message. The action and resource come from the
+/// message when it has the usual `is not authorized to perform: <action> on resource: <arn>`
+/// form. Otherwise the caller's `fallback_action` is kept and no resource is recorded. The EC2
+/// "Encoded authorization failure message" blob is dropped. Never panics.
+pub(crate) fn denied(fallback_action: &str, detail: &str) -> AppError {
+    let detail = strip_encoded_message(detail);
+    let action = word_after(detail, "perform:")
+        .or_else(|| word_after(detail, "perform "))
+        .filter(|a| is_action_name(a))
+        .unwrap_or(fallback_action);
+    match word_after(detail, "on resource:").filter(|r| is_resource_text(r)) {
+        Some(resource) => AppError::access_denied_with_resource(action, resource, detail),
+        None => AppError::access_denied(action, detail),
+    }
+}
+
+fn strip_encoded_message(detail: &str) -> &str {
+    match detail.find("Encoded authorization failure message") {
+        Some(i) => detail[..i].trim_end(),
+        None => detail,
+    }
+}
+
+/// The whitespace-delimited word that follows `marker`, with trailing punctuation removed.
+fn word_after<'a>(text: &'a str, marker: &str) -> Option<&'a str> {
+    let rest = text[text.find(marker)? + marker.len()..].trim_start();
+    let word = rest.split_whitespace().next()?;
+    let word = word.trim_end_matches(['.', ',', ';', ')']);
+    (!word.is_empty()).then_some(word)
+}
+
+/// `service:Action`, as IAM spells it.
+fn is_action_name(s: &str) -> bool {
+    match s.split_once(':') {
+        Some((svc, act)) => {
+            !svc.is_empty()
+                && !act.is_empty()
+                && svc.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+                && act.chars().all(|c| c.is_ascii_alphanumeric() || c == '*')
+        }
+        None => false,
+    }
+}
+
+fn is_resource_text(s: &str) -> bool {
+    s.len() <= 512 && !s.contains(';') && !s.chars().any(char::is_control)
 }
 
 /// Map a session-call error: the codes the contract names (docs/aws/m3-start-terminate-session.md
@@ -109,7 +157,59 @@ where
 }
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
     use super::*;
+
+    #[test]
+    fn denied_parses_usual_message() {
+        let e = denied(
+            "ssm:StartSession",
+            "User: arn:aws:sts::123456789012:assumed-role/Dev/alice is not authorized to perform: ssm:StartSession on resource: arn:aws:ec2:us-east-1:123456789012:instance/i-0123456789abcdef0 because no identity-based policy allows the ssm:StartSession action",
+        );
+        let d = e.denied_action().unwrap();
+        assert_eq!(d.action, "ssm:StartSession");
+        assert_eq!(
+            d.resource.as_deref(),
+            Some("arn:aws:ec2:us-east-1:123456789012:instance/i-0123456789abcdef0")
+        );
+    }
+
+    #[test]
+    fn denied_drops_encoded_message_and_keeps_action() {
+        let e = denied(
+            "ec2:DescribeInstances",
+            "You are not authorized to perform this operation. User: arn:aws:sts::123456789012:assumed-role/Dev/alice is not authorized to perform: ec2:DescribeInstances because no identity-based policy allows it. Encoded authorization failure message: AbCdEfGh",
+        );
+        let d = e.denied_action().unwrap();
+        assert_eq!(d.action, "ec2:DescribeInstances");
+        assert_eq!(d.resource, None);
+        assert!(!e.detail_redacted.contains("AbCdEfGh"));
+    }
+
+    #[test]
+    fn denied_unknown_format_falls_back_without_panic() {
+        for text in [
+            "",
+            "nope",
+            "perform:",
+            "perform: not an action",
+            "on resource:",
+        ] {
+            let e = denied("ssm:DescribeInstanceInformation", text);
+            let d = e.denied_action().unwrap();
+            assert_eq!(d.action, "ssm:DescribeInstanceInformation");
+            assert_eq!(d.resource, None);
+        }
+    }
+
+    #[test]
+    fn denied_canary_in_message_is_redacted() {
+        let e = denied(
+            "ssm:StartSession",
+            "User: x is not authorized to perform: ssm:StartSession on resource: arn:aws:ssm:::AKIAABCDEFGHIJKLMNOP",
+        );
+        assert!(!e.detail_redacted.contains("AKIAABCDEFGHIJKLMNOP"));
+    }
 
     #[test]
     fn classifies_codes() {

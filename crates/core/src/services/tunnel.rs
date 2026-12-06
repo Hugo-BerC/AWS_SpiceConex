@@ -14,6 +14,7 @@ use super::runs::{
 use crate::domain::audit::{AuditAction, OpClass, Outcome};
 use crate::domain::confirm::{ConfirmationPrompt, ConfirmationRequirement};
 use crate::domain::context::{Context, Generation};
+use crate::domain::preflight::ConnectGate;
 use crate::domain::readiness::Readiness;
 use crate::domain::session::RunId;
 use crate::domain::tunnel::{
@@ -97,6 +98,7 @@ pub struct TunnelService<A, C, S, K, P: ProcessHost, Q> {
     clock: Arc<K>,
     host: Arc<P>,
     probe: Arc<Q>,
+    gate: ConnectGate,
     reg: Mutex<Registry<P::Handle>>,
 }
 
@@ -120,6 +122,7 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock, P: ProcessHost, Q: 
             clock,
             host,
             probe,
+            gate: ConnectGate::new(),
             reg: Mutex::new(Registry {
                 next_run: 1,
                 next_token: 1,
@@ -128,6 +131,13 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock, P: ProcessHost, Q: 
                 warnings: Vec::new(),
             }),
         }
+    }
+
+    /// Share the preflight gate: while it is closed, nothing connects.
+    #[must_use]
+    pub fn with_gate(mut self, gate: ConnectGate) -> Self {
+        self.gate = gate;
+        self
     }
 
     /// Open a tunnel. A busy local port is rejected before any AWS call. In a production
@@ -140,6 +150,7 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock, P: ProcessHost, Q: 
         if let Some(r) = reason {
             validate_reason(r)?;
         }
+        self.gate.check()?;
         if let Some(c) = self.ctx.current() {
             ConfirmationRequirement::for_access(&c, 1).ensure_allowed()?;
         }
@@ -160,6 +171,8 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock, P: ProcessHost, Q: 
             let prompt = ConfirmationPrompt::new(
                 &session.context,
                 vec![describe(&target, &spec)],
+                &operation_text(&spec),
+                prompt_ports(&spec),
                 requirement,
             );
             return Ok(OpenTunnel::ConfirmationRequired { token, prompt });
@@ -175,6 +188,7 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock, P: ProcessHost, Q: 
         token: &str,
         typed_text: Option<&str>,
     ) -> Result<TunnelStarted, AppError> {
+        self.gate.check()?;
         let pending = self
             .lock()
             .pending
@@ -791,6 +805,25 @@ fn clean(text: &str) -> String {
         .chars()
         .filter(|c| !c.is_control() || *c == '\t')
         .collect()
+}
+
+fn operation_text(spec: &TunnelSpec) -> String {
+    match (spec.mode(), spec.remote_host()) {
+        (TunnelMode::RemoteHost, Some(h)) => {
+            format!("tunnel to remote host {h}:{}", spec.remote_port())
+        }
+        _ => format!("tunnel to node port {}", spec.remote_port()),
+    }
+}
+
+/// Fixed local port (if any) and the remote port, for the confirmation dialog.
+fn prompt_ports(spec: &TunnelSpec) -> Vec<u16> {
+    let mut ports = Vec::new();
+    if let LocalPort::Fixed(p) = spec.local_port() {
+        ports.push(p);
+    }
+    ports.push(spec.remote_port());
+    ports
 }
 
 fn describe(target: &str, spec: &TunnelSpec) -> String {

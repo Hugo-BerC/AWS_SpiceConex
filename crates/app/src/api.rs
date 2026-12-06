@@ -1,0 +1,593 @@
+//! The command logic behind the Tauri handlers (docs/10 section 6). Each method validates its
+//! input at the trust boundary, calls one service and maps the result to a display struct.
+//! The handlers in `commands.rs` only forward to these methods, and the tests in
+//! `tests/commands.rs` call them directly with the demo runtime, so the tests exercise the same
+//! functions the UI reaches.
+use crate::compose::Runtime;
+use crate::dto::{
+    base64, AppErrorDto, AuditVerifyDto, ConfirmationPromptDto, ConfirmationRequiredDto,
+    ContextDto, FavouriteDto, FleetDto, OpenResultDto, PreflightDto, ProfileDto, RunDto,
+    SettingsDto, SettingsInput, TerminalDataEvent, TunnelRequest,
+};
+use spice_core::domain::audit::{AuditAction, OpClass, Outcome};
+use spice_core::domain::session::RunId;
+use spice_core::domain::tunnel::{TunnelMode, TunnelSpec};
+use spice_core::domain::validate::{validate_node_ids, validate_reason, MAX_FAVOURITES};
+use spice_core::error::AppError;
+use spice_core::ports::{
+    AuditSink, AwsApi, Clock, CredentialSource, PortProbe, ProcessHost, ToolProbe,
+};
+use spice_core::services::audit::AuditRequest;
+use spice_core::services::session::{OpenSessions, MAX_INPUT_BYTES, MAX_TERMINAL_DIMENSION};
+use spice_core::services::tunnel::OpenTunnel;
+use std::sync::{Mutex, MutexGuard};
+use store::{FileFavouritesStore, FileSettingsStore, Settings};
+use tokio_util::sync::CancellationToken;
+
+pub type ApiResult<T> = Result<T, AppErrorDto>;
+
+/// Run id the UI uses to cancel a sign-in that is waiting for the browser.
+pub const SIGN_IN_RUN_ID: &str = "sign-in";
+
+const MAX_PATTERNS: usize = 50;
+const MAX_PATTERN_LEN: usize = 128;
+const MAX_PATH_LEN: usize = 1024;
+
+/// What one poll of the registries found.
+#[derive(Debug, Default)]
+pub struct Tick {
+    /// The full run list, only when it changed since the last tick.
+    pub runs: Option<Vec<RunDto>>,
+    pub terminal: Vec<TerminalDataEvent>,
+    pub warnings: Vec<String>,
+}
+
+pub struct Api<A, C, S, K, P: ProcessHost, Q, T> {
+    pub rt: Runtime<A, C, S, K, P, Q, T>,
+    settings: Mutex<Settings>,
+    settings_store: FileSettingsStore,
+    favourites: FileFavouritesStore,
+    startup_warnings: Mutex<Vec<String>>,
+    sign_in: Mutex<Option<CancellationToken>>,
+    last_runs: Mutex<Option<Vec<RunDto>>>,
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn bad(text: &str) -> AppErrorDto {
+    AppError::validation(text).into()
+}
+
+fn has_control(s: &str) -> bool {
+    s.chars().any(char::is_control)
+}
+
+/// Which registry a run belongs to. Session and tunnel counters both start at 1, so the UI sees
+/// ids with a prefix: `s-run-3` or `t-run-3`.
+enum Target {
+    Session(RunId),
+    Tunnel(RunId),
+}
+
+fn session_run(id: &RunId) -> String {
+    format!("s-{}", id.as_str())
+}
+
+fn tunnel_run(id: &RunId) -> String {
+    format!("t-{}", id.as_str())
+}
+
+fn parse_run(text: &str) -> Result<Target, AppErrorDto> {
+    let invalid = || bad("Unknown run");
+    let (is_session, rest) = if let Some(r) = text.strip_prefix("s-run-") {
+        (true, r)
+    } else if let Some(r) = text.strip_prefix("t-run-") {
+        (false, r)
+    } else {
+        return Err(invalid());
+    };
+    if rest.is_empty() || rest.len() > 18 || !rest.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(invalid());
+    }
+    let n: u64 = rest.parse().map_err(|_| invalid())?;
+    let id = RunId::from_counter(n);
+    Ok(if is_session {
+        Target::Session(id)
+    } else {
+        Target::Tunnel(id)
+    })
+}
+
+impl<A, C, S, K, P, Q, T> Api<A, C, S, K, P, Q, T>
+where
+    A: AwsApi,
+    C: CredentialSource,
+    S: AuditSink,
+    K: Clock,
+    P: ProcessHost,
+    Q: PortProbe,
+    T: ToolProbe + 'static,
+{
+    pub fn new(
+        rt: Runtime<A, C, S, K, P, Q, T>,
+        settings: Settings,
+        settings_store: FileSettingsStore,
+        favourites: FileFavouritesStore,
+        startup_warnings: Vec<String>,
+    ) -> Self {
+        Self {
+            rt,
+            settings: Mutex::new(settings),
+            settings_store,
+            favourites,
+            startup_warnings: Mutex::new(startup_warnings),
+            sign_in: Mutex::new(None),
+            last_runs: Mutex::new(None),
+        }
+    }
+
+    pub fn is_demo(&self) -> bool {
+        self.rt.demo
+    }
+
+    pub async fn list_profiles(&self) -> ApiResult<Vec<ProfileDto>> {
+        let all = self.rt.context.list_profiles().await?;
+        Ok(all.iter().map(ProfileDto::from).collect())
+    }
+
+    /// The context the backend holds now, for the `context_changed` event.
+    pub fn current_context(&self) -> Option<ContextDto> {
+        self.rt
+            .context
+            .current()
+            .map(|c| ContextDto::new(&c, self.rt.demo))
+    }
+
+    pub async fn select_context(&self, profile: &str, region: &str) -> ApiResult<ContextDto> {
+        if profile.is_empty() || profile.len() > 128 || has_control(profile) {
+            return Err(bad("Invalid profile"));
+        }
+        // A new context clears the UI, which then needs the run list again.
+        *lock(&self.last_runs) = None;
+        let ctx = self.rt.context.select_context(profile, region).await?;
+        Ok(ContextDto::new(&ctx, self.rt.demo))
+    }
+
+    pub async fn sign_in(&self, profile: &str) -> ApiResult<()> {
+        if profile.is_empty() || profile.len() > 128 || has_control(profile) {
+            return Err(bad("Invalid profile"));
+        }
+        let token = CancellationToken::new();
+        {
+            let mut slot = lock(&self.sign_in);
+            if slot.is_some() {
+                return Err(bad("A sign-in is already running"));
+            }
+            *slot = Some(token.clone());
+        }
+        let result = self.rt.context.sign_in(profile, &token).await;
+        *lock(&self.sign_in) = None;
+        result.map_err(AppErrorDto::from)
+    }
+
+    /// `refresh` false returns the loaded fleet of the current context when there is one.
+    /// `None` means the context changed during the load and the result was dropped.
+    pub async fn load_fleet(&self, refresh: bool) -> ApiResult<Option<FleetDto>> {
+        if !refresh {
+            if let Some(snap) = self.rt.fleet.current(&self.rt.context.gate()) {
+                return Ok(Some(FleetDto::from(&snap)));
+            }
+        }
+        let snap = self.rt.fleet.load(&self.rt.context).await?;
+        Ok(snap.as_ref().map(FleetDto::from))
+    }
+
+    pub async fn open_session(
+        &self,
+        node_ids: Vec<String>,
+        reason: Option<String>,
+    ) -> ApiResult<OpenResultDto> {
+        validate_node_ids(&node_ids)?;
+        if let Some(r) = &reason {
+            validate_reason(r)?;
+        }
+        match self
+            .rt
+            .sessions
+            .open_session(&node_ids, reason.as_deref())
+            .await?
+        {
+            OpenSessions::Started(ids) => Ok(self.session_result(&ids)),
+            OpenSessions::ConfirmationRequired { token, prompt } => {
+                Ok(confirmation(token, &prompt))
+            }
+        }
+    }
+
+    pub async fn open_tunnel(&self, req: TunnelRequest) -> ApiResult<OpenResultDto> {
+        let spec = spec_from(&req)?;
+        match self.rt.tunnels.open_tunnel(spec, None).await? {
+            OpenTunnel::Started(s) => {
+                let mut out = self.tunnel_result(std::slice::from_ref(&s.run_id));
+                out.warning = s.warning;
+                Ok(out)
+            }
+            OpenTunnel::ConfirmationRequired { token, prompt } => Ok(confirmation(token, &prompt)),
+        }
+    }
+
+    /// Answer a confirmation with the token from the previous result and the typed text.
+    /// The backend decides: the UI only returns what the user typed.
+    pub async fn confirm(
+        &self,
+        token: &str,
+        typed_text: Option<String>,
+    ) -> ApiResult<OpenResultDto> {
+        if token.len() != 32 || !token.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(AppError::confirmation_invalid().into());
+        }
+        if typed_text
+            .as_ref()
+            .is_some_and(|t| t.len() > 64 || has_control(t))
+        {
+            return Err(AppError::confirmation_invalid().into());
+        }
+        let typed = typed_text.as_deref();
+        match self.rt.sessions.confirm(token, typed).await {
+            Ok(ids) => Ok(self.session_result(&ids)),
+            Err(e) if e.kind == spice_core::error::ErrorKind::ConfirmationInvalid => {
+                // The token may belong to a tunnel request.
+                match self.rt.tunnels.confirm(token, typed).await {
+                    Ok(s) => {
+                        let mut out = self.tunnel_result(std::slice::from_ref(&s.run_id));
+                        out.warning = s.warning;
+                        Ok(out)
+                    }
+                    Err(e2) => Err(e2.into()),
+                }
+            }
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    /// Stop one run. `sign-in` cancels a sign-in that waits for the browser.
+    pub async fn stop(&self, run_id: &str) -> ApiResult<bool> {
+        if run_id == SIGN_IN_RUN_ID {
+            let token = lock(&self.sign_in).clone();
+            return match token {
+                Some(t) => {
+                    t.cancel();
+                    Ok(true)
+                }
+                None => Err(bad("Unknown run")),
+            };
+        }
+        match parse_run(run_id)? {
+            Target::Session(id) => Ok(self.rt.sessions.stop(&id).await?),
+            Target::Tunnel(id) => Ok(self.rt.tunnels.stop(&id).await?),
+        }
+    }
+
+    pub async fn stop_all(&self) -> ApiResult<()> {
+        let sessions = self.rt.sessions.stop_all().await;
+        let tunnels = self.rt.tunnels.stop_all().await;
+        sessions?;
+        tunnels?;
+        Ok(())
+    }
+
+    /// Runs that are not finished, for the quit dialog.
+    pub fn running(&self) -> Vec<RunDto> {
+        self.runs().into_iter().filter(is_running).collect()
+    }
+
+    pub fn terminal_input(&self, run_id: &str, data: &str) -> ApiResult<()> {
+        if data.len() > MAX_INPUT_BYTES {
+            return Err(bad("Input is too large"));
+        }
+        match parse_run(run_id)? {
+            Target::Session(id) => Ok(self.rt.sessions.input(&id, data.as_bytes())?),
+            Target::Tunnel(_) => Err(bad("Only sessions have a terminal")),
+        }
+    }
+
+    pub fn terminal_resize(&self, run_id: &str, rows: u32, cols: u32) -> ApiResult<()> {
+        let max = u32::from(MAX_TERMINAL_DIMENSION);
+        if !(1..=max).contains(&rows) || !(1..=max).contains(&cols) {
+            return Err(bad("Invalid terminal size"));
+        }
+        let (rows, cols) = (
+            u16::try_from(rows).map_err(|_| bad("Invalid terminal size"))?,
+            u16::try_from(cols).map_err(|_| bad("Invalid terminal size"))?,
+        );
+        match parse_run(run_id)? {
+            Target::Session(id) => Ok(self.rt.sessions.resize(&id, rows, cols)?),
+            Target::Tunnel(_) => Err(bad("Only sessions have a terminal")),
+        }
+    }
+
+    pub fn list_favourites(&self) -> ApiResult<Vec<FavouriteDto>> {
+        let Some(c) = self.rt.context.current() else {
+            return Ok(Vec::new());
+        };
+        let all = self
+            .favourites
+            .list(c.profile.as_str(), c.region.as_str())?;
+        Ok(all.iter().map(FavouriteDto::from).collect())
+    }
+
+    pub fn save_favourite(&self, name: &str, req: TunnelRequest) -> ApiResult<()> {
+        let c = self
+            .rt
+            .context
+            .current()
+            .ok_or_else(|| bad("No context selected"))?;
+        let spec = spec_from(&req)?;
+        if self.favourites.load()?.len() > MAX_FAVOURITES {
+            return Err(bad("Too many favourites"));
+        }
+        Ok(self
+            .favourites
+            .save_favourite(c.profile.as_str(), c.region.as_str(), name, spec)?)
+    }
+
+    pub fn delete_favourite(&self, name: &str) -> ApiResult<()> {
+        let c = self
+            .rt
+            .context
+            .current()
+            .ok_or_else(|| bad("No context selected"))?;
+        Ok(self
+            .favourites
+            .delete_favourite(c.profile.as_str(), c.region.as_str(), name)?)
+    }
+
+    /// Run the version probes again. Blocking work goes to a blocking thread.
+    pub async fn preflight(&self) -> ApiResult<PreflightDto> {
+        let svc = self.rt.preflight.clone();
+        let report = tokio::task::spawn_blocking(move || svc.refresh())
+            .await
+            .map_err(|_| AppErrorDto::from(AppError::internal("Preflight did not finish")))?;
+        Ok(PreflightDto::from(&report))
+    }
+
+    /// The first preflight run at start-up. Closes the connect gate when a tool is missing.
+    pub async fn startup_preflight(&self) -> PreflightDto {
+        let svc = self.rt.preflight.clone();
+        match tokio::task::spawn_blocking(move || svc.report()).await {
+            Ok(r) => PreflightDto::from(&r),
+            Err(_) => {
+                PreflightDto::from(&spice_core::domain::preflight::PreflightReport::default())
+            }
+        }
+    }
+
+    pub fn get_settings(&self) -> SettingsDto {
+        SettingsDto::new(&lock(&self.settings), self.rt.demo)
+    }
+
+    pub async fn set_settings(&self, input: SettingsInput) -> ApiResult<SettingsDto> {
+        let mut next = lock(&self.settings).clone();
+        validate_patterns(&input.production_patterns)?;
+        validate_patterns(&input.read_only_patterns)?;
+        if !(1..=60).contains(&input.refresh_minutes) {
+            return Err(bad("Refresh minutes must be 1 to 60"));
+        }
+        for p in [&input.aws_cli_path, &input.plugin_path]
+            .into_iter()
+            .flatten()
+        {
+            if p.is_empty() || p.len() > MAX_PATH_LEN || has_control(p) {
+                return Err(bad("Invalid tool path"));
+            }
+            if !std::path::Path::new(p).is_absolute() {
+                return Err(bad("Tool paths must be absolute"));
+            }
+        }
+        next.production_patterns = input.production_patterns;
+        next.read_only_patterns = input.read_only_patterns;
+        next.device_code = input.device_code;
+        next.aws_cli_path = input.aws_cli_path;
+        next.plugin_path = input.plugin_path;
+        next.refresh_minutes = input.refresh_minutes;
+        next.update_notice = input.update_notice;
+        self.settings_store.save(&next)?;
+        *lock(&self.settings) = next.clone();
+        let req = AuditRequest::new(AuditAction::SettingsChanged, OpClass::Local);
+        if self
+            .rt
+            .audit
+            .record_outcome(req, Outcome::Success, None)
+            .await
+            .is_err()
+        {
+            self.warn("Settings were saved but the audit record could not be written");
+        }
+        self.warn("Changes to patterns, device code and tool paths apply after a restart");
+        Ok(SettingsDto::new(&next, self.rt.demo))
+    }
+
+    pub async fn verify_audit(&self) -> ApiResult<AuditVerifyDto> {
+        Ok(match self.rt.audit.verify().await? {
+            Ok(()) => AuditVerifyDto {
+                ok: true,
+                first_bad: None,
+            },
+            Err(i) => AuditVerifyDto {
+                ok: false,
+                first_bad: Some(u32::try_from(i).unwrap_or(u32::MAX)),
+            },
+        })
+    }
+
+    /// Poll both registries once: exits, kill deadlines, tunnel readiness, terminal output.
+    pub async fn tick(&self) -> Tick {
+        self.rt.sessions.poll_exits().await;
+        self.rt.sessions.enforce_kill_deadlines().await;
+        self.rt.tunnels.poll().await;
+        self.rt.tunnels.check_timeouts().await;
+        self.rt.tunnels.enforce_kill_deadlines().await;
+        let mut terminal = Vec::new();
+        for r in self.rt.sessions.list() {
+            if let Ok(chunks) = self.rt.sessions.drain_output(&r.run_id) {
+                for c in chunks {
+                    terminal.push(TerminalDataEvent {
+                        run_id: session_run(&r.run_id),
+                        data: base64(&c),
+                    });
+                }
+            }
+        }
+        let runs = self.runs();
+        let changed = {
+            let mut last = lock(&self.last_runs);
+            if last.as_ref() == Some(&runs) {
+                false
+            } else {
+                *last = Some(runs.clone());
+                true
+            }
+        };
+        let mut warnings = std::mem::take(&mut *lock(&self.startup_warnings));
+        warnings.extend(self.rt.sessions.take_warnings());
+        warnings.extend(self.rt.tunnels.take_warnings());
+        Tick {
+            runs: changed.then_some(runs),
+            terminal,
+            warnings,
+        }
+    }
+
+    fn warn(&self, text: &str) {
+        lock(&self.startup_warnings).push(spice_core::redact::redact(text));
+    }
+
+    fn runs(&self) -> Vec<RunDto> {
+        let mut out: Vec<RunDto> = self
+            .rt
+            .sessions
+            .list()
+            .iter()
+            .map(|r| RunDto {
+                run_id: session_run(&r.run_id),
+                ..RunDto::session(r)
+            })
+            .collect();
+        out.extend(self.rt.tunnels.list().iter().map(|v| RunDto {
+            run_id: tunnel_run(&v.record.run_id),
+            ..RunDto::tunnel(v)
+        }));
+        out
+    }
+
+    fn session_result(&self, ids: &[RunId]) -> OpenResultDto {
+        let wanted: Vec<String> = ids.iter().map(session_run).collect();
+        OpenResultDto {
+            runs: self
+                .runs()
+                .into_iter()
+                .filter(|r| wanted.contains(&r.run_id))
+                .collect(),
+            confirmation: None,
+            warning: None,
+        }
+    }
+
+    fn tunnel_result(&self, ids: &[RunId]) -> OpenResultDto {
+        let wanted: Vec<String> = ids.iter().map(tunnel_run).collect();
+        OpenResultDto {
+            runs: self
+                .runs()
+                .into_iter()
+                .filter(|r| wanted.contains(&r.run_id))
+                .collect(),
+            confirmation: None,
+            warning: None,
+        }
+    }
+}
+
+fn is_running(r: &RunDto) -> bool {
+    !matches!(
+        r.state.as_str(),
+        "Ended" | "Failed" | "Failed(Launch)" | "Failed(EarlyExit)" | "Failed(Timeout)"
+    )
+}
+
+fn confirmation(
+    token: String,
+    prompt: &spice_core::domain::confirm::ConfirmationPrompt,
+) -> OpenResultDto {
+    OpenResultDto {
+        runs: Vec::new(),
+        confirmation: Some(ConfirmationRequiredDto {
+            token,
+            prompt: ConfirmationPromptDto::from(prompt),
+        }),
+        warning: None,
+    }
+}
+
+fn spec_from(req: &TunnelRequest) -> Result<TunnelSpec, AppError> {
+    let mode = match req.mode.as_str() {
+        "Port" => TunnelMode::Port,
+        "RemoteHost" => TunnelMode::RemoteHost,
+        _ => return Err(AppError::validation("Unknown tunnel mode")),
+    };
+    TunnelSpec::new(
+        &req.node_id,
+        mode,
+        req.remote_host.as_deref(),
+        req.remote_port,
+        req.local_port,
+    )
+}
+
+fn validate_patterns(patterns: &[String]) -> Result<(), AppErrorDto> {
+    if patterns.len() > MAX_PATTERNS {
+        return Err(bad("Too many patterns"));
+    }
+    for p in patterns {
+        if p.is_empty()
+            || p.len() > MAX_PATTERN_LEN
+            || has_control(p)
+            || p.chars().any(char::is_whitespace)
+        {
+            return Err(bad("Invalid pattern"));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn run_ids_parse_with_a_kind_prefix_only() {
+        assert!(matches!(parse_run("s-run-3"), Ok(Target::Session(_))));
+        assert!(matches!(parse_run("t-run-12"), Ok(Target::Tunnel(_))));
+        for bad in [
+            "run-3",
+            "s-run-",
+            "s-run-x",
+            "x-run-1",
+            "s-run-1; rm",
+            "s-run-1234567890123456789",
+            "",
+        ] {
+            assert!(parse_run(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn pattern_validation() {
+        assert!(validate_patterns(&["prod-*".to_owned()]).is_ok());
+        assert!(validate_patterns(&["".to_owned()]).is_err());
+        assert!(validate_patterns(&["a b".to_owned()]).is_err());
+        assert!(validate_patterns(&["a\u{1b}[2J".to_owned()]).is_err());
+        assert!(validate_patterns(&vec!["x".to_owned(); 51]).is_err());
+    }
+}

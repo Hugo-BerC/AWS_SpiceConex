@@ -2,7 +2,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 mod common;
 use common::{find_canaries, AKID, SECRET, TOKEN, TOKEN_VALUE};
-use core::redact::{redact, redact_with, rules_without, RULES};
+use spice_core::redact::{redact, redact_with, rules_without, RULES};
 
 const BASE64_CANARY: &str = "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVowMTIzNDU2Nzg5";
 

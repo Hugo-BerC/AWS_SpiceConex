@@ -1,16 +1,16 @@
 //! Smoke tests for M2: whole flows with fakes and the real store adapter. No AWS, no credentials.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::print_stdout)]
 mod common;
-use core::domain::audit::{AuditAction, OpClass};
-use core::domain::fleet_inputs::{Ec2Instance, SsmInstance};
-use core::domain::patterns::ContextPatterns;
-use core::domain::readiness::{PingStatus, Readiness};
-use core::error::ErrorKind;
-use core::fakes::{FakeAws, FakeClock, FakeCredentials};
-use core::ports::{Identity, ProfileInfo, ProfileKind};
-use core::services::audit::{AuditRequest, AuditService};
-use core::services::context::ContextService;
-use core::services::fleet::FleetService;
+use spice_core::domain::audit::{AuditAction, OpClass};
+use spice_core::domain::fleet_inputs::{Ec2Instance, SsmInstance};
+use spice_core::domain::patterns::ContextPatterns;
+use spice_core::domain::readiness::{PingStatus, Readiness};
+use spice_core::error::ErrorKind;
+use spice_core::fakes::{FakeAws, FakeClock, FakeCredentials};
+use spice_core::ports::{Identity, ProfileInfo, ProfileKind};
+use spice_core::services::audit::{AuditRequest, AuditService};
+use spice_core::services::context::ContextService;
+use spice_core::services::fleet::FleetService;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use store::FileAuditSink;
