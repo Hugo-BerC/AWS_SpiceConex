@@ -18,6 +18,7 @@ use std::collections::BTreeMap;
 use store::{Favourite, Settings};
 use ts_rs::TS;
 
+use spice_core::redact::redact;
 fn small(n: u64) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
@@ -39,13 +40,13 @@ pub struct ContextDto {
 impl ContextDto {
     pub fn new(c: &Context, demo: bool) -> Self {
         Self {
-            profile: c.profile.as_str().to_owned(),
+            profile: redact(c.profile.as_str()),
             account_id: c.account_id.clone(),
             region: c.region.as_str().to_owned(),
-            principal_arn: c.principal_arn.clone(),
+            principal_arn: redact(&c.principal_arn),
             production: c.production,
             read_only: c.read_only,
-            matched_pattern: c.matched_pattern.clone(),
+            matched_pattern: c.matched_pattern.as_deref().map(redact),
             demo,
             generation: small(c.generation.0),
         }
@@ -69,7 +70,7 @@ impl From<&ProfileInfo> for ProfileDto {
             ProfileKind::MfaUnsupported => "mfa-unsupported",
         };
         Self {
-            name: p.name.clone(),
+            name: redact(&p.name),
             kind: kind.to_owned(),
         }
     }
@@ -108,16 +109,20 @@ impl From<&Node> for NodeDto {
                 NodeKind::Hybrid => "Hybrid",
             }
             .to_owned(),
-            name: n.name.clone(),
+            name: n.name.as_deref().map(redact),
             managed: n.managed,
             readiness: readiness.to_owned(),
             not_ready_cause: cause,
-            agent_version: n.agent_version.clone(),
-            platform: n.platform.clone(),
-            ip_address: n.ip_address.clone(),
-            ec2_state: n.ec2.as_ref().map(|e| e.state.clone()),
-            tags: n.ec2.as_ref().map(|e| e.tags.clone()).unwrap_or_default(),
-            cause_checklist: n.cause_checklist.clone(),
+            agent_version: n.agent_version.as_deref().map(redact),
+            platform: n.platform.as_deref().map(redact),
+            ip_address: n.ip_address.as_deref().map(redact),
+            ec2_state: n.ec2.as_ref().map(|e| redact(&e.state)),
+            tags: n
+                .ec2
+                .as_ref()
+                .map(|e| e.tags.iter().map(|(k, v)| (redact(k), redact(v))).collect())
+                .unwrap_or_default(),
+            cause_checklist: n.cause_checklist.iter().map(|c| redact(c)).collect(),
         }
     }
 }
@@ -217,7 +222,7 @@ impl RunDto {
             node_id: r.spec.node_id().to_owned(),
             state,
             local_port: Some(r.local_port),
-            remote_host: r.spec.remote_host().map(str::to_owned),
+            remote_host: r.spec.remote_host().map(redact),
             remote_port: Some(r.spec.remote_port()),
             session_id: r.session_id.clone(),
             detail: v.detail.clone(),
@@ -404,11 +409,11 @@ pub struct SettingsDto {
 impl SettingsDto {
     pub fn new(s: &Settings, demo_enabled: bool) -> Self {
         Self {
-            production_patterns: s.production_patterns.clone(),
-            read_only_patterns: s.read_only_patterns.clone(),
+            production_patterns: s.production_patterns.iter().map(|p| redact(p)).collect(),
+            read_only_patterns: s.read_only_patterns.iter().map(|p| redact(p)).collect(),
             device_code: s.device_code,
-            aws_cli_path: s.aws_cli_path.clone(),
-            plugin_path: s.plugin_path.clone(),
+            aws_cli_path: s.aws_cli_path.as_deref().map(redact),
+            plugin_path: s.plugin_path.as_deref().map(redact),
             refresh_minutes: s.refresh_minutes,
             update_notice: s.update_notice,
             demo_enabled,
@@ -467,7 +472,7 @@ impl From<&Favourite> for FavouriteDto {
     fn from(f: &Favourite) -> Self {
         use spice_core::domain::tunnel::LocalPort;
         Self {
-            name: f.name.clone(),
+            name: redact(&f.name),
             request: TunnelRequestOut {
                 node_id: f.spec.node_id().to_owned(),
                 mode: match f.spec.mode() {
@@ -475,7 +480,7 @@ impl From<&Favourite> for FavouriteDto {
                     TunnelMode::RemoteHost => "RemoteHost",
                 }
                 .to_owned(),
-                remote_host: f.spec.remote_host().map(str::to_owned),
+                remote_host: f.spec.remote_host().map(redact),
                 remote_port: u32::from(f.spec.remote_port()),
                 local_port: match f.spec.local_port() {
                     LocalPort::Auto => None,

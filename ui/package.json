@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "format:check": "prettier --check .",
-    "spike:s2": "node spikes/s2/run.mjs"
+    "spike:s2": "node spikes/s2/run.mjs",
+    "e2e": "node ../tests/e2e/run.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

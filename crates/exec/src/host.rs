@@ -7,11 +7,11 @@
 //! the app growing in memory (docs/10 section 5). Bytes waiting in the channel are counted, and
 //! `buffer_limit_bytes` is the bound that count never exceeds.
 use crate::plugin::{self, PluginCommand};
-use crate::plugin_output::{redacted_excerpt, MAX_EXCERPT_CHARS};
+use crate::plugin_output::{read_redacted_lines, LINE_MAX};
 use core::error::{AppError, ErrorKind};
 use core::ports::{LaunchMode, PluginLaunch, ProcessEvent, ProcessHandle, ProcessHost};
 use portable_pty::{native_pty_system, CommandBuilder, MasterPty, PtySize};
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::process::{Child as StdChild, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -21,7 +21,6 @@ use std::time::{Duration, Instant};
 /// Terminal bytes per chunk.
 const CHUNK: usize = 4096;
 /// Longest piped line delivered in one event. Longer lines arrive in pieces.
-const LINE_MAX: usize = 8192;
 /// Events the channel holds before the reader blocks.
 pub const EVENT_CAPACITY: usize = 64;
 /// How long the exit watcher waits for the readers to drain before it reports the exit.
@@ -226,28 +225,14 @@ fn spawn_line_reader<R: Read + Send + 'static>(
 ) {
     shared.readers_active.fetch_add(1, Ordering::SeqCst);
     std::thread::spawn(move || {
-        let mut reader = BufReader::new(source);
-        let mut raw = Vec::new();
-        loop {
-            raw.clear();
-            match (&mut reader)
-                .take(LINE_MAX as u64)
-                .read_until(b'\n', &mut raw)
-            {
-                Ok(0) | Err(_) => break,
-                Ok(_) => {}
-            }
-            let text = String::from_utf8_lossy(&raw);
-            let line = redacted_excerpt(text.trim_end_matches(['\r', '\n']), MAX_EXCERPT_CHARS);
+        read_redacted_lines(source, |line| {
             let event = if stderr {
                 ProcessEvent::StderrLine(line)
             } else {
                 ProcessEvent::StdoutLine(line)
             };
-            if !push(&shared, &tx, event) {
-                break;
-            }
-        }
+            push(&shared, &tx, event)
+        });
         shared.readers_active.fetch_sub(1, Ordering::SeqCst);
     });
 }

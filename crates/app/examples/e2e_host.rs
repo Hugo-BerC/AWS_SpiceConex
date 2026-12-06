@@ -1,0 +1,256 @@
+//! End-to-end test host (ADR-0012). Builds the DEMO composition only (fakes, no network adapter,
+//! no real process) and answers the closed command list over stdin and stdout, one JSON object per
+//! line. It is not a listener and not part of any release artifact (examples are never bundled).
+//!
+//! Requests:  `{"id":1,"cmd":"select_context","args":{"profile":"demo","region":"us-east-1"}}`
+//!            `{"id":2,"op":"info"}` and `{"id":3,"op":"close"}` (harness operations, not UI commands)
+//! Responses: `{"id":1,"ok":<value>}` or `{"id":1,"err":<AppErrorDto>}`
+//! Events:    `{"event":"run_state_changed","payload":<value>}` with the names and payloads that
+//!            `shell.rs` emits. `{"event":"app_exit","payload":null}` stands for `app.exit(0)`.
+//!
+//! Refuses to start unless `SPICECONEX_DEMO=1` or `--demo` is given. Needs `--data-dir <absolute>`.
+#![forbid(unsafe_code)]
+use app::command_names::COMMAND_NAMES;
+use app::demo::DEMO_PROFILE;
+use app::dto::{AppErrorDto, SettingsInput, SigninProgressEvent, TunnelRequest};
+use app::paths::DirEnv;
+use app::startup::{build_state, demo_requested};
+use app::state::AppState;
+use serde_json::{json, Value};
+use spice_core::error::AppError;
+use std::io::{BufRead, Write};
+use std::path::PathBuf;
+use std::sync::mpsc;
+use std::time::Duration;
+
+type Reply = Result<Value, AppErrorDto>;
+
+fn send(v: &Value) {
+    let mut h = std::io::stdout().lock();
+    let _ = writeln!(h, "{v}");
+    let _ = h.flush();
+}
+
+fn event(name: &str, payload: impl serde::Serialize) {
+    send(&json!({"event": name, "payload": payload}));
+}
+
+fn bad(text: &str) -> AppErrorDto {
+    AppError::validation(text).into()
+}
+
+fn arg<T: serde::de::DeserializeOwned>(args: &Value, key: &str) -> Result<T, AppErrorDto> {
+    let v = args.get(key).cloned().unwrap_or(Value::Null);
+    serde_json::from_value(v).map_err(|_| bad(&format!("Invalid argument {key}")))
+}
+
+fn to_value<T: serde::Serialize>(v: T) -> Reply {
+    serde_json::to_value(v).map_err(|_| bad("Cannot encode the result"))
+}
+
+/// Same behaviour as the handlers in `commands.rs`: forward to `AppState`, emit the same events.
+async fn dispatch(state: &AppState, cmd: &str, args: &Value) -> Reply {
+    match cmd {
+        "list_profiles" => to_value(state.list_profiles().await?),
+        "select_context" => {
+            let (profile, region): (String, String) = (arg(args, "profile")?, arg(args, "region")?);
+            let result = state.select_context(&profile, &region).await;
+            event("context_changed", state.current_context());
+            to_value(result?)
+        }
+        "sign_in" => {
+            let profile: String = arg(args, "profile")?;
+            event(
+                "signin_progress",
+                SigninProgressEvent {
+                    state: "started".to_owned(),
+                },
+            );
+            let result = state.sign_in(&profile).await;
+            let end = match &result {
+                Ok(()) => "finished",
+                Err(e) if e.kind == "Cancelled" => "cancelled",
+                Err(_) => "failed",
+            };
+            event(
+                "signin_progress",
+                SigninProgressEvent {
+                    state: end.to_owned(),
+                },
+            );
+            to_value(result?)
+        }
+        "load_fleet" => {
+            let fleet = state.load_fleet(arg(args, "refresh")?).await?;
+            if let Some(f) = &fleet {
+                event("fleet_loaded", f);
+            }
+            to_value(fleet)
+        }
+        "open_session" => to_value(
+            state
+                .open_session(arg(args, "node_ids")?, arg(args, "reason")?)
+                .await?,
+        ),
+        "open_tunnel" => {
+            let request: TunnelRequest = arg(args, "request")?;
+            to_value(state.open_tunnel(request).await?)
+        }
+        "confirm" => to_value(
+            state
+                .confirm(
+                    &arg::<String>(args, "confirmation_token")?,
+                    arg(args, "typed_text")?,
+                )
+                .await?,
+        ),
+        "stop" => to_value(state.stop(&arg::<String>(args, "run_id")?).await?),
+        "stop_all" => {
+            let quit: bool = arg(args, "quit")?;
+            state.stop_all().await?;
+            if quit {
+                event("app_exit", Value::Null);
+            }
+            Ok(Value::Null)
+        }
+        "terminal_input" => to_value(state.terminal_input(
+            &arg::<String>(args, "run_id")?,
+            &arg::<String>(args, "data")?,
+        )?),
+        "terminal_resize" => to_value(state.terminal_resize(
+            &arg::<String>(args, "run_id")?,
+            arg(args, "rows")?,
+            arg(args, "cols")?,
+        )?),
+        "list_favourites" => to_value(state.list_favourites()?),
+        "save_favourite" => {
+            let request: TunnelRequest = arg(args, "request")?;
+            to_value(state.save_favourite(&arg::<String>(args, "name")?, request)?)
+        }
+        "delete_favourite" => to_value(state.delete_favourite(&arg::<String>(args, "name")?)?),
+        "preflight" => to_value(state.preflight().await?),
+        "get_settings" => to_value(state.get_settings()),
+        "set_settings" => {
+            let input: SettingsInput = arg(args, "input")?;
+            to_value(state.set_settings(input).await?)
+        }
+        "verify_audit" => to_value(state.verify_audit().await?),
+        _ => Err(bad("Unknown command")),
+    }
+}
+
+fn handle(state: &AppState, data_dir: &std::path::Path, rt: &tokio::runtime::Runtime, line: &str) {
+    let Ok(req) = serde_json::from_str::<Value>(line) else {
+        send(&json!({"id": Value::Null, "err": bad("Malformed request")}));
+        return;
+    };
+    let id = req.get("id").cloned().unwrap_or(Value::Null);
+    let reply: Reply = if let Some(op) = req.get("op").and_then(Value::as_str) {
+        match op {
+            "info" => Ok(json!({
+                "demo": state.is_demo(),
+                "data_dir": data_dir.display().to_string(),
+                "commands": COMMAND_NAMES,
+            })),
+            "close" => {
+                // What `shell.rs` does on a close request while runs exist.
+                let running = state.running();
+                if !running.is_empty() {
+                    event("quit_requested", &running);
+                } else {
+                    event("app_exit", Value::Null);
+                }
+                to_value(running.len())
+            }
+            _ => Err(bad("Unknown operation")),
+        }
+    } else {
+        match req.get("cmd").and_then(Value::as_str) {
+            // Only the closed list is accepted, whatever the caller sends.
+            Some(cmd) if COMMAND_NAMES.contains(&cmd) => {
+                let args = req.get("args").cloned().unwrap_or(Value::Null);
+                rt.block_on(dispatch(state, cmd, &args))
+            }
+            _ => Err(bad("Unknown command")),
+        }
+    };
+    match reply {
+        Ok(v) => send(&json!({"id": id, "ok": v})),
+        Err(e) => send(&json!({"id": id, "err": e})),
+    }
+}
+
+fn pump(state: &AppState, rt: &tokio::runtime::Runtime) {
+    let tick = rt.block_on(state.tick());
+    for t in tick.terminal {
+        event("terminal_data", t);
+    }
+    if let Some(runs) = tick.runs {
+        event("run_state_changed", runs);
+    }
+    for w in tick.warnings {
+        event("warning", w);
+    }
+}
+
+fn data_dir_arg() -> Option<PathBuf> {
+    let mut it = std::env::args().skip(1);
+    while let Some(a) = it.next() {
+        if a == "--data-dir" {
+            return it.next().map(PathBuf::from).filter(|p| p.is_absolute());
+        }
+    }
+    None
+}
+
+fn fail(text: &str) -> ! {
+    let _ = writeln!(std::io::stderr(), "e2e_host: {text}");
+    std::process::exit(2);
+}
+
+fn main() {
+    if !(demo_requested() || std::env::args().any(|a| a == "--demo")) {
+        fail("refusing to start without SPICECONEX_DEMO=1 or --demo (demo composition only)");
+    }
+    let Some(data_dir) = data_dir_arg() else {
+        fail("--data-dir <absolute path> is required");
+    };
+    let state = match build_state(true, &data_dir, &DirEnv::from_process()) {
+        Ok(s) if s.is_demo() => s,
+        Ok(_) => fail("the demo composition was not selected"),
+        Err(e) => fail(&format!("cannot build the demo state: {e}")),
+    };
+    let rt = match tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(rt) => rt,
+        Err(e) => fail(&format!("cannot start the runtime: {e}")),
+    };
+    rt.block_on(state.startup_preflight());
+    let (tx, rx) = mpsc::channel::<String>();
+    std::thread::spawn(move || {
+        for line in std::io::stdin().lock().lines().map_while(Result::ok) {
+            if tx.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    event("ready", json!({"profile": DEMO_PROFILE}));
+    loop {
+        loop {
+            match rx.try_recv() {
+                Ok(line) => handle(&state, &data_dir, &rt, &line),
+                Err(mpsc::TryRecvError::Empty) => break,
+                // The driver closed stdin: stop the runs and leave.
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    let _ = rt.block_on(state.stop_all());
+                    return;
+                }
+            }
+        }
+        pump(&state, &rt);
+        // Lets tasks spawned by the services make progress between polls.
+        rt.block_on(async { tokio::time::sleep(Duration::from_millis(50)).await });
+    }
+}

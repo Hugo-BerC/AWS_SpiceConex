@@ -166,7 +166,11 @@ mod tests {
         let c = build(&launch("TOKEN-CANARY"), PathBuf::from("/x"), vec![], &[]);
         assert_eq!(c.args[0], RESPONSE_VAR);
         assert_eq!(c.args[2], "StartSession");
-        // Built from parts so the endpoint scan (MVP criterion 14) has no literal AWS URL to flag.`n        assert_eq!(c.args[5], format!("https://ssm.eu-west-1.{}", "amazonaws.com"));
+        // Built from parts so the endpoint scan (MVP criterion 14) has no literal AWS URL to flag.
+        assert_eq!(
+            c.args[5],
+            format!("https://ssm.eu-west-1.{}", "amazonaws.com")
+        );
         assert!(c.args.iter().all(|a| !a.contains("TOKEN-CANARY")));
         assert!(c.env.iter().all(|(_, v)| !v.contains("TOKEN-CANARY")));
         let full = c.spawn_env();

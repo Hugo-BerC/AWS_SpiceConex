@@ -1,6 +1,39 @@
 //! Secret wrapper: no `Debug`, no `Serialize`, zeroised on drop.
 use zeroize::Zeroize;
 
+/// A value that must never be printed, serialised or copied by accident.
+///
+/// The control compiles: the secret can be built and read through `expose`.
+///
+/// ```
+/// use core::secret::Secret;
+/// let s = Secret::new(String::from("canary"));
+/// assert_eq!(s.expose(), "canary");
+/// ```
+///
+/// No `Debug`, so it cannot be formatted into a log or an error:
+///
+/// ```compile_fail
+/// use core::secret::Secret;
+/// let s = Secret::new(String::from("canary"));
+/// let _ = format!("{:?}", s);
+/// ```
+///
+/// No `Serialize`, so it cannot reach the UI or a file:
+///
+/// ```compile_fail
+/// use core::secret::Secret;
+/// let s = Secret::new(String::from("canary"));
+/// let _ = serde_json::to_string(&s);
+/// ```
+///
+/// No `Clone`, so copies are explicit through `expose`:
+///
+/// ```compile_fail
+/// use core::secret::Secret;
+/// let s = Secret::new(String::from("canary"));
+/// let _copy = s.clone();
+/// ```
 pub struct Secret<T: Zeroize>(T);
 
 impl<T: Zeroize> Secret<T> {
