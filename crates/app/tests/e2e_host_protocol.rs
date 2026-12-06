@@ -8,6 +8,19 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
+/// The `e2e_host` example built by the same cargo invocation as this test (`cargo test` builds the
+/// package's examples into `<target>/<profile>/examples`). Spawning `cargo run` from inside a test
+/// re-resolves features for `-p app` and can rebuild the dependency graph, which outlived the wait.
+fn host_binary() -> std::path::PathBuf {
+    let name = format!("e2e_host{}", std::env::consts::EXE_SUFFIX);
+    let exe = std::env::current_exe().unwrap();
+    exe.ancestors()
+        .map(|d| d.join("examples").join(&name))
+        .find(|p| p.is_file())
+        .unwrap_or_else(|| {
+            panic!("{name} not found next to {exe:?}: run `cargo build -p app --example e2e_host`")
+        })
+}
 struct Host {
     child: Child,
     stdin: Option<ChildStdin>,
@@ -17,10 +30,8 @@ struct Host {
 
 impl Host {
     fn start(demo: bool, dir: &std::path::Path) -> Host {
-        let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
-        let mut cmd = Command::new(cargo);
-        cmd.args(["run", "--quiet", "-p", "app", "--example", "e2e_host", "--"])
-            .arg("--data-dir")
+        let mut cmd = Command::new(host_binary());
+        cmd.arg("--data-dir")
             .arg(dir)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
