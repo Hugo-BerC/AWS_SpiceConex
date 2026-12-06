@@ -12,3 +12,13 @@ unwrap_used = "deny"
 expect_used = "deny"
 print_stdout = "deny"
 print_stderr = "deny"
+
+# CI cost: Tauri test binaries are large; keep line tables for backtraces, drop full debuginfo.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.test]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
