@@ -48,7 +48,7 @@ node scripts/scan-aws-endpoints.mjs
 node scripts/check-workflows.mjs
 ```
 
-`SPICECONEX_DEMO=1` starts the app in demo mode (fake AWS, no network). To open a real window, build the UI first (`npm run build` in `ui/`), then build the shell with `cargo build -p app --features tauri/custom-protocol` and run the binary with `SPICECONEX_DEMO=1`. Without the feature the window has no UI. Known defect: the window currently stays blank because xterm.js fails under `freezePrototype` (backlog B60). `app --self-check` boots the demo wiring without a window. Smoke scripts per milestone are `scripts/smoke-m*.mjs` (see `scripts/README.md`).
+`SPICECONEX_DEMO=1` starts the app in demo mode (fake AWS, no network). To open a real window, build the UI first (`npm run build` in `ui/`), then build the shell with `cargo build -p app --features tauri/custom-protocol` and run the binary with `SPICECONEX_DEMO=1`. Without the feature the window has no UI. The window renders with `freezePrototype: true` kept (B60 fixed: `ui/vite.config.ts` defines the `toString` that xterm.js assigns on its own object, and `npm run e2e` loads the built bundle under a frozen `Object.prototype`). To inspect the real window on Windows, start it with `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222` and attach over the DevTools protocol (local diagnosis only, never ship that flag). `app --self-check` boots the demo wiring without a window. Smoke scripts per milestone are `scripts/smoke-m*.mjs` (see `scripts/README.md`).
 
 ## Gates (what CI runs)
 
