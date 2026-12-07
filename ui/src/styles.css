@@ -893,3 +893,16 @@ td.id {
   padding-top: var(--sp-1);
   padding-bottom: var(--sp-1);
 }
+/* Tables never wrap headers, chips, ids or tags. A table wider than its frame scrolls inside the
+   frame, so every value stays available in full. */
+th,
+td {
+  white-space: nowrap;
+}
+.chip {
+  white-space: nowrap;
+}
+.table-wrap,
+.sessions-list {
+  overflow-x: auto;
+}
