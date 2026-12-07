@@ -1,0 +1,127 @@
+# User guide
+
+Status: written 2026-12-04 against the code in this repository. No installer has been published (`16-packaging-distribution.md`), and no real AWS account, Session Manager plugin, SSO sign-in or application window has been used to check this guide. Where a step depends on one of those, the text says "not verified". Problems: `20-troubleshooting.md`. Manual checks for the owner: `release/m6-checklist.md`.
+
+Examples use the placeholder account `123456789012` and region `us-east-1`.
+
+## 1. Install
+
+There is no installer today. The packaging plan is in `16-packaging-distribution.md`: no platform is marked validated. Until a release exists, build from source (see `../CONTRIBUTING.md`).
+
+Requirements on your machine:
+
+| Tool | Minimum | Official instructions |
+|---|---|---|
+| AWS CLI v2 | 2.9.0 | https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html |
+| Session Manager plugin | 1.2.764.0 | https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html |
+
+The app never installs or downloads either tool. It only shows these two links.
+
+You also need an AWS CLI named profile (IAM Identity Center, role, `credential_process` or static keys already in your AWS CLI files) and the IAM permissions in `../policies/` (`policies/README.md`). The app has no field to type keys and never writes your AWS CLI files.
+
+## 2. Preflight
+
+Open the **Preflight** screen. It runs `aws --version` and the plugin's version command and shows both versions, or "not found".
+
+- Both tools present and at or above the minimum: "Preflight OK. Sessions and tunnels are enabled."
+- A tool missing, older than the minimum, or with an unreadable version: a finding appears with the install link and a **Copy link** button. Sessions and tunnels stay disabled until you fix it and press **Check again**.
+- The app also warns when the node's SSM Agent is older than 3.0.222.0 for a port-forward tunnel (the check is in `crates/core/src/domain/preflight.rs`; the effect on a real node is not verified).
+
+Settings **AWS CLI path** and **plugin path** exist in `settings.toml` (section 11). The settings screen does not edit them.
+
+## 3. Sign in
+
+1. Choose a profile in the context bar and press **Sign in**. The app runs `aws sso login --profile <name>` as a child process. It does not read the output.
+2. Finish the sign-in in your browser. **Cancel sign-in** ends the child.
+3. When you select a context (next section) after an expired token, the app shows a "sign in" error. Sign in, then select again.
+
+`device_code = true` in `settings.toml` adds `--use-device-code`. Not verified against a real Identity Center instance.
+
+## 4. Context
+
+The bar at the top is always visible. It shows profile, account ID (full), region and principal ARN. Choose a profile, type a region such as `us-east-1`, press **Select context**.
+
+- The backend resolves credentials with the AWS CLI, then asks AWS who you are (`sts:GetCallerIdentity`). The account and ARN shown come from that answer, not from the profile file.
+- Changing the context clears the fleet, the selection and any pending dialog.
+- A context matching a **production pattern** shows a banner with the text "PRODUCTION", warning marks and a double border. A context matching a **read-only pattern** shows "READ-ONLY context" and sessions and tunnels are disabled. Colour is never the only signal.
+- No pattern is built in. With none set, a one-time notice says nothing will be marked production. Patterns are in Settings (section 11).
+
+## 5. Fleet
+
+**Fleet** > **Load fleet** lists Systems Manager managed nodes (EC2 and hybrid `mi-` nodes) joined with EC2 details, plus running EC2 instances that are not managed ("not managed").
+
+- Readiness is one of ready, not ready with a cause, or unknown. Unknown appears when AWS denies `ssm:DescribeInstanceInformation`; a banner names the denied action.
+- **Search** filters by ID, name or tag (`key=value`).
+- Tick **Select** boxes, then **Open N sessions**.
+- Names, tags and errors from AWS are shown as text only.
+
+## 6. Sessions
+
+**Open N sessions** starts an interactive shell per selected node in a terminal tab (xterm.js, backed by a pseudo-terminal). The app calls `ssm:StartSession`, passes the response to the plugin through an environment variable, and records the session in a registry. **Stop** ends it (`ssm:TerminateSession`, then the local process). Closing the app with sessions running lists them and offers **Stop all and quit** or **Cancel**.
+
+- A confirmation is required for more than 3 nodes (button) and for any node in a production context (typed digits, section 8).
+- The session reason field exists in the backend but the window sends none today (`ui/src/App.tsx`).
+- Terminal output is untrusted text. It is not parsed or logged.
+- A real session against the real plugin has not been run by the project. Tests use fakes and a stub plugin.
+
+## 7. Tunnels
+
+**Tunnels** opens a port-forward through a node.
+
+| Field | Meaning |
+|---|---|
+| Node | A fleet node |
+| Mode | **Port on the node**, or **Remote host behind the node** (needs host name or IP) |
+| Remote port | 1 to 65535 |
+| Local port | 1 to 65535, or empty to pick a free one. Port 0 is refused |
+
+- A busy local port is refused before any AWS call.
+- State is Starting, then Ready when the plugin reports it is waiting for connections, or Failed with redacted error text. How a real plugin prints that line is not verified (spike S4, `release/spikes-checklist.md`).
+- Port forwarding is not logged by Session Manager. The app's audit log records it (section 9).
+- **Save favourite** keeps the definition in `favourites.toml` (no credentials). **Start** and **Delete** act on it.
+- Same confirmation rules as sessions.
+
+## 8. Production confirmation
+
+For a production context (or more than 3 nodes) the backend builds a dialog. It shows account ID, region, principal ARN, the pattern that marked it production, the operation, ports and targets. You can only confirm or cancel.
+
+- Production: type the last 4 digits of the account ID (for `123456789012`, `9012`). **Confirm** stays disabled until they match.
+- More than 3 nodes outside production: a button that names the count.
+- Keyboard: focus moves into the dialog, Tab stays inside, **Escape** cancels and focus returns to the control that opened it. Checked in a simulated browser only (`reviews/m6-accessibility.md`); a real window and a screen reader are not yet checked.
+
+## 9. Demo mode
+
+Start the app with the environment variable `SPICECONEX_DEMO=1`. The window shows a "DEMO MODE" banner. It uses a synthetic fleet of 1000 nodes, a scripted terminal and fake credentials. No AWS call is made and no process is spawned. Demo settings, favourites and audit records live in a `demo` folder inside the data directory, apart from real ones.
+
+## 10. Audit log
+
+The app writes `audit/audit-<date>-<number>.jsonl` in the data directory (section 12), one JSON record per line, chained by hashes, rotated at 5 MiB.
+
+- It records context selection, sign-in, session and tunnel start and end, and terminate, with account, region, principal, targets, outcome and error kind. It never holds credentials, tokens, terminal data, command text or parameter values.
+- For sessions and tunnels the intent is written before the AWS call. If the write fails nothing starts.
+- A backend command `verify_audit` checks the chain. The window has no button for it today.
+- It is local evidence, not tamper-proof. CloudTrail is the AWS-side record.
+
+## 11. Settings
+
+The **Settings** screen edits production patterns and read-only patterns (one per line, matched against profile name or account ID, `*` is the only wildcard). Save writes `settings.toml` atomically. Other keys are edited in the file by hand:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `production_patterns`, `read_only_patterns` | empty | Markers |
+| `device_code` | false | Use `--use-device-code` at sign-in |
+| `aws_cli_path`, `plugin_path` | unset (search `PATH`) | Explicit tool paths |
+| `refresh_minutes` | 5 | Refresh credentials with fewer minutes left |
+| `update_notice` | false | Opt-in notice (no update mechanism exists) |
+
+Unknown keys make the file invalid: it is renamed `settings.toml.bad` and defaults load.
+
+## 12. Where files live
+
+Data directory: `%LOCALAPPDATA%\SpiceConex` (Windows), `~/Library/Application Support/SpiceConex` (macOS), `$XDG_DATA_HOME/SpiceConex` or `~/.local/share/SpiceConex` (Linux). Contents: `settings.toml`, `favourites.toml`, `audit/`, `demo/`. A diagnostic log writer exists in `crates/store` but the application does not wire it yet (not verified beyond reading the code).
+
+Windows: the app relies on the default permissions of the per-user directory instead of setting its own (ADR-0011). Details in `20-troubleshooting.md`.
+
+## 13. Uninstall
+
+No installer exists yet, so there is no uninstaller. To remove a source build, delete the build output. To remove local data, delete the data directory in section 12. The app does not change your AWS CLI files, so nothing there needs cleanup. Sessions still running on AWS end by timeout or from the Session Manager console (what happens to a session after the plugin is killed is not verified).

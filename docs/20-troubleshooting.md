@@ -1,0 +1,56 @@
+# Troubleshooting
+
+Status: written 2026-12-04 from the code in this repository. Nothing here was reproduced against a real AWS account, plugin or application window. Messages are quoted from the source. Guide: `19-user-guide.md`.
+
+## Preflight findings
+
+The Preflight screen shows one of three findings per tool (AWS CLI, Session Manager plugin). Sessions and tunnels stay disabled until none remain. Fix, then press **Check again**.
+
+| Message | Cause | Action |
+|---|---|---|
+| "AWS CLI was not found" | `aws` is not on `PATH` and `aws_cli_path` is unset | Install AWS CLI v2: https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html . Open a new terminal to confirm `aws --version`, or set `aws_cli_path` in `settings.toml` |
+| "AWS CLI X is older than 2.9.0" | `aws configure export-credentials` needs 2.9.0 or later | Upgrade from the same page |
+| "Session Manager plugin was not found" | Plugin missing or not on `PATH` | Install: https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html , or set `plugin_path` |
+| "Session Manager plugin X is older than 1.2.764.0" | Version below the minimum | Upgrade from the same page |
+| "The ... version could not be read" | Tool output did not contain a version number | Run the tool's version command in a terminal. Check that the configured path points to the real program |
+
+The app shows links only. It downloads and installs nothing. An open attempt of an action while preflight fails returns "Preflight failed: ..." before any AWS call or audit record.
+
+## SSO session expired
+
+Symptom: selecting a context returns a "sign in" error. Press **Sign in** for the profile, finish the browser step, select the context again. If the browser cannot open, set `device_code = true` in `settings.toml`. If sign-in keeps failing, run `aws sso login --profile <name>` in a terminal to see the CLI's own message (the app does not parse that output). Profiles that need an MFA prompt are not supported.
+
+## AccessDenied and the denied action
+
+When AWS refuses a call, the error panel shows "Access denied by AWS", the action (for example `ssm:StartSession`) and, when AWS names one, the resource. Both are redacted text from AWS's message.
+
+- Fleet: a denied `ssm:DescribeInstanceInformation` or `ec2:DescribeInstances` degrades the list (readiness "unknown", or no EC2 details) and shows a banner with the action.
+- Sessions and tunnels: ask your administrator to allow the action, or use a profile that has it.
+- The minimal policies are in `../policies/` (`mvp-least-privilege.json` and per-capability files). They are reviewed against the AWS references but not yet tested in a real account (`release/m5-checklist.md`).
+- Tag-scoped policies: the node must carry the tag key and value the policy names.
+
+## Local port busy
+
+"Port busy" means the local port was in use before the app called AWS. Pick another port, or leave the field empty to get a free one. Port 0 is refused. Ports below 1024 may need elevated rights on your OS; the app never asks for elevation. A port free at check time can still be taken before the plugin binds. The tunnel then shows Failed with the plugin's redacted error text.
+
+## Tunnel stays Starting or fails
+
+A tunnel is Ready when the plugin prints that it is waiting for connections. The app gives up after 30 seconds and ends the session. The exact plugin text and behaviour with a real plugin are not verified (spike S4). Check that the node is ready in the fleet, that its SSM Agent supports port forwarding (3.0.222.0 or later is the minimum the app checks), and that the remote host and port are reachable from the node.
+
+## Plugin missing or old
+
+Same as the two plugin rows in Preflight findings. If the plugin is installed but not found, run `session-manager-plugin --version` in a terminal. On Windows and macOS the install location may not be on `PATH` for GUI programs; set `plugin_path` in `settings.toml` to the full path.
+
+## Settings file rejected
+
+`settings.toml` with an unknown key or invalid TOML is renamed `settings.toml.bad`, and defaults load. Copy values back by hand from the `.bad` file. An unsupported `schema_version` is reported as a store error.
+
+## Windows: file permissions (ADR-0011)
+
+On Unix the app creates owner-only directories and files. On Windows it cannot set an access list (the `store` crate forbids unsafe code and no dependency was added). It writes under `%LOCALAPPDATA%\SpiceConex`, whose default permissions allow only your account, SYSTEM and Administrators, and files inherit them. The app shows a warning when the data directory is outside your user profile, because inherited permissions may then include other users. This check is by path prefix and advisory.
+
+To verify: `icacls "%LOCALAPPDATA%\SpiceConex"` and look at the listed principals. The owner records the result in `release/m4-checklist.md`. Another local Administrator or SYSTEM can read the files; the audit file holds account IDs, ARNs and host names but no credentials. See `adr/0011-windows-owner-only-acl.md`.
+
+## Still stuck
+
+Check the audit log (`19-user-guide.md` section 10) for the outcome and error kind. Do not paste credentials, tokens or real account IDs into an issue. Use `123456789012`-style values.

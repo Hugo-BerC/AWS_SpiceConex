@@ -9,3 +9,14 @@ Not part of CI. No agent has run any step here. Nothing below is verified until 
 - [ ] The page behind a dialog is not reachable in the screen reader's browse mode (`aria-modal` support differs by engine).
 - [ ] Visual check of the PRODUCTION, read-only and demo banners in light and dark OS themes and in a greyscale or colour-blind simulation: each is identifiable without colour.
 - [ ] Measure contrast of the three banners and the focus outline in the rendered window.
+
+## Documentation (layer b)
+Not run by any agent. The user guide and troubleshooting page were written from the code and the official AWS install pages. Nothing below is verified until a result is recorded.
+- [ ] Per platform (Windows, macOS, Linux): follow `docs/19-user-guide.md` section 1 and 2 on a clean machine. Install the AWS CLI and the plugin from the linked official pages, confirm preflight turns OK. Record OS, versions (version text only) and any step in the guide that was wrong.
+- [ ] Preflight with the plugin missing, and with an old plugin: the message and link match `docs/20-troubleshooting.md`.
+- [ ] Sign-in, context, fleet, session, tunnel in a sandbox account you own, following the guide. Note statements that do not match (the tunnel "waiting for connections" text is spike S4).
+- [ ] Demo mode on each OS with `SPICECONEX_DEMO=1`: banner, 1000 nodes, scripted terminal, files under the `demo` folder.
+- [ ] Windows: `icacls` on the data directory matches `docs/20-troubleshooting.md` (ADR-0011).
+- [ ] Uninstall steps in section 13 of the guide: deleting the data directory leaves the AWS CLI files untouched.
+- [ ] Confirm private vulnerability reporting is enabled on the GitHub repository, or replace the contact text in `SECURITY.md`.
+- [ ] Confirm `LICENSE` and the contributing flow are acceptable for outside contributors.

@@ -2,7 +2,7 @@
 
 A desktop tool for cloud engineers, system administrators and SREs. It gets you onto an AWS instance, or through it to a private port, in the right account and region, with an audit trail.
 
-Status: **design phase**. There is no runnable application yet. No release or installer exists, and no operating system is claimed as supported.
+Status: **pre-release**. The application builds from source and runs in demo mode. No release or installer exists, and no operating system is claimed as supported. Nothing has been run against a real AWS account or a real Session Manager plugin.
 
 ## What it will do (MVP)
 
@@ -44,14 +44,15 @@ Layout details: `docs/14-repository-structure.md`.
 - Product: `docs/05-product-vision.md`, `docs/06-functional-scope.md`, `docs/07-mvp.md`, `docs/08-backlog.md`
 - Technical: `docs/09-technology-stack.md`, `docs/10-architecture.md`, `docs/11-aws-auth-and-security-model.md`
 - Quality and delivery: `docs/15-testing-strategy.md`, `docs/16-packaging-distribution.md`, `docs/17-roadmap.md`
+- Using the app: `docs/19-user-guide.md`, `docs/20-troubleshooting.md`
 
 ## Security
 
-The app runs as the user, requests no elevation, and makes AWS calls only for the actions listed in `docs/11-aws-auth-and-security-model.md`. Report vulnerabilities privately to the repository owner. A `SECURITY.md` will be added before the first release.
+The app runs as the user, requests no elevation, and makes AWS calls only for the actions listed in `docs/11-aws-auth-and-security-model.md`. Report vulnerabilities privately to the repository owner. See `SECURITY.md` for reporting and the threat model summary.
 
 ## Contributing
 
-Not open yet. The design needs owner approval first. Work follows the specs in `.kiro/specs/` and the rules in `.kiro/steering/`.
+Read `CONTRIBUTING.md`. Work follows the specs in `.kiro/specs/` and the rules in `.kiro/steering/`.
 
 ## Origin
 
