@@ -1,6 +1,6 @@
 # Security policy
 
-Status: 2026-12-04. SpiceConex is pre-release. No version is published and none is supported yet.
+Status: 2026-12-07. SpiceConex is pre-release. No version is published and none is supported yet.
 
 ## Reporting a vulnerability
 

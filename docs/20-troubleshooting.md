@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Status: written 2026-12-04 from the code in this repository. Nothing here was reproduced against a real AWS account, plugin or application window. Messages are quoted from the source. Guide: `19-user-guide.md`.
+Status: written 2026-12-07 from the code in this repository. Nothing here was reproduced against a real AWS account, plugin or application window. Messages are quoted from the source. Guide: `19-user-guide.md`.
 
 ## Preflight findings
 

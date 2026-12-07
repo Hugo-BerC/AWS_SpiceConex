@@ -1,6 +1,8 @@
 # M6 manual checklist (owner)
 Not part of CI. No agent has run any step here. Nothing below is verified until a result is filled in. Do not paste credentials, account IDs or ARNs.
 
+## Blocker for every real-window item
+- [ ] Backlog B60: on 2026-12-07 the first real launch (Windows, demo mode) showed a blank window (`freezePrototype` and xterm.js). Every real-window item below waits for that fix. Build steps for a real window are in `CONTRIBUTING.md` (backlog B61).
 ## Accessibility (layer a)
 - [ ] Real window on Windows (WebView2), macOS (WKWebView) and Linux (WebKitGTK): open a session on a production-marked context. Tab stays inside the confirmation dialog, Escape closes it, focus returns to the button that opened it. Record the OS and result.
 - [ ] Same dialog with the typed last-4 field: focus starts in the field, and Confirm stays disabled until the digits match.
@@ -22,7 +24,7 @@ Not run by any agent. The user guide and troubleshooting page were written from 
 - [ ] Confirm `LICENSE` and the contributing flow are acceptable for outside contributors.
 
 ## Preflight install guide (layer c)
-Not run by any agent. The guide was written from the official AWS pages fetched on 2026-12-04 and no command in it was executed.
+Not run by any agent. The guide was written from the official AWS pages fetched on 2026-12-07 and no command in it was executed.
 - [ ] Per platform (Windows, macOS, Linux): follow `docs/21-preflight-install-guide.md` sections 2 and 3 on a clean machine. Record OS, `aws --version` and `session-manager-plugin --version` output, and any step or URL that failed.
 - [ ] Confirm the two links shown by the Preflight screen in a real window open the same pages as section 1 of the guide.
 - [ ] Windows and macOS: confirm whether the plugin is found when the app is started from the GUI (PATH), or only after setting `plugin_path`.

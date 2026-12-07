@@ -1,6 +1,6 @@
 # Contributing
 
-Status: 2026-12-04. The project is pre-release and still owner-driven. Open an issue before starting work so scope can be agreed. Read `docs/05-product-vision.md` and `docs/07-mvp.md` first: changes outside the MVP boundary are rejected unless an ADR changes the boundary.
+Status: 2026-12-07. The project is pre-release and still owner-driven. Open an issue before starting work so scope can be agreed. Read `docs/05-product-vision.md` and `docs/07-mvp.md` first: changes outside the MVP boundary are rejected unless an ADR changes the boundary.
 
 ## Rules that apply to every change
 
@@ -48,7 +48,7 @@ node scripts/scan-aws-endpoints.mjs
 node scripts/check-workflows.mjs
 ```
 
-`SPICECONEX_DEMO=1` starts the app in demo mode (fake AWS, no network). `app --self-check` boots the demo wiring without a window. Smoke scripts per milestone are `scripts/smoke-m*.mjs` (see `scripts/README.md`).
+`SPICECONEX_DEMO=1` starts the app in demo mode (fake AWS, no network). To open a real window, build the UI first (`npm run build` in `ui/`), then build the shell with `cargo build -p app --features tauri/custom-protocol` and run the binary with `SPICECONEX_DEMO=1`. Without the feature the window has no UI. Known defect: the window currently stays blank because xterm.js fails under `freezePrototype` (backlog B60). `app --self-check` boots the demo wiring without a window. Smoke scripts per milestone are `scripts/smoke-m*.mjs` (see `scripts/README.md`).
 
 ## Gates (what CI runs)
 

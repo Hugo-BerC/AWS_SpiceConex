@@ -1,6 +1,6 @@
 # M6 layer a: accessibility audit
 
-Date: 2026-12-04. Scope: context bar, PRODUCTION banner, read-only banner, demo banner, confirmation dialog, quit dialog (`ui/src/components`, `ui/src/App.tsx`, `ui/src/styles.css`). Method: code reading plus component tests in `ui/src/components/a11y.test.tsx` (jsdom). Author: implementation agent. This is not an independent security review.
+Date: 2026-12-07. Scope: context bar, PRODUCTION banner, read-only banner, demo banner, confirmation dialog, quit dialog (`ui/src/components`, `ui/src/App.tsx`, `ui/src/styles.css`). Method: code reading plus component tests in `ui/src/components/a11y.test.tsx` (jsdom). Author: implementation agent. This is not an independent security review.
 
 **Not verified:** anything in a real window (WebView2, WKWebView, WebKitGTK), any screen reader, and contrast on rendered pages. Those items are in `docs/release/m6-checklist.md`.
 

@@ -1,6 +1,6 @@
 # Testing strategy
 
-Status: proposed, Phase 1. Standards: `.kiro/steering/testing-standards.md`. Architecture and test levels: `10-architecture.md` section 9. Acceptance criteria: `07-mvp.md`. CI runs no AWS calls and holds no AWS credentials.
+Status: proposed, Phase 1. Standards: `.kiro/steering/testing.md`. Architecture and test levels: `10-architecture.md` section 9. Acceptance criteria: `07-mvp.md`. CI runs no AWS calls and holds no AWS credentials.
 
 ## 1. Principles
 

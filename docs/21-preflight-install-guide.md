@@ -1,6 +1,6 @@
 # Preflight install guide
 
-Status: written 2026-12-04. Steps and links were read from the official AWS pages listed in section 5 on 2026-12-04 (page text only). No installer was downloaded or run, and no step was executed on a real Windows, macOS or Linux machine. Manual checks for the owner: `release/m6-checklist.md`.
+Status: written 2026-12-07. Steps and links were read from the official AWS pages listed in section 5 on 2026-12-07. Page text was read, and the link check sent HTTP HEAD requests to the listed URLs, including installer URLs (headers only, no file body downloaded). No installer was downloaded or run, and no step was executed on a real Windows, macOS or Linux machine. Manual checks for the owner: `release/m6-checklist.md`.
 
 SpiceConex needs two tools on the machine: the AWS CLI v2 (minimum 2.9.0) and the Session Manager plugin (minimum 1.2.764.0). The Preflight screen reports their versions and shows one install link per missing or old tool. The app downloads and installs nothing. This guide only collects the official steps. Run the commands yourself, in your own terminal, after reading them.
 
@@ -46,7 +46,7 @@ The app looks on `PATH`, or at `aws_cli_path` and `plugin_path` in `settings.tom
 
 ## 5. Sources and fetch date
 
-All fetched 2026-12-04. Page text only, nothing downloaded.
+All fetched 2026-12-07. Page text was read and the URLs were checked with HTTP HEAD requests. No installer was downloaded.
 
 - AWS CLI install: https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html
 - Plugin install overview, with the minimum version 1.2.764.0: https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html
