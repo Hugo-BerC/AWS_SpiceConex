@@ -20,3 +20,22 @@ Final: `scan-docs-hygiene: 104 markdown files, no findings`, exit 0.
 Command 4: `node --test "scripts/*.test.mjs"`: 97 pass, 0 fail. `node scripts/check-workflows.mjs`: `workflows ok: ci.yml`.
 Command 5: `npm test` in ui: 7 files, 42 tests pass.
 The corporate-name hash list is empty: the names are not written in any file of this repo, so I could not hash them. Owner action in docs/release/m6-checklist.md.
+
+# M6 full gate run (2026-12-07, branch feat/m6-docs-usability)
+| Gate | Command | Result |
+|---|---|---|
+| rustfmt | `cargo fmt --check` | exit 0 |
+| clippy | `cargo clippy --workspace --all-targets -- -D warnings` | exit 0 |
+| ADR-0006 | `node scripts/check-deps.mjs` | `check-deps: dependency rule and core source scan satisfied` |
+| cargo deny | `cargo deny check` | first run FAILED: RUSTSEC-2026-0649 and -0650 in serde_json 1.0.154 (advisories published after the last milestone). Fixed with `cargo update -p serde_json` (1.0.157, Cargo.lock only). Rerun: `advisories ok, bans ok, licenses ok, sources ok` |
+| cargo audit | `cargo audit` | after the update exit 0; one allowed warning, RUSTSEC-2026-0543 chrono unmaintained (no fix available, no vulnerability) |
+| cargo test | `cargo test --workspace` | exit 0, every `test result` line ok, 0 failed |
+| npm ci | `npm ci --ignore-scripts` (ui) | exit 0, 0 vulnerabilities |
+| ESLint | `npm run lint` | exit 0 |
+| tsc | `npm run typecheck` | exit 0 |
+| Prettier | `npm run format:check` | exit 1 locally on 34 files: local checkout has CRLF (`core.autocrlf=true`) and Prettier defaults to LF. `prettier --check --end-of-line crlf .` passes ("All matched files use Prettier code style"). CI (Linux, LF) is the authoritative run. Config and files not changed |
+| UI tests | `npm test` | 7 files, 42 tests pass |
+| npm audit | `npm audit --audit-level=high` | 0 vulnerabilities |
+| docs hygiene | `node scripts/scan-docs-hygiene.mjs` | `105 markdown files, no findings` |
+| script tests | `node --test "scripts/*.test.mjs"` | no failures |
+Background processes: none left by this run. A stray `app.exe` and `cargo run -p app` started by a mistaken history replay were killed. A node process from 2026-12-06 (pid 16092, `prettier --write src`) predates this run and was not touched.
