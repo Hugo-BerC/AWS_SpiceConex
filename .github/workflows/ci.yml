@@ -26,6 +26,13 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Free runner disk space (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
       - name: Install Rust toolchain from rust-toolchain.toml
         run: rustup show active-toolchain || rustup toolchain install
 
@@ -87,6 +94,8 @@ jobs:
         run: node scripts/scan-aws-endpoints.mjs
       - name: workflow pin check
         run: node scripts/check-workflows.mjs
+      - name: docs hygiene scan
+        run: node scripts/scan-docs-hygiene.mjs
 
       - name: Playwright browsers (S2)
         if: runner.os != 'Windows'

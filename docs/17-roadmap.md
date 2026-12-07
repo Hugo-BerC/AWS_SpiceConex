@@ -74,7 +74,7 @@ B1 Run Command with execute mode is the first release after M7, per the cloudOps
 
 ## Backlog for non-blocking items
 
-Non-blocking review findings go to `docs/backlog-nonblocking.md` (created when the first one exists). Product backlog is `08-backlog.md`. Open technical items:
+Non-blocking review findings go to `08-backlog.md`, which is also the product backlog. Open technical items:
 
 | Item | Source | Target milestone |
 |---|---|---|

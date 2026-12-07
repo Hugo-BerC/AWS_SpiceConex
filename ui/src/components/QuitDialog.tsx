@@ -1,4 +1,5 @@
 import type { RunDto } from '../generated/RunDto';
+import { useDialogFocus } from './useDialogFocus';
 
 interface Props {
   runs: RunDto[];
@@ -8,8 +9,16 @@ interface Props {
 
 /** Quitting with sessions or tunnels running: list them, stop all or cancel. */
 export function QuitDialog({ runs, onStopAll, onCancel }: Props) {
+  const ref = useDialogFocus(onCancel);
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby="quit-title" className="dialog">
+    <div
+      ref={ref}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="quit-title"
+      tabIndex={-1}
+      className="dialog"
+    >
       <h2 id="quit-title">Sessions and tunnels are still running</h2>
       <ul>
         {runs.map((r) => (

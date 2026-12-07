@@ -1,0 +1,4 @@
+{
+  "comment": "SHA-256 of lower-case corporate names (single tokens) from docs/legacy/00-hygiene-scan.md. Hashes only, so this file does not leak the names. Add with: node scripts/scan-docs-hygiene.mjs --hash <name>. Plain-text names may also be supplied locally via DOCS_HYGIENE_NAMES or scripts/.docs-hygiene-names.local (git-ignored).",
+  "sha256": []
+}

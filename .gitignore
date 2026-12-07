@@ -280,3 +280,6 @@ Thumbs.db
 
 # e2e failure screenshots
 /tests/e2e/out/
+
+# local plain-text corporate-name list for scripts/scan-docs-hygiene.mjs
+scripts/.docs-hygiene-names.local
