@@ -1,6 +1,6 @@
 # UI visual design proposal
 
-Status: proposed, awaiting owner approval. Nothing here is implemented. Scope: visual layer of `ui/` only (CSS, markup structure, small presentational components). No backend or command change, no new runtime dependency, CSP, `freezePrototype`, the IPC allowlist and the B60 xterm plugin stay as they are.
+Status: APPROVED by the owner with two adjustments (section 10). Implementation follows this document. Scope: visual layer of `ui/` only (CSS, markup structure, small presentational components). No backend or command change, no new runtime dependency, CSP, `freezePrototype`, the IPC allowlist and the B60 xterm plugin stay as they are.
 
 ## 1. What is wrong today
 
@@ -35,10 +35,10 @@ Window minimum 960x600. Vertical stack, top to bottom, all of it outside the scr
 
 1. **Banner strip** (always visible, never scrolls away). One line each, full width, 24 to 32 px: DEMO (blue), READ-ONLY (slate), PRODUCTION (red, 13 px, letter-spaced, shape glyph and text). Several can stack. PRODUCTION is the last one, directly above the context bar. The context bar also gets a 4 px red inset edge in production, so the signal survives a scrolled or narrow window.
 2. **Context bar**, two rows, 60 px: row 1 is read-only facts in one line: `PROFILE demo  ACCOUNT 123456789012  REGION us-east-1  PRINCIPAL arn:...` (account in semibold, mono, full, never truncated; principal wraps on narrow widths). Row 2 is the switcher: Profile select, Region input, primary "Select context", "Sign in" / "Cancel sign-in". Labels are small caps above the controls. Same elements and test ids as today.
-3. **Notices** (marker notice, warnings, errors): full-width strip under the context bar, amber for notices, red for errors, dismiss button right. Existing roles (`status`, `alert`) stay.
+3. **Notices** (warnings, errors): full-width strip under the context bar, amber for warnings, red for errors, dismiss button right. The one-time marker notice is not a band, see section 10. Existing roles (`status`, `alert`) stay.
 4. **Body**: left rail 176 px + content.
    - **Rail** (`<nav aria-label="Screens">`, same buttons, same `aria-current`): Fleet, Sessions, Tunnels at the top; Preflight and Settings pinned at the bottom. Active item: tinted background, 3 px accent edge, accent text. Sessions and Tunnels show a count badge when runs exist (text number, so not colour only).
-   - **Fleet**: toolbar (Load fleet, Search, "Open N sessions", blocked-reason note in amber) then a dense table. Sticky header, 28 px rows, hover tint, selected row tint, mono IDs, tags as small mono pills, readiness as a chip. Footer line "1000 nodes, 20 SSM calls" moves to the toolbar's right edge. The table scrolls inside the content area.
+   - **Fleet**: toolbar in a single row above the table (Load fleet, Search, "Open N sessions", blocked-reason note in amber) then a dense table. Sticky header, 28 px rows, hover tint, selected row tint, mono IDs, tags as small mono pills, readiness as a chip. Footer line "1000 nodes, 20 SSM calls" moves to the toolbar's right edge. The table scrolls inside the content area.
    - **Sessions**: master-detail. Left list (260 px) of sessions with state chip and node ID, each with a Stop button on hover and focus (also reachable by keyboard, always visible when selected). Right: the terminal fills the remaining height (always dark, own border). The current table of sessions is replaced by the list; the same information (node, state, account, region) is in each list item and in a one-line header above the terminal.
    - **Tunnels**: left 300 px card with the start form (labels above fields, full-width controls, primary "Start tunnel", favourites save below a divider). Right: Favourites (compact list with Start and Delete) over Running tunnels (table with state chip, local port in mono, Stop). Empty states have one line of text.
    - **Preflight, Settings**: single column, max 720 px, grouped rows of label, value and status chip.
@@ -119,7 +119,7 @@ Board with all of them in both themes: `proposal-states-light.png`, `proposal-st
 - AWS-supplied strings stay rendered as text. Chips never use `dangerouslySetInnerHTML`.
 - User guide (`docs/19-user-guide.md`) updated for the rail and the Sessions list. Owner-only checks (macOS and Linux windows, screen reader, both OS themes) go to `docs/release/ui-design-checklist.md`.
 
-## 9. Decisions for the owner
+## 9. Decisions put to the owner (all accepted, section 10)
 
 1. **Direction.** Neutral grey with a blue accent and system fonts, as shown. Alternative: a warmer or more branded palette (changes only the token table).
 2. **Navigation.** Left rail instead of top tabs (more vertical room for the fleet). Alternative: keep top tabs, restyled.
@@ -128,3 +128,11 @@ Board with all of them in both themes: `proposal-states-light.png`, `proposal-st
 5. **Sessions screen.** Session table replaced by a list beside the terminal (same data). Alternative: keep the table above the terminal.
 
 If you approve as is, the implementation follows this document with no further checkpoint.
+
+## 10. Owner decision (approved)
+
+Decisions 1 to 5 of section 9 are accepted as proposed: grey and blue palette, left rail, OS theme only, system fonts with nothing bundled, Sessions list beside a full-height terminal. Two adjustments:
+
+- **A. Fleet toolbar in one row.** Load fleet, Search and "Open N sessions" sit in a single row above the table, not three stacked rows (the prototype screenshots show them stacked; the implementation does not). The blocked-reason note and the node count stay on the same row, wrapping only on narrow windows.
+- **B. Marker notice is compact.** "No production or read-only pattern is set" is no longer a full-width yellow band. It becomes a compact indicator in the context bar's switcher row: a ▲ glyph with the text "No production or read-only pattern set" (muted, --fs-sm), a "Settings" link and a Dismiss button, with ole="status" as today. It stays until dismissed and never relies on colour alone (glyph and text). The existing MarkerNotice text and dismiss behaviour are kept so current tests still pass.
+- **Backlog.** The Sessions terminal losing its output on tab switch is recorded as B64 in docs/08-backlog.md and is not fixed in this PR. The in-app theme toggle is recorded as B65.
