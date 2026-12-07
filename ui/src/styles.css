@@ -95,3 +95,13 @@ nav button[aria-current='page'] {
   height: 24rem;
   margin-top: 0.5rem;
 }
+
+.dialog:focus {
+  outline: none;
+}
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 3px solid Highlight;
+  outline-offset: 2px;
+}

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useDialogFocus } from './useDialogFocus';
 import type { ConfirmationRequiredDto } from '../generated/ConfirmationRequiredDto';
 
 interface Props {
@@ -10,13 +11,21 @@ interface Props {
 /** Rendered from the backend prompt only. The backend validates what is typed. */
 export function ConfirmDialog({ confirmation, onConfirm, onCancel }: Props) {
   const { prompt, token } = confirmation;
+  const ref = useDialogFocus(onCancel);
   const [typed, setTyped] = useState('');
   const req = prompt.requirement;
   const needsTyping = req.kind === 'type_last4';
   const ready = !needsTyping || typed.trim() === req.last4;
   const count = prompt.targets.length;
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby="confirm-title" className="dialog">
+    <div
+      ref={ref}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="confirm-title"
+      tabIndex={-1}
+      className="dialog"
+    >
       <h2 id="confirm-title">Confirm {prompt.operation}</h2>
       <dl>
         <dt>Account</dt>
