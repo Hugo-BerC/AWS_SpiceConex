@@ -13,4 +13,5 @@ node ../tests/e2e/run.mjs --only <scenario>           # one scenario (setup scen
 
 Files: `run.mjs` (browser, routing, CSP from `crates/app/tauri.conf.json`, environments), `scenarios.mjs` (scenarios and checks), `tauri-shim.mjs` (the only bridge the page gets), `host.mjs` (host process). Failure screenshots go to `tests/e2e/out/` (git-ignored).
 
+Every page runs with `Object.freeze(Object.prototype)` when `tauri.conf.json` has `freezePrototype: true` (B60), so a bundled dependency that assigns an inherited read-only property fails here as it does in the real window. If the page does not render, the run fails and prints the console exception.
 What it does not cover: the Tauri window, the WebView's CSP injection, capability ACLs, the real plugin. See the owner checklists.

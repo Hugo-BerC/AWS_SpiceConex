@@ -28,10 +28,13 @@ const strict = flag('--strict-style');
 const wrapper = option('--host-wrapper');
 const only = option('--only');
 
-/** The CSP of the real window, read from the Tauri configuration (never copied here). */
+/** The security section of the Tauri window configuration. The CSP and the freeze are read from it, never copied. */
+const tauriSecurity = JSON.parse(readFileSync(join(root, 'crates', 'app', 'tauri.conf.json'), 'utf8')).app.security;
+/** What Tauri injects into every page when `freezePrototype` is true (tauri 2 `scripts/freeze_prototype.js`). */
+const FREEZE_PROTOTYPE = 'Object.freeze(Object.prototype)';
+/** The CSP of the real window. */
 function cspHeader() {
-  const conf = JSON.parse(readFileSync(join(root, 'crates', 'app', 'tauri.conf.json'), 'utf8'));
-  const csp = { ...conf.app.security.csp };
+  const csp = { ...tauriSecurity.csp };
   if (strict) csp['style-src'] = "'self'";
   return Object.entries(csp)
     .map(([k, v]) => `${k} ${v}`)
@@ -82,10 +85,19 @@ async function newEnv(browser, name, settingsToml) {
   });
   page.on('pageerror', (e) => env.consoleErrors.push(String(e.message).slice(0, 200)));
   await page.exposeFunction('__e2eInvoke', (cmd, args) => new Promise((resolve) => host.call(cmd, args).then(resolve)));
+  // B60: the real window freezes Object.prototype before any page script runs. Do the same here, so a
+  // bundled dependency that assigns an inherited read-only property (toString, valueOf) fails in CI.
+  if (tauriSecurity.freezePrototype === true) await page.addInitScript(FREEZE_PROTOTYPE);
   await page.addInitScript(shimSource('__e2eInvoke'));
   host.sink = (event, payload) => page.evaluate(([e, p]) => window.__e2eEmit(e, p), [event, payload]);
   await page.goto(`${ORIGIN}/`);
-  await page.getByRole('navigation', { name: 'Screens' }).waitFor({ timeout: 30000 });
+  try {
+    await page.getByRole('navigation', { name: 'Screens' }).waitFor({ timeout: 30000 });
+  } catch (e) {
+    // B60: a blank page is the symptom of a start-up exception. Say which one.
+    await closeEnv(env);
+    throw new Error(`UI did not render (frozen prototype: ${tauriSecurity.freezePrototype === true}). Console: ${env.consoleErrors.join(' | ') || 'none'}`, { cause: e });
+  }
   return env;
 }
 

@@ -91,7 +91,7 @@ For a production context (or more than 3 nodes) the backend builds a dialog. It 
 
 ## 9. Demo mode
 
-Start the app with the environment variable `SPICECONEX_DEMO=1`. Known defect: in a real window the UI does not render yet (backlog B60), so the behaviour below is proven by tests and the browser e2e, not by a real window. The window shows a "DEMO MODE" banner. It uses a synthetic fleet of 1000 nodes, a scripted terminal and fake credentials. No AWS call is made and no process is spawned. Demo settings, favourites and audit records live in a `demo` folder inside the data directory, apart from real ones.
+Start the app with the environment variable `SPICECONEX_DEMO=1`. The real window on Windows renders in demo mode (backlog B60, fixed). The macOS and Linux windows have not been run yet (`docs/release/b60-checklist.md`), so the behaviour below is proven by tests, the browser e2e and one Windows smoke run. The window shows a "DEMO MODE" banner. It uses a synthetic fleet of 1000 nodes, a scripted terminal and fake credentials. No AWS call is made and no process is spawned. Demo settings, favourites and audit records live in a `demo` folder inside the data directory, apart from real ones.
 
 ## 10. Audit log
 
