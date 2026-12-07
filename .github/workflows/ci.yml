@@ -87,6 +87,8 @@ jobs:
         run: node scripts/scan-aws-endpoints.mjs
       - name: workflow pin check
         run: node scripts/check-workflows.mjs
+      - name: docs hygiene scan
+        run: node scripts/scan-docs-hygiene.mjs
 
       - name: Playwright browsers (S2)
         if: runner.os != 'Windows'

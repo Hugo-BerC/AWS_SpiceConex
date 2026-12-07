@@ -29,7 +29,7 @@ Both documents are AWS-owned. The adapter takes them only from `TunnelSpec::docu
 Rules for the app:
 1. Always send `portNumber` and `localPortNumber` explicitly. Never rely on the default 80.
 2. `localPortNumber` is never 0. The app picks an Auto port itself with `PortProbe` and sends the number. What the document does with `0` or an omitted local port is **not verified**, so the app avoids it.
-3. All values are strings in a one-element list, for example `{"host":["db.internal"],"portNumber":["5432"],"localPortNumber":["15432"]}`. Matches `TunnelSpec::start_params` (tests `node_port_document_params`, `remote_host_document_params`).
+3. All values are strings in a one-element list, for example `{"host":["db.example.com"],"portNumber":["5432"],"localPortNumber":["15432"]}`. Matches `TunnelSpec::start_params` (tests `node_port_document_params`, `remote_host_document_params`).
 4. `host` is user input. It is validated (1 to 253 characters, no whitespace or control characters) and is not interpreted by the app. A host that is syntactically valid but unreachable surfaces only as plugin or agent behaviour, not as an API error **(not verified)**.
 5. Agent minimums are compared with `PingStatus`-side data from `DescribeInstanceInformation` (`AgentVersion`) in fleet readiness. A node below the minimum gets a warning, not a block, because a lower agent may still be reported without the version string being reliable **(behaviour on an older agent not verified)**.
 6. Port forwarding sessions are not logged by Session Manager (START, SSH section, same page). The app audit record is the local evidence. CloudTrail records the `StartSession` call.

@@ -69,7 +69,7 @@ PASS (CI gate list and SAR link tests)
 
 == [a] UI tests added for the map
 $ node node_modules/vitest/vitest.mjs run src/m5-criteria.test.tsx
-RUN  v5.1.2 C:/Users/hberm/Desktop/AWS_SpiceConex/.worktrees/m5/ui
+RUN  v5.1.2 <repo>/.worktrees/m5/ui
 
 
  Test Files  1 passed (1)
@@ -233,7 +233,7 @@ PASS (canary: app paths, original suite and mutation guard)
 
 == [c] canary: UI (hostile text is inert, no storage or console copy)
 $ node node_modules/vitest/vitest.mjs run src/canary.test.tsx
-RUN  v5.1.2 C:/Users/hberm/Desktop/AWS_SpiceConex/.worktrees/m5/ui
+RUN  v5.1.2 <repo>/.worktrees/m5/ui
 
 
  Test Files  1 passed (1)
@@ -244,7 +244,7 @@ PASS (canary: UI (hostile text is inert, no storage or console copy))
 
 == [c] whole UI suite
 $ node node_modules/vitest/vitest.mjs run
-RUN  v5.1.2 C:/Users/hberm/Desktop/AWS_SpiceConex/.worktrees/m5/ui
+RUN  v5.1.2 <repo>/.worktrees/m5/ui
 
 
  Test Files  6 passed (6)

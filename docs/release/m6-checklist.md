@@ -26,3 +26,5 @@ Not run by any agent. The guide was written from the official AWS pages fetched 
 - [ ] Per platform (Windows, macOS, Linux): follow `docs/21-preflight-install-guide.md` sections 2 and 3 on a clean machine. Record OS, `aws --version` and `session-manager-plugin --version` output, and any step or URL that failed.
 - [ ] Confirm the two links shown by the Preflight screen in a real window open the same pages as section 1 of the guide.
 - [ ] Windows and macOS: confirm whether the plugin is found when the app is started from the GUI (PATH), or only after setting `plugin_path`.
+## Docs hygiene (layer d)
+- [ ] Add the corporate names from the legacy hygiene scan to the scan: for each single-word name run `node scripts/scan-docs-hygiene.mjs --hash <name>` and put the output in `scripts/docs-hygiene-names.json` (`sha256` list). Until then only the local plain-text list (`scripts/.docs-hygiene-names.local`, git-ignored, or env `DOCS_HYGIENE_NAMES`) can enable that check. Multi-word names must be listed word by word.
