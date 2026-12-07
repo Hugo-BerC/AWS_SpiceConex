@@ -14,7 +14,7 @@ The Preflight screen shows one of three findings per tool (AWS CLI, Session Mana
 | "Session Manager plugin X is older than 1.2.764.0" | Version below the minimum | Upgrade from the same page |
 | "The ... version could not be read" | Tool output did not contain a version number | Run the tool's version command in a terminal. Check that the configured path points to the real program |
 
-The app shows links only. It downloads and installs nothing. An open attempt of an action while preflight fails returns "Preflight failed: ..." before any AWS call or audit record.
+The app shows links only. It downloads and installs nothing. Per-platform install steps: `21-preflight-install-guide.md`. An open attempt of an action while preflight fails returns "Preflight failed: ..." before any AWS call or audit record.
 
 ## SSO session expired
 

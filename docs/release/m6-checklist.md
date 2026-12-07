@@ -20,3 +20,9 @@ Not run by any agent. The user guide and troubleshooting page were written from 
 - [ ] Uninstall steps in section 13 of the guide: deleting the data directory leaves the AWS CLI files untouched.
 - [ ] Confirm private vulnerability reporting is enabled on the GitHub repository, or replace the contact text in `SECURITY.md`.
 - [ ] Confirm `LICENSE` and the contributing flow are acceptable for outside contributors.
+
+## Preflight install guide (layer c)
+Not run by any agent. The guide was written from the official AWS pages fetched on 2026-12-04 and no command in it was executed.
+- [ ] Per platform (Windows, macOS, Linux): follow `docs/21-preflight-install-guide.md` sections 2 and 3 on a clean machine. Record OS, `aws --version` and `session-manager-plugin --version` output, and any step or URL that failed.
+- [ ] Confirm the two links shown by the Preflight screen in a real window open the same pages as section 1 of the guide.
+- [ ] Windows and macOS: confirm whether the plugin is found when the app is started from the GUI (PATH), or only after setting `plugin_path`.

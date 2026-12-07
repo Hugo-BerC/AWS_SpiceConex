@@ -15,7 +15,7 @@ Requirements on your machine:
 | AWS CLI v2 | 2.9.0 | https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html |
 | Session Manager plugin | 1.2.764.0 | https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html |
 
-The app never installs or downloads either tool. It only shows these two links.
+The app never installs or downloads either tool. It only shows these two links. Per-platform steps (Windows, macOS, Linux) collected from the official pages are in `21-preflight-install-guide.md`.
 
 You also need an AWS CLI named profile (IAM Identity Center, role, `credential_process` or static keys already in your AWS CLI files) and the IAM permissions in `../policies/` (`policies/README.md`). The app has no field to type keys and never writes your AWS CLI files.
 
