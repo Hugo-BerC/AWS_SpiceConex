@@ -1,0 +1,88 @@
+/* Design tokens (docs/design/ui-visual-design.md sections 4 to 6). Light is the default, dark follows
+ * the OS setting. Every text/background pair used by styles.css is checked for WCAG AA (4.5:1) in
+ * src/tokens.test.ts, so a token change that loses contrast fails the unit tests. */
+:root {
+  color-scheme: light dark;
+
+  --font-ui:
+    'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial,
+    sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', 'SF Mono', Consolas, 'Liberation Mono', monospace;
+
+  --fs-xs: 0.6875rem;
+  --fs-sm: 0.75rem;
+  --fs-md: 0.8125rem;
+  --fs-code: 0.78125rem;
+  --fs-lg: 0.9375rem;
+  --fs-xl: 1rem;
+
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --control-h: 28px;
+  --rail-w: 176px;
+
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --surface-2: #eceef2;
+  --border: #d3d8e0;
+  --border-strong: #aab2bf;
+  --text: #1a1e25;
+  --muted: #4b5463;
+  --accent: #1d5fbf;
+  --accent-fg: #ffffff;
+  --accent-soft: #e3edfb;
+  --ok: #16702f;
+  --ok-soft: #e1f3e6;
+  --warn: #7f5200;
+  --warn-soft: #fbefd3;
+  --bad: #b0231a;
+  --bad-soft: #fde6e3;
+  --neutral: #4b5463;
+  --neutral-soft: #e6e9ee;
+  --prod: #8f1d1d;
+  --prod-fg: #ffffff;
+  --demo: #1d4f91;
+  --demo-fg: #ffffff;
+  --ro: #3b4452;
+  --ro-fg: #ffffff;
+  --term-bg: #12151a;
+  --term-fg: #d7dce4;
+  --shadow: 0 12px 32px rgb(0 0 0 / 0.28);
+  --backdrop: rgb(15 18 22 / 0.5);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1216;
+    --surface: #171b21;
+    --surface-2: #202630;
+    --border: #2f3744;
+    --border-strong: #4a5566;
+    --text: #e4e8ee;
+    --muted: #a2acba;
+    --accent: #7db0ff;
+    --accent-fg: #0b1220;
+    --accent-soft: #1c2c47;
+    --ok: #56c878;
+    --ok-soft: #14301f;
+    --warn: #e6b84a;
+    --warn-soft: #352a0e;
+    --bad: #ff8a80;
+    --bad-soft: #3d1a18;
+    --neutral: #a2acba;
+    --neutral-soft: #262d38;
+    --prod: #b42318;
+    --prod-fg: #ffffff;
+    --demo: #24518f;
+    --demo-fg: #ffffff;
+    --ro: #465163;
+    --ro-fg: #ffffff;
+    --term-bg: #0b0d10;
+    --term-fg: #d7dce4;
+    --shadow: 0 12px 32px rgb(0 0 0 / 0.6);
+    --backdrop: rgb(0 0 0 / 0.6);
+  }
+}

@@ -6,6 +6,7 @@ import { api, toAppError } from '../api';
 import type { AppErrorDto } from '../generated/AppErrorDto';
 import type { RunDto } from '../generated/RunDto';
 import { subscribeTerminal } from '../terminalBus';
+import { runState, StateChip } from './StateChip';
 
 /** Terminal options. Links and clipboard writes from the remote side stay off (docs/11 section 3):
  * no link handler, no web-links addon, no clipboard addon (OSC 52 is ignored), no proposed API. */
@@ -61,49 +62,69 @@ export function Terminals({ runs, activeRun, onActivate, onStop, onError }: Prop
   const active = sessions.find((r) => r.run_id === activeRun) ?? sessions[0];
   return (
     <section aria-label="Sessions">
-      <h2>Sessions</h2>
-      {sessions.length === 0 && <p>No sessions. Select nodes in the fleet and open a session.</p>}
-      <div role="tablist">
-        {sessions.map((r) => (
-          <button
-            key={r.run_id}
-            role="tab"
-            type="button"
-            aria-selected={r.run_id === active?.run_id}
-            onClick={() => onActivate(r.run_id)}
-          >
-            {r.node_id} ({r.state})
-          </button>
-        ))}
+      <div className="screen-head">
+        <h2>Sessions</h2>
       </div>
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Node</th>
-            <th scope="col">State</th>
-            <th scope="col">Account</th>
-            <th scope="col">Region</th>
-            <th scope="col">Stop</th>
-          </tr>
-        </thead>
-        <tbody>
-          {sessions.map((r) => (
-            <tr key={r.run_id}>
-              <td>{r.node_id}</td>
-              <td>{r.state}</td>
-              <td>{r.account_id}</td>
-              <td>{r.region}</td>
-              <td>
-                <button type="button" onClick={() => onStop(r.run_id)}>
-                  Stop {r.node_id}
+      {sessions.length === 0 && (
+        <p className="empty">No sessions. Select nodes in the fleet and open a session.</p>
+      )}
+      {sessions.length > 0 && (
+        <div className="sessions-layout">
+          <div className="sessions-list">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Node</th>
+                  <th scope="col">State</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sessions.map((r) => (
+                  <tr
+                    key={r.run_id}
+                    className={r.run_id === active?.run_id ? 'selected' : undefined}
+                  >
+                    <td className="id">
+                      {r.node_id}
+                      <span className="sub">
+                        {r.account_id} · {r.region}
+                      </span>
+                      <button type="button" className="row-stop" onClick={() => onStop(r.run_id)}>
+                        Stop {r.node_id}
+                      </button>
+                    </td>
+                    <td>
+                      <StateChip state={runState(r.state)}>{r.state}</StateChip>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="sessions-main">
+            <div role="tablist" className="tabstrip">
+              {sessions.map((r) => (
+                <button
+                  key={r.run_id}
+                  role="tab"
+                  type="button"
+                  aria-selected={r.run_id === active?.run_id}
+                  onClick={() => onActivate(r.run_id)}
+                >
+                  {r.node_id} ({r.state})
                 </button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {active !== undefined && (
-        <TerminalView key={active.run_id} runId={active.run_id} onError={onError} />
+              ))}
+            </div>
+            {active !== undefined && (
+              <div className="term-header">
+                {active.node_id} · {active.account_id} · {active.region} · {active.state}
+              </div>
+            )}
+            {active !== undefined && (
+              <TerminalView key={active.run_id} runId={active.run_id} onError={onError} />
+            )}
+          </div>
+        </div>
       )}
     </section>
   );

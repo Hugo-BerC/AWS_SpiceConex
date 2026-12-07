@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useState } from 'react';
+import { Fragment, useCallback, useEffect, useReducer, useState } from 'react';
 import { api, toAppError } from './api';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { ContextBar } from './components/ContextBar';
@@ -18,10 +18,12 @@ import type { TunnelRequest } from './generated/TunnelRequest';
 import { connectBlockedReason, initialState, reducer, type Tab } from './state';
 import { pushTerminalData } from './terminalBus';
 
-const TABS: { id: Tab; label: string }[] = [
+const TOP_TABS: { id: Tab; label: string }[] = [
   { id: 'fleet', label: 'Fleet' },
   { id: 'sessions', label: 'Sessions' },
   { id: 'tunnels', label: 'Tunnels' },
+];
+const BOTTOM_TABS: { id: Tab; label: string }[] = [
   { id: 'preflight', label: 'Preflight' },
   { id: 'settings', label: 'Settings' },
 ];
@@ -76,121 +78,153 @@ export default function App() {
 
   const blocked = connectBlockedReason(s);
   const demo = s.settings?.demo_enabled === true || s.context?.demo === true;
+  const counts: Partial<Record<Tab, number>> = {
+    sessions: s.runs.filter((r) => r.kind === 'session').length,
+    tunnels: s.runs.filter((r) => r.kind === 'tunnel').length,
+  };
+  const railButton = (t: { id: Tab; label: string }) => {
+    const n = counts[t.id] ?? 0;
+    const countId = `rail-count-${t.id}`;
+    return (
+      <Fragment key={t.id}>
+        <button
+          type="button"
+          aria-current={s.tab === t.id ? 'page' : undefined}
+          aria-describedby={n > 0 ? countId : undefined}
+          onClick={() => dispatch({ type: 'tab', tab: t.id })}
+        >
+          {t.label}
+          {n > 0 && (
+            <span className="badge" aria-hidden="true">
+              {n}
+            </span>
+          )}
+        </button>
+        {n > 0 && (
+          <span className="sr-only" id={countId}>
+            {n} running
+          </span>
+        )}
+      </Fragment>
+    );
+  };
 
   return (
     <div className="app">
-      {demo && (
-        <div className="banner demo" role="status">
-          DEMO MODE: synthetic data, no AWS connection is made
-        </div>
-      )}
-      <ContextBar
-        context={s.context}
-        profiles={s.profiles}
-        signInPending={s.signIn !== null}
-        onSelect={(profile, region) => {
-          api.selectContext(profile, region).catch(fail);
-        }}
-        onSignIn={(profile) => {
-          api.signIn(profile).catch(fail);
-        }}
-        onCancelSignIn={() => {
-          api.stop('sign-in').catch(fail);
-        }}
-      />
-      <MarkerNotice patternsEmpty={s.settings?.patterns_empty === true} />
-      {s.warnings.length > 0 && (
-        <section className="warnings" aria-label="Warnings">
-          {s.warnings.map((w, i) => (
-            <p key={`${i}-${w}`} role="status">
-              {w}
-            </p>
-          ))}
-        </section>
-      )}
-      <ErrorList errors={s.errors} onDismiss={() => dispatch({ type: 'dismiss_errors' })} />
-      <nav aria-label="Screens">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            aria-current={s.tab === t.id ? 'page' : undefined}
-            onClick={() => dispatch({ type: 'tab', tab: t.id })}
-          >
-            {t.label}
-          </button>
-        ))}
-      </nav>
-      <main>
-        {s.tab === 'fleet' && (
-          <Fleet
-            fleet={s.fleet}
-            selection={s.selection}
-            blockedReason={blocked}
-            onSelect={(ids) => dispatch({ type: 'select', ids })}
-            onLoad={(refresh) => {
-              api
-                .loadFleet(refresh)
-                .then((f) => {
-                  if (f !== null) dispatch({ type: 'fleet_loaded', fleet: f });
-                })
-                .catch(fail);
-            }}
-            onOpenSessions={() => {
-              api.openSession(s.selection, null).then((r) => applyOpen(r, 'sessions'), fail);
-            }}
-          />
+      <div className="top">
+        {demo && (
+          <div className="banner demo" role="status">
+            DEMO MODE: synthetic data, no AWS connection is made
+          </div>
         )}
-        {s.tab === 'sessions' && (
-          <Terminals
-            runs={s.runs}
-            activeRun={s.activeRun}
-            onActivate={(runId) => dispatch({ type: 'active_run', runId })}
-            onStop={(runId) => {
-              api.stop(runId).catch(fail);
-            }}
-            onError={fail}
-          />
+        <ContextBar
+          context={s.context}
+          profiles={s.profiles}
+          signInPending={s.signIn !== null}
+          onSelect={(profile, region) => {
+            api.selectContext(profile, region).catch(fail);
+          }}
+          onSignIn={(profile) => {
+            api.signIn(profile).catch(fail);
+          }}
+          onCancelSignIn={() => {
+            api.stop('sign-in').catch(fail);
+          }}
+          notice={
+            <MarkerNotice
+              patternsEmpty={s.settings?.patterns_empty === true}
+              onOpenSettings={() => dispatch({ type: 'tab', tab: 'settings' })}
+            />
+          }
+        />
+        {s.warnings.length > 0 && (
+          <section className="warnings" aria-label="Warnings">
+            {s.warnings.map((w, i) => (
+              <p key={`${i}-${w}`} role="status">
+                {w}
+              </p>
+            ))}
+          </section>
         )}
-        {s.tab === 'tunnels' && (
-          <Tunnels
-            fleet={s.fleet}
-            runs={s.runs}
-            favourites={s.context === null ? [] : favourites}
-            blockedReason={blocked}
-            onOpen={(r: TunnelRequest) => {
-              api.openTunnel(r).then((res) => applyOpen(res, 'tunnels'), fail);
-            }}
-            onStop={(runId) => {
-              api.stop(runId).catch(fail);
-            }}
-            onSaveFavourite={(name, r) => {
-              api.saveFavourite(name, r).then(reloadFavourites, fail);
-            }}
-            onDeleteFavourite={(name) => {
-              api.deleteFavourite(name).then(reloadFavourites, fail);
-            }}
-          />
-        )}
-        {s.tab === 'preflight' && (
-          <Preflight
-            report={s.preflight}
-            onRecheck={() => {
-              api.preflight().then((report) => dispatch({ type: 'preflight', report }), fail);
-            }}
-          />
-        )}
-        {s.tab === 'settings' && (
-          <Settings
-            settings={s.settings}
-            onSave={(input: SettingsInput) => {
-              api
-                .setSettings(input)
-                .then((settings) => dispatch({ type: 'settings', settings }), fail);
-            }}
-          />
-        )}
-      </main>
+        <ErrorList errors={s.errors} onDismiss={() => dispatch({ type: 'dismiss_errors' })} />
+      </div>
+      <div className="body">
+        <nav aria-label="Screens" className="rail">
+          {TOP_TABS.map(railButton)}
+          <span className="rail-gap" />
+          {BOTTOM_TABS.map(railButton)}
+        </nav>
+        <main>
+          {s.tab === 'fleet' && (
+            <Fleet
+              fleet={s.fleet}
+              selection={s.selection}
+              blockedReason={blocked}
+              onSelect={(ids) => dispatch({ type: 'select', ids })}
+              onLoad={(refresh) => {
+                api
+                  .loadFleet(refresh)
+                  .then((f) => {
+                    if (f !== null) dispatch({ type: 'fleet_loaded', fleet: f });
+                  })
+                  .catch(fail);
+              }}
+              onOpenSessions={() => {
+                api.openSession(s.selection, null).then((r) => applyOpen(r, 'sessions'), fail);
+              }}
+            />
+          )}
+          {s.tab === 'sessions' && (
+            <Terminals
+              runs={s.runs}
+              activeRun={s.activeRun}
+              onActivate={(runId) => dispatch({ type: 'active_run', runId })}
+              onStop={(runId) => {
+                api.stop(runId).catch(fail);
+              }}
+              onError={fail}
+            />
+          )}
+          {s.tab === 'tunnels' && (
+            <Tunnels
+              fleet={s.fleet}
+              runs={s.runs}
+              favourites={s.context === null ? [] : favourites}
+              blockedReason={blocked}
+              onOpen={(r: TunnelRequest) => {
+                api.openTunnel(r).then((res) => applyOpen(res, 'tunnels'), fail);
+              }}
+              onStop={(runId) => {
+                api.stop(runId).catch(fail);
+              }}
+              onSaveFavourite={(name, r) => {
+                api.saveFavourite(name, r).then(reloadFavourites, fail);
+              }}
+              onDeleteFavourite={(name) => {
+                api.deleteFavourite(name).then(reloadFavourites, fail);
+              }}
+            />
+          )}
+          {s.tab === 'preflight' && (
+            <Preflight
+              report={s.preflight}
+              onRecheck={() => {
+                api.preflight().then((report) => dispatch({ type: 'preflight', report }), fail);
+              }}
+            />
+          )}
+          {s.tab === 'settings' && (
+            <Settings
+              settings={s.settings}
+              onSave={(input: SettingsInput) => {
+                api
+                  .setSettings(input)
+                  .then((settings) => dispatch({ type: 'settings', settings }), fail);
+              }}
+            />
+          )}
+        </main>
+      </div>
       {s.confirmation !== null && (
         <ConfirmDialog
           confirmation={s.confirmation}

@@ -39,12 +39,14 @@ Settings **AWS CLI path** and **plugin path** exist in `settings.toml` (section 
 
 ## 4. Context
 
-The bar at the top is always visible. It shows profile, account ID (full), region and principal ARN. Choose a profile, type a region such as `us-east-1`, press **Select context**.
+The window follows your operating system's light or dark setting (there is no switch in the app). On the left a rail lists **Fleet**, **Sessions** and **Tunnels** at the top and **Preflight** and **Settings** at the bottom. **Sessions** and **Tunnels** show a count when something is running. States (ready, not ready, unknown, starting, failed, ended) appear as a coloured chip with a symbol and the state in words.
+
+The bar at the top is always visible. Row 1 shows profile, account ID (full), region and principal ARN. Row 2 has the switcher. It shows profile, account ID (full), region and principal ARN. Choose a profile, type a region such as `us-east-1`, press **Select context**.
 
 - The backend resolves credentials with the AWS CLI, then asks AWS who you are (`sts:GetCallerIdentity`). The account and ARN shown come from that answer, not from the profile file.
 - Changing the context clears the fleet, the selection and any pending dialog.
-- A context matching a **production pattern** shows a banner with the text "PRODUCTION", warning marks and a double border. A context matching a **read-only pattern** shows "READ-ONLY context" and sessions and tunnels are disabled. Colour is never the only signal.
-- No pattern is built in. With none set, a one-time notice says nothing will be marked production. Patterns are in Settings (section 11).
+- A context matching a **production pattern** shows a red banner with the text "PRODUCTION" and warning marks, and a red edge on the context bar. A context matching a **read-only pattern** shows "READ-ONLY context" and sessions and tunnels are disabled. Colour is never the only signal.
+- No pattern is built in. With none set, a compact line at the right of the switcher row (a warning mark and the text "No production or read-only pattern set") says nothing will be marked production. **Settings** opens the patterns and **Dismiss** hides it for good. Patterns are in Settings (section 11).
 
 ## 5. Fleet
 
@@ -52,12 +54,13 @@ The bar at the top is always visible. It shows profile, account ID (full), regio
 
 - Readiness is one of ready, not ready with a cause, or unknown. Unknown appears when AWS denies `ssm:DescribeInstanceInformation`; a banner names the denied action.
 - **Search** filters by ID, name or tag (`key=value`).
+- One toolbar row above the table holds **Load fleet**, **Search**, **Open N sessions** and the node count.
 - Tick **Select** boxes, then **Open N sessions**.
 - Names, tags and errors from AWS are shown as text only.
 
 ## 6. Sessions
 
-**Open N sessions** starts an interactive shell per selected node in a terminal tab (xterm.js, backed by a pseudo-terminal). The app calls `ssm:StartSession`, passes the response to the plugin through an environment variable, and records the session in a registry. **Stop** ends it (`ssm:TerminateSession`, then the local process). Closing the app with sessions running lists them and offers **Stop all and quit** or **Cancel**.
+**Open N sessions** starts an interactive shell per selected node. The Sessions screen lists the sessions on the left (node, account and region, state, **Stop**) and shows the selected session's terminal (xterm.js, backed by a pseudo-terminal) on the right, with one tab per session above it. Switching screens and back restarts the terminal view and its earlier output is not shown (backlog B64). The app calls `ssm:StartSession`, passes the response to the plugin through an environment variable, and records the session in a registry. **Stop** ends it (`ssm:TerminateSession`, then the local process). Closing the app with sessions running lists them and offers **Stop all and quit** or **Cancel**.
 
 - A confirmation is required for more than 3 nodes (button) and for any node in a production context (typed digits, section 8).
 - The session reason field exists in the backend but the window sends none today (`ui/src/App.tsx`).
@@ -87,6 +90,7 @@ For a production context (or more than 3 nodes) the backend builds a dialog. It 
 
 - Production: type the last 4 digits of the account ID (for `123456789012`, `9012`). **Confirm** stays disabled until they match.
 - More than 3 nodes outside production: a button that names the count.
+- The production dialog has a red top edge, a PRODUCTION tag and a red **Confirm** button.
 - Keyboard: focus moves into the dialog, Tab stays inside, **Escape** cancels and focus returns to the control that opened it. Checked in a simulated browser only (`reviews/m6-accessibility.md`); a real window and a screen reader are not yet checked.
 
 ## 9. Demo mode

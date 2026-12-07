@@ -1,4 +1,5 @@
 import type { PreflightDto } from '../generated/PreflightDto';
+import { StateChip } from './StateChip';
 
 interface Props {
   report: PreflightDto | null;
@@ -8,8 +9,10 @@ interface Props {
 /** Findings with install links as text to copy. Nothing is opened or downloaded. */
 export function Preflight({ report, onRecheck }: Props) {
   return (
-    <section aria-label="Preflight">
-      <h2>Preflight</h2>
+    <section aria-label="Preflight" className="narrow">
+      <div className="screen-head">
+        <h2>Preflight</h2>
+      </div>
       {report === null ? (
         <p>Checking…</p>
       ) : (
@@ -19,15 +22,23 @@ export function Preflight({ report, onRecheck }: Props) {
             {report.plugin_version ?? 'not found'}.
           </p>
           {report.connect_allowed ? (
-            <p role="status">Preflight OK. Sessions and tunnels are enabled.</p>
+            <p role="status">
+              <StateChip state="ready">Preflight OK. Sessions and tunnels are enabled.</StateChip>
+            </p>
           ) : (
-            <p role="alert">Sessions and tunnels are disabled until these are fixed:</p>
+            <p role="alert">
+              <StateChip state="not-ready">
+                Sessions and tunnels are disabled until these are fixed:
+              </StateChip>
+            </p>
           )}
-          <ul>
+          <ul className="rows">
             {report.findings.map((f) => (
               <li key={`${f.tool}-${f.kind}`}>
-                {f.message}. Install guide (copy and open in a browser):{' '}
-                <code>{f.install_url}</code>
+                <span className="grow">
+                  {f.message}. Install guide (copy and open in a browser):{' '}
+                  <code>{f.install_url}</code>
+                </span>
                 <button
                   type="button"
                   onClick={() => {
@@ -41,9 +52,11 @@ export function Preflight({ report, onRecheck }: Props) {
           </ul>
         </>
       )}
-      <button type="button" onClick={onRecheck}>
-        Check again
-      </button>
+      <p>
+        <button type="button" onClick={onRecheck}>
+          Check again
+        </button>
+      </p>
     </section>
   );
 }

@@ -136,3 +136,16 @@ Decisions 1 to 5 of section 9 are accepted as proposed: grey and blue palette, l
 - **A. Fleet toolbar in one row.** Load fleet, Search and "Open N sessions" sit in a single row above the table, not three stacked rows (the prototype screenshots show them stacked; the implementation does not). The blocked-reason note and the node count stay on the same row, wrapping only on narrow windows.
 - **B. Marker notice is compact.** "No production or read-only pattern is set" is no longer a full-width yellow band. It becomes a compact indicator in the context bar's switcher row: a ▲ glyph with the text "No production or read-only pattern set" (muted, --fs-sm), a "Settings" link and a Dismiss button, with ole="status" as today. It stays until dismissed and never relies on colour alone (glyph and text). The existing MarkerNotice text and dismiss behaviour are kept so current tests still pass.
 - **Backlog.** The Sessions terminal losing its output on tab switch is recorded as B64 in docs/08-backlog.md and is not fixed in this PR. The in-app theme toggle is recorded as B65.
+
+## 11. Implementation notes
+Screenshots of the implemented UI in demo mode (browser e2e harness, 1280x800, both OS themes): `after-fleet-*.png`, `after-sessions-*.png`, `after-tunnels-*.png`, `after-preflight-*.png`, `after-production-*.png`, `after-confirm-production-*.png`, `after-initial-*.png`.
+Where the code differs from the proposal, and why:
+- **Sessions.** The existing e2e scenarios and unit tests read a session table (state cells, Stop buttons) and the tab strip, and must pass unchanged. The left list is therefore that table, restyled (node and account and region in the first cell, state chip, Stop under the node). The tab strip sits above the terminal.
+- **Terminal colours.** `Terminals.test.tsx` pins the exact options passed to xterm, so the `theme` option is not set. The pane background comes from `--term-bg` through CSS, and xterm keeps its default foreground.
+- **Rail counts.** The badge is `aria-hidden`; the screen-reader text "N running" is a description, so button names stay `Sessions` and `Tunnels`.
+- **Glyphs.** CSS generated content with an empty alt text (`content: '●' / ''`). Tests check each state has its own glyph.
+- **Contrast.** `src/tokens.test.ts` computes WCAG ratios for every text and background pair in both schemes.
+
+## 12. Real Windows window smoke (2026-12-07, WebView2, demo mode, freezePrototype true)
+Build: `cd ui; npm ci --ignore-scripts; npm run build`, then `cargo build -p app --features tauri/custom-protocol`. Launch with `SPICECONEX_DEMO=1` and `--remote-debugging-port=9222` (local diagnosis only), attach over CDP, reload, select the demo context, load the fleet, open a session. Screenshots: `real-window-fleet.png`, `real-window-sessions.png`. Before screenshots are `current-*.png` (browser harness, same demo data).
+Output: `{"frozen":true,"title":"AWS SpiceConex","demoBanner":1,"terminal":"SpiceConex demo session: no AWS connection is made.\n$","uncaught":[]}`. `app.exe` was stopped, and no app, e2e_host, cargo or rustc process remained.
