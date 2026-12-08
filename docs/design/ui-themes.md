@@ -1,6 +1,6 @@
 # UI themes and spacing proposal
 
-Status: PROPOSED, revision 3, 2026-12-08. Owner checkpoint: nothing here is implemented. Scope: visual layer of `ui/` (CSS, a few presentational components, one small client-side preference). No backend, command, capability, CSP or `freezePrototype` change is proposed. Builds on `docs/design/ui-visual-design.md` (approved, merged).
+Status: APPROVED by the owner on revision 3 with the changes in section 6 (2026-12-08). Implementation follows this document. Scope: visual layer of `ui/` (CSS, a few presentational components, one small client-side preference). No backend, command, capability, CSP or `freezePrototype` change is proposed. Builds on `docs/design/ui-visual-design.md` (approved, merged).
 
 Screenshots are in `docs/design/ui-themes/` (regenerated in revision 3). They were taken in demo mode with the real demo host and the real built UI inside the e2e harness conditions (the Tauri CSP read from `tauri.conf.json`, `Object.freeze(Object.prototype)` injected before the page scripts, foreign requests aborted and counted). The prototype is CSS injected into the page at run time (an inline `<style>` element, allowed by the existing `style-src 'unsafe-inline'`). No shipped file was changed and no control was weakened. The run saw 0 foreign requests and 0 console errors. The palette is shown in every shot of this table. Not previewed: motion (stills only), the bundled display font (the app has no font yet, a system font stood in), motion, and the Tunnels, Preflight and Settings screens.
 
@@ -198,3 +198,20 @@ Costs of B, accepted: the choice does not follow the user to another machine or 
 2. Approve the three themes, the names `Standard`, `Grid`, `Grid Glow` and the blue-grey palette with magenta as the secondary accent (revision 3), or push the look further or pull it back (token table and a few CSS rules).
 3. Confirm Chakra Petch from `@fontsource/chakra-petch` (OFL 1.1, three weights, about 30 KB, one new build-time dependency, see section 2.2).
 4. Approve storage B (`localStorage`) or choose A (settings file, with the larger contract change).
+
+## 6. Owner decision on revision 3 (approved with changes)
+
+Approved as proposed: the spacing proposal (section 1), the three themes, names and blue-grey palette (section 2.1), Chakra Petch from `@fontsource/chakra-petch` 5.3.1 (section 2.2, to be justified in the PR with the OFL notice), and theme storage in `localStorage` under the key `spiceconex.theme` with closed-list validation (section 3). Changes that override the prototype:
+
+1. **Buttons in Grid Glow.** Every button gets a magenta neon border and glow, with a visible hierarchy.
+   - Primary buttons (Select context, Open N sessions, tunnel Start, dialog Confirm in a non-production context, Save settings, Stop all and quit) have a filled magenta with dark text and the stronger glow.
+   - Secondary buttons (Sign in, Load fleet, Dismiss, Cancel, Stop, Save favourite and the Settings actions) have an outlined magenta border, light text and a fainter glow.
+   - The keyboard focus ring stays a separate 2 px blue ring with a 2 px offset that is always visible, so focus is never only a glow.
+   - A disabled button has no glow, a reduced fill and a muted border, in addition to the `disabled` attribute.
+   - Text on every button keeps AA contrast (new token pairs in `tokens.test.ts`: button text on the magenta fill, and light text on the dark outlined button).
+   - Safety exception: the production confirmation Confirm button keeps the red `danger` style with no magenta, and in a production context all neon (including button glow) is removed as in section 2.1. Magenta buttons never sit inside a red NotReady or production cue.
+   - In Grid (subtle) buttons keep the blue accent.
+2. **Inspector panel at 1920 px.** Human-readable labels, empty and null fields hidden, ordered by usefulness: Readiness (with the not-ready cause), ID, Name, IP address, Platform, EC2 state, Agent version, Managed (Yes or No), Tags. The cause checklist and the kind are not shown. Every value is rendered as text. The panel is a presentational component, `aria-hidden`, rendered only at 1500 px or wider.
+3. **Grid Glow must read as clearly different from Grid at 1200 px.** Stronger neon on panel, table and rail edges (rail edge and table header rule glow, double-line edge on panels), within the rules of section 2.3 and 2.4: AA, no glow on banners, context bar text or dialog text, off in a production context, motion off under `prefers-reduced-motion`.
+
+Implementation plan, in order: dependency and OFL notice (allow `OFL-1.1` in `scripts/make-notices.mjs`), `theme.ts` and the Settings selector, `themes.css`, spacing changes in `tokens.css` and `styles.css`, Fleet changes (Name tag, segmented bar, inspector), tests (contrast tokens per theme, banners present, reduced motion, storage validation, hostile-text canary, e2e width guard per theme, inspector at 1920), real-window smoke with screenshots of items 1 to 3, then the review workflow.
