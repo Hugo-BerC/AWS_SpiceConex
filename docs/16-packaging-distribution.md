@@ -46,7 +46,8 @@ Behaviour:
 - `cargo build --locked`, `npm ci --ignore-scripts`. No network fetch of code at build time other than locked registries.
 - GitHub Actions pinned by commit SHA. Runners pinned to a named image version, not `latest`.
 - `SOURCE_DATE_EPOCH` set from the release commit time. `--remap-path-prefix` for Rust paths.
-- Goal: two builds of the same commit on the same runner image produce identical binaries before signing. Bit-for-bit reproducibility across machines is a goal, not a promise. The CI job `repro-check` builds twice and compares hashes of the unsigned binary, and its result is published per release. Installer-level reproducibility (timestamps inside NSIS, DMG, deb) is not verified and may need extra flags.
+- Implemented in M7 (`release.yml`): `--locked`, `npm ci --ignore-scripts`, SHA-pinned actions, pinned tool versions, `SOURCE_DATE_EPOCH` from the commit time. Not implemented: `--remap-path-prefix` and pinning runners to a named image (`release.yml` uses `windows-latest`, `macos-latest` and `ubuntu-latest`, like `ci.yml`). Both are in the backlog (B67).
+- Goal: two builds of the same commit on the same runner image produce identical binaries before signing. Bit-for-bit reproducibility across machines is a goal, not a promise. A `repro-check` job that builds twice and compares hashes is **not implemented** in M7 (backlog B67); no reproducibility claim is made for a release. Installer-level reproducibility (timestamps inside NSIS, DMG, deb) is not verified and may need extra flags.
 
 ## 4. CI/CD
 
@@ -57,7 +58,7 @@ Workflows in `.github/workflows/` (created in M1 and M7, see `17-roadmap.md`):
 | `ci.yml` | push, pull request | 3-OS matrix: fmt, clippy `-D warnings`, Rust tests, UI lint, typecheck, Vitest, canary suite, dependency-rule check, AWS-endpoint scan, secret scan |
 | `audit.yml` | pull request, daily schedule | `cargo deny`, `cargo audit`, `npm audit` |
 | `contract-nightly.yml` | schedule | contract tests against the newest released plugin. No AWS |
-| `release.yml` | tag `v*` on an owner-approved commit | build, sign, checksum, SBOM, notices, draft GitHub release. Never publishes |
+| `release.yml` | manual `workflow_dispatch` only (no tag trigger) | per OS: build the installer with `crates/app/tauri.release.conf.json`, notices, CycloneDX SBOM, `SHA256SUMS`, asset check, upload as a workflow artifact (14 days). Optional signing in the `build-signed` job (`release` environment). Never tags, releases or publishes |
 
 Rules: minimal `permissions:` per job, no secrets on pull requests from forks, signing secrets only in the `release` environment with required reviewer, no AWS credentials anywhere. Agents and CI never merge or publish (autonomy policy item 6).
 
@@ -89,12 +90,12 @@ All of: CI green on the 3-OS matrix, audits clean or each advisory recorded with
 
 | Item | Tool and output |
 |---|---|
-| Checksums | `scripts/checksums` writes `SHA256SUMS` over all assets. The signed file or a detached signature is published |
-| SBOM | CycloneDX for Rust (`cargo-cyclonedx`) and npm (`@cyclonedx/cyclonedx-npm`), attached to the release. Tool choice and versions are confirmed at M7 (not verified) |
+| Checksums | `scripts/make-checksums.mjs <dir>` writes `SHA256SUMS` (sorted, `<sha256>  <name>`) and `--verify <dir>` fails on a changed, missing or extra file |
+| SBOM | CycloneDX 1.5 JSON: `cargo-cyclonedx` 0.5.10 (Rust, `sbom-rust.cdx.json`) and `@cyclonedx/cyclonedx-npm` 7.0.1 (production npm, `sbom-npm.cdx.json`). `scripts/check-release-assets.mjs` requires the components `tauri` and `aws-sdk-ssm`. Justification: `docs/reviews/m7-dependencies.md` |
 | Dependency audit | `cargo deny` (licences, bans, sources, advisories), `cargo audit`, `npm audit`. Allowed licence list lives in `deny.toml` |
-| Notices | `THIRD_PARTY_NOTICES` generated from `cargo about` or equivalent and npm licence data, shipped inside the installer and the repo release assets. Tool confirmed at M7 (not verified) |
+| Notices | `THIRD_PARTY_NOTICES`: `cargo-about` 0.9.3 (`about.toml`, accepted list equal to `deny.toml`, `--fail`) for Rust, `scripts/npm-licenses.mjs` for production npm packages, joined with `LICENSE` by `scripts/make-notices.mjs` (fails on a licence outside the list). Shipped inside the installer (bundle resource) and next to it in the artifact |
 | Own licence | MIT `LICENSE` included in every package |
-| Provenance | GitHub build provenance attestation where available (not verified for private or free-tier repos) |
+| Provenance | Not implemented in M7 (needs `id-token` and `attestations` write permissions, which `check-workflows.mjs` rejects without a justified exception). Backlog B67 |
 
 ## 9. Signing and notarization
 
@@ -102,11 +103,11 @@ External cost and secrets: the owner provides certificates. Agents do not buy or
 
 | Platform | Mechanism | What the owner supplies | Status |
 |---|---|---|---|
-| Windows | Authenticode signature on the installer and binary. Options: an OV or EV code-signing certificate, or a cloud signing service. Tauri guide: https://v2.tauri.app/distribute/sign/windows/ | Certificate or service account as CI secret | Not set up. Unsigned builds trigger SmartScreen warnings (not verified in detail) |
-| macOS | Developer ID Application certificate, hardened runtime, notarization with `notarytool`, staple. Tauri guide: https://v2.tauri.app/distribute/sign/macos/ | Apple Developer Program membership (paid), certificate, notarization credentials as CI secrets | Not set up |
-| Linux | Detached GPG signature over packages and `SHA256SUMS`. Repository signing is out of scope | GPG key as CI secret | Not set up |
+| Windows | Authenticode signature on the installer and binary. Options: an OV or EV code-signing certificate, or a cloud signing service. Tauri guide: https://v2.tauri.app/distribute/sign/windows/ | Certificate or service account as CI secret | Wired, not active: secrets `WINDOWS_CERTIFICATE` (base64 PFX) and `WINDOWS_CERTIFICATE_PASSWORD`; the workflow imports the PFX and passes `certificateThumbprint` through a generated overlay. Unsigned builds trigger SmartScreen warnings (not verified in detail) |
+| macOS | Developer ID Application certificate, hardened runtime, notarization with `notarytool`, staple. Tauri guide: https://v2.tauri.app/distribute/sign/macos/ | Apple Developer Program membership (paid), certificate, notarization credentials as CI secrets | Wired, not active: `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID` (names from the Tauri guide) |
+| Linux | Detached GPG signature over packages and `SHA256SUMS`. Repository signing is out of scope | GPG key as CI secret | Wired, not active: `GPG_PRIVATE_KEY`, `GPG_PASSPHRASE`; detached `.asc` per package. `SHA256SUMS` itself is not signed yet (B67) |
 
-Rules: unsigned artifacts are labelled "unsigned development build" in the release name and never published as a release candidate. Signing secrets exist only in the protected `release` environment. The updater is not enabled in the MVP (B9).
+Rules: a platform counts as signed only when all its secrets exist (the `sigcheck` step tests presence and prints no value); otherwise the installer name carries `_UNSIGNED` and `RELEASE_NOTES_UNSIGNED.txt` says it is a development build, not a release candidate. Unsigned artifacts are labelled "unsigned development build" in the release name and never published as a release candidate. Signing secrets exist only in the protected `release` environment. The updater is not enabled in the MVP (B9).
 
 ## 10. Upgrade and uninstall
 

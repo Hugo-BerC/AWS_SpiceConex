@@ -283,3 +283,8 @@ Thumbs.db
 
 # local plain-text corporate-name list for scripts/scan-docs-hygiene.mjs
 scripts/.docs-hygiene-names.local
+
+# M7 release outputs (generated, never committed)
+dist-release/
+*.cdx.json
+release/out/rust-notices.txt

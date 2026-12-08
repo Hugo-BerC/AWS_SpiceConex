@@ -1,6 +1,3 @@
 # packaging/macos
-
-macOS arm64 and x86_64 bundle, entitlements and notarization notes.
-
-Placeholder. Phase 1 contains no application code.
-
+macOS DMG (arm64 on `macos-latest`) built by `release.yml` with `cargo tauri build --bundles dmg`. Not yet exercised on a macOS host: the owner's checklist (`docs/release/m7-checklist.md`) covers it. `icon.icns` is not committed; the Tauri bundler derives it from the PNG icons (check on first macOS build).
+Signing and notarization (optional, `release` environment): `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`. Without all of them the DMG is named `..._UNSIGNED.dmg`. An Intel build is a backlog item (B67).
