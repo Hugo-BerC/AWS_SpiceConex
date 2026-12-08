@@ -1,0 +1,513 @@
+/* Optional themes (docs/design/ui-themes.md). Standard is the base in tokens.css and styles.css.
+ * Grid and Grid Glow are selected by a class on <html> (src/theme.ts). Original work: CSS and
+ * generated content only, one bundled OFL font, no remote resource, no image.
+ * Rules that hold for both: banners and the context bar never get a texture, bracket or animation,
+ * only the red banner edge glow (Grid Glow); text keeps its flat contrast; every animation sits in
+ * the no-preference block; production removes the blue and magenta neon (class is-production). */
+html.theme-grid {
+  color-scheme: dark;
+  --bg: #0c1018;
+  --surface: #121823;
+  --surface-2: #19212f;
+  --border: #263247;
+  --border-strong: #6a7fa3;
+  --text: #dce3ef;
+  --muted: #9fadc4;
+  --accent: #7a9cff;
+  --accent-fg: #0a1020;
+  --accent-soft: #1b2a52;
+  --mag: #ff5ac8;
+  --mag-fg: #1a0a1c;
+  --ok: #7fd0a0;
+  --ok-soft: #12261d;
+  --warn: #f0b94d;
+  --warn-soft: #2e2410;
+  --bad: #ff7d68;
+  --bad-soft: #3a1914;
+  --neutral: #9fadc4;
+  --neutral-soft: #19212f;
+  --prod: #b3202e;
+  --prod-fg: #ffffff;
+  --demo: #1f5a8c;
+  --demo-fg: #ffffff;
+  --ro: #3d4b5c;
+  --ro-fg: #ffffff;
+  --term-bg: #05080e;
+  --term-fg: #d9e2f2;
+  --ng: 122 156 255;
+  --shadow: 0 12px 32px rgb(0 0 0 / 0.6);
+  --backdrop: rgb(0 0 0 / 0.65);
+  --edge: 0 0 0 1px rgb(var(--ng) / 0.18), 0 0 8px rgb(var(--ng) / 0.12);
+  --focus-glow: 0 0 8px rgb(var(--ng) / 0.35);
+  --navglow: 0 0 8px rgb(var(--ng) / 0.18);
+  --tag-c: var(--accent);
+  --idx-c: var(--mag);
+  --font-head: 'Chakra Petch', var(--font-ui);
+}
+html.theme-grid-glow {
+  color-scheme: dark;
+  --bg: #070a12;
+  --surface: #0c1220;
+  --surface-2: #131b2e;
+  --border: #263247;
+  --border-strong: #7a8fba;
+  --text: #e6ecf8;
+  --muted: #a9b6cf;
+  --accent: #8fb0ff;
+  --accent-fg: #07102a;
+  --accent-soft: #1c2c5c;
+  --mag: #ff6fd0;
+  --mag-fg: #1a0a1c;
+  --ok: #88dcaa;
+  --ok-soft: #0f2a1c;
+  --warn: #ffc457;
+  --warn-soft: #2a2008;
+  --bad: #ff8570;
+  --bad-soft: #3d1a14;
+  --neutral: #a9b6cf;
+  --neutral-soft: #131b2e;
+  --prod: #b3202e;
+  --prod-fg: #ffffff;
+  --demo: #1f5a8c;
+  --demo-fg: #ffffff;
+  --ro: #3d4b5c;
+  --ro-fg: #ffffff;
+  --term-bg: #05080e;
+  --term-fg: #d9e2f2;
+  --ng: 143 176 255;
+  --shadow: 0 12px 32px rgb(0 0 0 / 0.65);
+  --backdrop: rgb(0 0 0 / 0.65);
+  --edge:
+    0 0 0 1px rgb(var(--ng) / 0.5), 0 0 0 4px var(--bg), 0 0 0 5px rgb(var(--ng) / 0.28),
+    -3px -3px 16px rgb(var(--ng) / 0.3), 3px 3px 16px rgb(255 111 208 / 0.24);
+  --focus-glow: 0 0 14px rgb(var(--ng) / 0.6), 0 0 22px rgb(255 111 208 / 0.25);
+  --navglow: 0 0 14px rgb(var(--ng) / 0.4), inset 0 0 12px rgb(var(--ng) / 0.18);
+  --pri: var(--mag);
+  --pri-fg: var(--mag-fg);
+  --btn-line: var(--mag);
+  --btn-glow: 0 0 14px rgb(255 111 208 / 0.55);
+  --btn-glow-2: 0 0 8px rgb(255 111 208 / 0.25);
+  --red-glow: 0 0 12px rgb(255 40 40 / 0.55);
+  --chip-glow: 0 0 6px rgb(255 90 60 / 0.35);
+  --tag-c: var(--mag);
+  --idx-c: var(--mag);
+  --font-head: 'Chakra Petch', var(--font-ui);
+}
+/* Production: the blue and magenta neon is removed so the red cues dominate. */
+html.theme-grid .app.is-production,
+html.theme-grid-glow .app.is-production {
+  --edge: none;
+  --focus-glow: none;
+  --navglow: none;
+  --pri: var(--accent);
+  --pri-fg: var(--accent-fg);
+  --btn-line: var(--border-strong);
+  --btn-glow: none;
+  --btn-glow-2: none;
+  --tag-c: var(--accent);
+  --idx-c: var(--accent);
+}
+
+/* Shared Grid look */
+html.theme-grid body,
+html.theme-grid-glow body {
+  background: var(--bg);
+}
+html.theme-grid h2,
+html.theme-grid h3,
+html.theme-grid th,
+html.theme-grid legend,
+html.theme-grid .rail button,
+html.theme-grid button,
+html.theme-grid .context-facts dt,
+html.theme-grid .defs dt,
+html.theme-grid label,
+html.theme-grid-glow h2,
+html.theme-grid-glow h3,
+html.theme-grid-glow th,
+html.theme-grid-glow legend,
+html.theme-grid-glow .rail button,
+html.theme-grid-glow button,
+html.theme-grid-glow .context-facts dt,
+html.theme-grid-glow .defs dt,
+html.theme-grid-glow label {
+  font-family: var(--font-head);
+}
+html.theme-grid label > input,
+html.theme-grid label > select,
+html.theme-grid label > textarea,
+html.theme-grid-glow label > input,
+html.theme-grid-glow label > select,
+html.theme-grid-glow label > textarea {
+  font-family: var(--font-ui);
+}
+html.theme-grid button,
+html.theme-grid input:not([type='checkbox']):not([type='radio']),
+html.theme-grid select,
+html.theme-grid textarea,
+html.theme-grid-glow button,
+html.theme-grid-glow input:not([type='checkbox']):not([type='radio']),
+html.theme-grid-glow select,
+html.theme-grid-glow textarea {
+  border-radius: 0;
+}
+html.theme-grid .table-wrap,
+html.theme-grid .sessions-list,
+html.theme-grid .card,
+html.theme-grid .rows,
+html.theme-grid .fav-list,
+html.theme-grid .inspector,
+html.theme-grid .dialog,
+html.theme-grid .appearance,
+html.theme-grid-glow .table-wrap,
+html.theme-grid-glow .sessions-list,
+html.theme-grid-glow .card,
+html.theme-grid-glow .rows,
+html.theme-grid-glow .fav-list,
+html.theme-grid-glow .inspector,
+html.theme-grid-glow .dialog,
+html.theme-grid-glow .appearance {
+  border-radius: 0;
+  border-color: var(--border-strong);
+  box-shadow: var(--edge);
+}
+html.theme-grid .sessions-list,
+html.theme-grid .card,
+html.theme-grid .inspector,
+html.theme-grid .fav-list,
+html.theme-grid-glow .sessions-list,
+html.theme-grid-glow .card,
+html.theme-grid-glow .inspector,
+html.theme-grid-glow .fav-list {
+  outline: 1px dashed var(--border);
+  outline-offset: -5px;
+}
+html.theme-grid .dialog,
+html.theme-grid-glow .dialog {
+  border-radius: 0;
+  box-shadow:
+    0 0 0 100vmax var(--backdrop),
+    var(--shadow);
+}
+html.theme-grid .dialog-body,
+html.theme-grid-glow .dialog-body {
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+html.theme-grid h3::before,
+html.theme-grid .dialog-head h2::before,
+html.theme-grid-glow h3::before,
+html.theme-grid-glow .dialog-head h2::before {
+  content: '[ ';
+  content: '[ ' / '';
+  color: var(--tag-c);
+}
+html.theme-grid h3::after,
+html.theme-grid .dialog-head h2::after,
+html.theme-grid-glow h3::after,
+html.theme-grid-glow .dialog-head h2::after {
+  content: ' ]';
+  content: ' ]' / '';
+  color: var(--tag-c);
+}
+/* Navigation: numbered, accent edge, faint glow */
+html.theme-grid .rail,
+html.theme-grid-glow .rail {
+  counter-reset: nav;
+  border-right-color: var(--border-strong);
+  background-image: linear-gradient(180deg, rgb(var(--ng) / 0.06), transparent 40%);
+}
+html.theme-grid .rail button,
+html.theme-grid-glow .rail button {
+  justify-content: flex-start;
+  border-radius: 0;
+  border-left-width: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+html.theme-grid .rail button::before,
+html.theme-grid-glow .rail button::before {
+  counter-increment: nav;
+  content: counter(nav, decimal-leading-zero);
+  content: counter(nav, decimal-leading-zero) / '';
+  margin-right: var(--sp-2);
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+html.theme-grid .rail button[aria-current='page']::before,
+html.theme-grid-glow .rail button[aria-current='page']::before {
+  color: var(--idx-c);
+}
+html.theme-grid .rail button[aria-current='page'],
+html.theme-grid-glow .rail button[aria-current='page'] {
+  box-shadow: var(--navglow);
+}
+html.theme-grid .rail .badge,
+html.theme-grid-glow .rail .badge {
+  margin-left: auto;
+  border-radius: 0;
+}
+/* Context bar: tag and tick rule, no glow behind text */
+html.theme-grid .context-facts::before,
+html.theme-grid-glow .context-facts::before {
+  content: 'SYS // CONTEXT';
+  content: 'SYS // CONTEXT' / '';
+  align-self: center;
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--tag-c);
+  color: var(--tag-c);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  letter-spacing: 0.08em;
+}
+html.theme-grid .context-bar::after,
+html.theme-grid-glow .context-bar::after {
+  content: '';
+  display: block;
+  flex: 0 0 100%;
+  height: 6px;
+  background: repeating-linear-gradient(90deg, var(--border-strong) 0 1px, transparent 1px 8px)
+    bottom / 100% 4px no-repeat;
+  opacity: 0.6;
+  pointer-events: none;
+}
+/* Screens: bracket corner markers and a dot grid */
+html.theme-grid main,
+html.theme-grid-glow main {
+  background-image: radial-gradient(rgb(var(--ng) / 0.12) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+html.theme-grid-glow main {
+  background-image:
+    repeating-linear-gradient(0deg, rgb(255 255 255 / 0.025) 0 1px, transparent 1px 3px),
+    radial-gradient(rgb(var(--ng) / 0.12) 1px, transparent 1px);
+  background-size:
+    100% 3px,
+    16px 16px;
+}
+html.theme-grid main > section,
+html.theme-grid-glow main > section {
+  position: relative;
+}
+html.theme-grid main > section::after,
+html.theme-grid-glow main > section::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  pointer-events: none;
+  --b: linear-gradient(var(--tag-c), var(--tag-c));
+  background:
+    var(--b) top left / 12px 1px no-repeat,
+    var(--b) top left / 1px 12px no-repeat,
+    var(--b) top right / 12px 1px no-repeat,
+    var(--b) top right / 1px 12px no-repeat,
+    var(--b) bottom left / 12px 1px no-repeat,
+    var(--b) bottom left / 1px 12px no-repeat,
+    var(--b) bottom right / 12px 1px no-repeat,
+    var(--b) bottom right / 1px 12px no-repeat;
+}
+html.theme-grid .app.is-production main > section::after,
+html.theme-grid-glow .app.is-production main > section::after {
+  opacity: 0.35;
+}
+/* Tables: tick ruler and accent rule on the header, selected edge */
+html.theme-grid th,
+html.theme-grid-glow th {
+  background-image: repeating-linear-gradient(
+    90deg,
+    var(--border-strong) 0 1px,
+    transparent 1px 8px
+  );
+  background-size: 100% 4px;
+  background-position: bottom;
+  background-repeat: no-repeat;
+  border-bottom: 2px solid var(--accent);
+  letter-spacing: 0.08em;
+}
+html.theme-grid tbody tr.selected td:first-child,
+html.theme-grid-glow tbody tr.selected td:first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+html.theme-grid .toolbar,
+html.theme-grid-glow .toolbar {
+  padding-bottom: var(--sp-2);
+  border-bottom: 1px dashed var(--border);
+}
+html.theme-grid .toolbar .count,
+html.theme-grid-glow .toolbar .count {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+html.theme-grid .meter,
+html.theme-grid-glow .meter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  align-self: center;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.meter-bar {
+  display: inline-flex;
+  gap: 2px;
+}
+.seg {
+  width: 6px;
+  height: 10px;
+  background: var(--bad);
+  opacity: 0.55;
+}
+.seg.on {
+  background: var(--ok);
+  opacity: 1;
+}
+@media (max-width: 1000px) {
+  html.theme-grid .meter,
+  html.theme-grid-glow .meter {
+    display: none;
+  }
+}
+/* Chips: angled in Grid, glowing in Grid Glow. Glyph and text are unchanged. */
+html.theme-grid .chip {
+  border-radius: 0;
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+  padding: 0 12px;
+}
+html.theme-grid-glow .chip {
+  border-radius: 2px;
+}
+html.theme-grid-glow .chip[data-state='not-ready'],
+html.theme-grid-glow .chip[data-state='failed'] {
+  box-shadow: var(--chip-glow);
+}
+html.theme-grid .tag,
+html.theme-grid-glow .tag {
+  border-radius: 0;
+}
+/* Buttons */
+html.theme-grid button:not(.link) {
+  border-color: var(--border-strong);
+}
+html.theme-grid button.primary {
+  border-color: var(--accent);
+  box-shadow: 0 0 8px rgb(var(--ng) / 0.3);
+}
+html.theme-grid .app.is-production button.primary {
+  box-shadow: none;
+}
+html.theme-grid-glow button:not(.link):not(.primary):not(.danger):not(:disabled) {
+  border-color: var(--btn-line);
+  box-shadow: var(--btn-glow-2);
+}
+html.theme-grid button:disabled,
+html.theme-grid-glow button:disabled {
+  background: var(--surface-2);
+  border-color: var(--border);
+  box-shadow: none;
+}
+html.theme-grid button:focus-visible:not(.link),
+html.theme-grid-glow button:focus-visible:not(.link) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  box-shadow: var(--focus-glow);
+}
+/* Red neon (Grid Glow only): edge glow outside the box, never over banner, chip or dialog text. */
+html.theme-grid-glow .banner.production {
+  box-shadow: 0 6px 12px -4px rgb(255 40 40 / 0.6);
+}
+html.theme-grid-glow .context-bar.production-frame {
+  box-shadow:
+    inset 4px 0 0 var(--prod),
+    0 4px 10px -2px rgb(255 40 40 / 0.6);
+}
+html.theme-grid-glow .prod-tag {
+  box-shadow: var(--red-glow);
+}
+html.theme-grid-glow .errors {
+  box-shadow: inset 0 0 0 1px rgb(255 90 60 / 0.5);
+}
+/* Safety banners: flat, never textured or bracketed. */
+html.theme-grid .banner.demo,
+html.theme-grid .banner.read-only,
+html.theme-grid-glow .banner.demo,
+html.theme-grid-glow .banner.read-only {
+  box-shadow: none;
+}
+/* Motion: only here, only when the user has no reduced-motion preference. Every loop is 2.4 s or
+ * longer and changes shadow strength or glyph opacity by at most half. Nothing moves. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes nav-pulse {
+    50% {
+      box-shadow:
+        0 0 6px rgb(var(--ng) / 0.2),
+        inset 0 0 6px rgb(var(--ng) / 0.1);
+    }
+  }
+  @keyframes focus-pulse {
+    50% {
+      box-shadow: 0 0 8px rgb(var(--ng) / 0.3);
+    }
+  }
+  @keyframes glyph-pulse {
+    50% {
+      opacity: 0.5;
+    }
+  }
+  @keyframes dialog-in {
+    from {
+      opacity: 0;
+    }
+  }
+  html.theme-grid-glow .rail button[aria-current='page'] {
+    animation: nav-pulse 4s ease-in-out infinite;
+  }
+  html.theme-grid-glow button:focus-visible:not(.link),
+  html.theme-grid-glow input:focus-visible,
+  html.theme-grid-glow select:focus-visible,
+  html.theme-grid-glow textarea:focus-visible {
+    animation: focus-pulse 3.2s ease-in-out infinite;
+  }
+  html.theme-grid-glow .chip[data-state='ready']::before,
+  html.theme-grid-glow .chip[data-state='starting']::before {
+    animation: glyph-pulse 2.4s ease-in-out infinite;
+  }
+  html.theme-grid-glow .app:not(.is-production) .dialog {
+    animation: dialog-in 120ms ease-out 1;
+  }
+  html.theme-grid-glow button {
+    transition:
+      background-color 150ms,
+      box-shadow 150ms;
+  }
+  html.theme-grid-glow .app.is-production .rail button[aria-current='page'],
+  html.theme-grid-glow .app.is-production :focus-visible,
+  html.theme-grid-glow .app.is-production button.danger,
+  html.theme-grid-glow .banner.production,
+  html.theme-grid-glow .context-bar.production-frame,
+  html.theme-grid-glow button.danger {
+    animation: none;
+    transition: none;
+  }
+}
+/* High contrast: system colours, no glow, texture or generated frames */
+@media (forced-colors: active) {
+  html.theme-grid *,
+  html.theme-grid-glow * {
+    box-shadow: none !important;
+    background-image: none !important;
+    animation: none !important;
+    transition: none !important;
+    clip-path: none;
+  }
+  html.theme-grid main > section::after,
+  html.theme-grid-glow main > section::after,
+  html.theme-grid .context-bar::after,
+  html.theme-grid-glow .context-bar::after {
+    display: none;
+  }
+}

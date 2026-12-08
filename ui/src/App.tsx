@@ -110,7 +110,7 @@ export default function App() {
   };
 
   return (
-    <div className="app">
+    <div className={s.context?.production === true ? 'app is-production' : 'app'}>
       <div className="top">
         {demo && (
           <div className="banner demo" role="status">

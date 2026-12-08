@@ -10,6 +10,12 @@ export const ALLOWED = [
   'MIT', 'Apache-2.0', 'Apache-2.0 WITH LLVM-exception', 'BSD-2-Clause', 'BSD-3-Clause', 'ISC',
   'Unicode-3.0', 'Unicode-DFS-2016', 'Zlib', 'CC0-1.0', 'MPL-2.0', '0BSD', 'BlueOak-1.0.0',
 ];
+// Owner-approved single exception (UI themes, 2026-12-08): the bundled Chakra Petch font is SIL OFL-1.1.
+// OFL-1.1 is NOT in the general allow list, so any other package with that licence still fails.
+export const PACKAGE_EXCEPTIONS = { '@fontsource/chakra-petch': 'OFL-1.1' };
+export function packageAllowed(p) {
+  return licenceAllowed(p.license) || PACKAGE_EXCEPTIONS[p.name] === p.license;
+}
 // A licence expression is allowed when every OR alternative group has at least one allowed id
 // (AND terms must all be allowed). Parentheses are stripped; this is a conservative flat parse.
 export function licenceAllowed(expr) {
@@ -35,7 +41,7 @@ function main() {
     process.exit(2);
   }
   const npm = npmProdPackages(join(root, 'ui'));
-  const bad = npm.filter((p) => !licenceAllowed(p.license));
+  const bad = npm.filter((p) => !packageAllowed(p));
   if (bad.length) {
     for (const p of bad) console.error(`disallowed licence: ${p.name}@${p.version} (${p.license})`);
     process.exit(1);

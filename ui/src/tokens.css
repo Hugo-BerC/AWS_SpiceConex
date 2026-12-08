@@ -21,14 +21,24 @@
   --sp-3: 12px;
   --sp-4: 16px;
   --sp-5: 24px;
-  --control-h: 28px;
+  --control-h: 32px;
+  --row-h: 32px;
   --rail-w: 176px;
+  --pri: var(--accent);
+  --pri-fg: var(--accent-fg);
+  --edge: none;
+  --focus-glow: none;
+  --navglow: none;
+  --btn-glow: none;
+  --btn-glow-2: none;
+  --red-glow: none;
+  --chip-glow: none;
 
   --bg: #f4f5f7;
   --surface: #ffffff;
   --surface-2: #eceef2;
   --border: #d3d8e0;
-  --border-strong: #aab2bf;
+  --border-strong: #767f8d;
   --text: #1a1e25;
   --muted: #4b5463;
   --accent: #1d5fbf;
@@ -60,7 +70,7 @@
     --surface: #171b21;
     --surface-2: #202630;
     --border: #2f3744;
-    --border-strong: #4a5566;
+    --border-strong: #6b7a90;
     --text: #e4e8ee;
     --muted: #a2acba;
     --accent: #7db0ff;
@@ -84,5 +94,25 @@
     --term-fg: #d7dce4;
     --shadow: 0 12px 32px rgb(0 0 0 / 0.6);
     --backdrop: rgb(0 0 0 / 0.6);
+  }
+}
+
+/* Spacing by window size (docs/design/ui-themes.md section 1.2). */
+@media (max-width: 1000px) {
+  :root {
+    --rail-w: 132px;
+  }
+}
+@media (max-height: 700px) {
+  :root {
+    --control-h: 28px;
+    --row-h: 28px;
+  }
+}
+@media (min-width: 1600px) {
+  :root {
+    --rail-w: 200px;
+    --fs-md: 0.875rem;
+    --fs-code: 0.8125rem;
   }
 }
