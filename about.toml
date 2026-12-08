@@ -1,0 +1,16 @@
+# cargo-about configuration for THIRD_PARTY_NOTICES (M7). Accepted licences mirror deny.toml [licenses].allow.
+accepted = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "Zlib",
+    "CC0-1.0",
+    "MPL-2.0",
+]
+ignore-dev-dependencies = true
+ignore-build-dependencies = false
