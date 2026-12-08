@@ -320,8 +320,8 @@ export const scenarios = {
       const id = env.ready[1];
       await page.getByLabel(`Select ${id}`).check();
       const open = page.getByRole('button', { name: /^Open \d+ sessions?$/ });
-      await open.focus(); // WebKit does not focus a button on click; the dialog restores focus to the keyboard opener.
-      await open.click();
+      await open.focus(); // WebKit does not focus a button on mouse click, so open it from the keyboard.
+      await page.keyboard.press('Enter');
       const dialog = page.getByRole('dialog');
       await dialog.waitFor({ timeout: SHORT });
       const confirm = dialog.getByRole('button', { name: 'Confirm', exact: true });
