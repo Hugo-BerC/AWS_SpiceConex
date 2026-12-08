@@ -87,7 +87,7 @@ jobs:
         run: npm audit --audit-level=high
 
       - name: script tests
-        run: node --test "scripts/*.test.mjs"
+        run: node --test "scripts/*.test.mjs" tests/smoke/*.test.mjs
       - name: dependency rule
         run: node scripts/check-deps.mjs
       - name: aws endpoint scan
@@ -96,6 +96,8 @@ jobs:
         run: node scripts/check-workflows.mjs
       - name: docs hygiene scan
         run: node scripts/scan-docs-hygiene.mjs
+      - name: secret scan
+        run: node scripts/scan-secrets.mjs
 
       - name: Playwright browsers (S2)
         if: runner.os != 'Windows'

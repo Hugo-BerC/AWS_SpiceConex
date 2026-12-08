@@ -61,6 +61,7 @@ Done when:
 - Accessibility check of the context bar and confirmation dialogs (colour is never the only signal).
 
 ## M7. CI, packaging and release candidate (spec `release-packaging`, prompt 05)
+Status (2026-12-08): implemented on branch `feat/m7-ci-packaging-release`, not merged. CI layer, build-only `release.yml` with SBOM, notices, checksums and optional signing, and the smoke script exist. Windows installer smoke passed locally. macOS and Linux installers, signing, and criteria 15 and 16 are owner items (`release/m7-checklist.md`). Nothing was tagged, released or published.
 
 Done when:
 - `ci.yml`, `audit.yml`, `contract-nightly.yml`, `release.yml` exist, parse and lint. Scans fail on seeded violations.
@@ -81,8 +82,8 @@ Non-blocking review findings go to `08-backlog.md`, which is also the product ba
 | Choose TypeScript type generator (`ts-rs` or `specta`) | `10-architecture.md` section 12 | M1 |
 | Windows file ACL approach for owner-only files | `15-testing-strategy.md` | M2 |
 | Choose e2e driver | `15-testing-strategy.md` | M1 spikes |
-| Confirm SBOM and notices tools | `16-packaging-distribution.md` | M7 |
+| Confirm SBOM and notices tools | `16-packaging-distribution.md` | M7 (done: `cargo-cyclonedx` 0.5.10, `@cyclonedx/cyclonedx-npm` 7.0.1, `cargo-about` 0.9.3, `docs/reviews/m7-dependencies.md`) |
 | Review AWS CLI v2 third-party licences before any bundling | `16-packaging-distribution.md` | only if B15 starts |
-| Installer-level reproducibility flags | `16-packaging-distribution.md` | M7 |
+| Installer-level reproducibility flags | `16-packaging-distribution.md` | M7 (partly done: `SOURCE_DATE_EPOCH` set in `release.yml`; byte-identical check, runner pinning and path remapping moved to B67) |
 | Terminal prefix-key policy | `10-architecture.md` | M3 |
-| macOS Intel runner availability | `16-packaging-distribution.md` | M7 |
+| macOS Intel runner availability | `16-packaging-distribution.md` | M7 (done: `macos-15-intel` exists, not built yet, B67) |

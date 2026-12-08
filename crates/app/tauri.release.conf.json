@@ -1,0 +1,22 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "publisher": "SpiceConex contributors",
+    "shortDescription": "Connect and tunnel to AWS instances through Session Manager",
+    "longDescription": "SpiceConex opens interactive sessions and tunnels to AWS Systems Manager managed nodes in an explicit account and region context, with a local audit log.",
+    "category": "DeveloperTool",
+    "license": "MIT",
+    "licenseFile": "../../LICENSE",
+    "resources": {
+      "../../LICENSE": "LICENSE",
+      "../../release/out/THIRD_PARTY_NOTICES": "THIRD_PARTY_NOTICES"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
+  }
+}
