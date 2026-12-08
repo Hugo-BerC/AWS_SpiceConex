@@ -87,7 +87,7 @@ jobs:
         run: npm audit --audit-level=high
 
       - name: script tests
-        run: node --test "scripts/*.test.mjs"
+        run: node --test "scripts/*.test.mjs" tests/smoke/*.test.mjs
       - name: dependency rule
         run: node scripts/check-deps.mjs
       - name: aws endpoint scan

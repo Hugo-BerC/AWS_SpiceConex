@@ -37,7 +37,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm file
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm file xvfb
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -148,9 +148,9 @@ jobs:
           cp release/out/THIRD_PARTY_NOTICES dist-release/THIRD_PARTY_NOTICES
           node scripts/make-checksums.mjs dist-release
           node scripts/check-release-assets.mjs dist-release
-      # tests/smoke/run.mjs is added by M7 FEAT-003. The step is skipped until that file exists.
+      # Installs the staged installer into a temp per-user location, runs --self-check, launches the demo
+      # window (xvfb on Linux), uninstalls. Needs no secrets and no network.
       - name: Installer smoke test
-        if: ${{ hashFiles('tests/smoke/run.mjs') != '' }}
         run: node tests/smoke/run.mjs dist-release
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -183,7 +183,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm file
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm file xvfb
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -293,9 +293,9 @@ jobs:
           cp release/out/THIRD_PARTY_NOTICES dist-release/THIRD_PARTY_NOTICES
           node scripts/make-checksums.mjs dist-release
           node scripts/check-release-assets.mjs dist-release
-      # tests/smoke/run.mjs is added by M7 FEAT-003. The step is skipped until that file exists.
+      # Installs the staged installer into a temp per-user location, runs --self-check, launches the demo
+      # window (xvfb on Linux), uninstalls. Needs no secrets and no network.
       - name: Installer smoke test
-        if: ${{ hashFiles('tests/smoke/run.mjs') != '' }}
         run: node tests/smoke/run.mjs dist-release
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
