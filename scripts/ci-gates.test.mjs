@@ -28,3 +28,26 @@ test('ci_matrix_has_three_operating_systems', () => {
 test('ci_default_permissions_are_contents_read', () => {
   assert.match(ci, /^permissions:\n {2}contents: read\n/m);
 });
+
+const read = (f) => readFileSync(join(root, '.github', 'workflows', f), 'utf8').replace(/\r\n/g, '\n');
+const audit = read('audit.yml');
+for (const [name, line] of [
+  ['cargo deny', 'cargo deny check'],
+  ['cargo audit', 'cargo audit'],
+  ['npm audit', 'npm audit --audit-level=high'],
+  ['npm ci without scripts', 'npm ci --ignore-scripts'],
+]) {
+  test(`audit_runs_gate: ${name}`, () => {
+    assert.ok(audit.split('\n').some((l) => l.trim() === `run: ${line}`), `audit.yml lacks "run: ${line}"`);
+  });
+}
+test('audit_runs_daily', () => {
+  assert.match(audit, /^ {2}schedule:\n {4}- cron: /m);
+});
+test('ci_keeps_the_secret_scan_step', () => {
+  assert.ok(ci.split('\n').some((l) => l.trim() === 'run: node scripts/scan-secrets.mjs'));
+});
+test('ci_keeps_all_pre_existing_gates', () => {
+  assert.equal(gates.length, 8);
+  for (const [, line] of gates) assert.ok(ci.includes(`run: ${line}`));
+});

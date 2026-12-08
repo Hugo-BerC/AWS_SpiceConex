@@ -1,0 +1,42 @@
+name: release
+
+# Build-only skeleton (M7 FEAT-001). It can only be started by hand: there is no tag trigger, so
+# pushing a tag cannot start a release. It publishes nothing: artifacts stay in the workflow run.
+on:
+  workflow_dispatch:
+    inputs:
+      sign:
+        description: Sign the installers (needs the release environment and its approval)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # FEAT-002 replaces this placeholder with the real build steps (scripts added there).
+      - name: build placeholder
+        run: echo "release build steps are added by FEAT-002"
+      - name: stage placeholder artifact
+        shell: bash
+        run: |
+          mkdir -p dist-release
+          echo "placeholder" > dist-release/placeholder.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ runner.os }}
+          path: dist-release/
+          if-no-files-found: error
+          retention-days: 7

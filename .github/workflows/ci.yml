@@ -96,6 +96,8 @@ jobs:
         run: node scripts/check-workflows.mjs
       - name: docs hygiene scan
         run: node scripts/scan-docs-hygiene.mjs
+      - name: secret scan
+        run: node scripts/scan-secrets.mjs
 
       - name: Playwright browsers (S2)
         if: runner.os != 'Windows'
