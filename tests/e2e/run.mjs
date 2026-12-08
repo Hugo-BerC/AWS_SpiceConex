@@ -55,7 +55,7 @@ async function newEnv(browser, name, settingsToml) {
   const hostMs = Date.now() - began;
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
-  const env = { name, dataDir, host, page, context, consoleErrors: [], foreignRequests: [], failures: [], appRequests: 0, expectAudit: [], calls: [], t0: Date.now() };
+  const env = { name, dataDir, host, page, context, consoleErrors: [], foreignRequests: [], failures: [], appRequests: 0, expectAudit: [], calls: [], navigations: [], t0: Date.now() };
   const csp = cspHeader();
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
@@ -87,6 +87,10 @@ async function newEnv(browser, name, settingsToml) {
   });
   page.on('pageerror', (e) => env.consoleErrors.push(String(e.message).slice(0, 200)));
   page.on('crash', () => env.consoleErrors.push('page crashed'));
+  // B66: main-frame documents committed (1 expected). A second one would replace the page under the driver.
+  page.on('framenavigated', (f) => {
+    if (f === page.mainFrame()) env.navigations.push(`${Date.now() - env.t0}:${f.url().slice(0, 60)}`);
+  });
   // B66: timeline of every backend call (start and end, ms since the environment began), printed on failure.
   await page.exposeFunction('__e2eInvoke', (cmd, args) => {
     const call = { cmd, start: Date.now() - env.t0, end: null };
@@ -115,7 +119,7 @@ async function newEnv(browser, name, settingsToml) {
     const navMs = Date.now() - env.t0;
     await startupAnswered(env, deadline);
     // B66: start-up phases, printed on every run so a slow runner shows where the time went.
-    out(`env ${name} ready: host ${hostMs} ms, then page ${pageMs}, loaded ${gotoMs}, navigation ${navMs}, start-up calls ${Date.now() - env.t0} ms`);
+    out(`env ${name} ready: host ${hostMs} ms, then page ${pageMs}, loaded ${gotoMs}, navigation ${navMs}, start-up calls ${Date.now() - env.t0} ms (${env.calls.map((c) => `${c.cmd}@${c.start}-${c.end}`).join(' ')}) documents ${env.navigations.join(',')}`);
   } catch (e) {
     // B60: a blank page is the symptom of a start-up exception. Say which one.
     const calls = env.calls.map((c) => `${c.cmd}@${c.start}-${c.end ?? 'pending'}`).join(' ') || 'none';
@@ -142,7 +146,7 @@ async function startupAnswered(env, deadline) {
 async function diagnose(env, name) {
   const age = Date.now() - env.t0;
   out(`  diag env=${env.name} age=${age} ms calls=${env.calls.map((c) => `${c.cmd}@${c.start}-${c.end ?? 'pending'}`).join(' ')}`);
-  out(`  diag host events=${env.host.events.map((e) => e.event).slice(-12).join(',')} foreign requests=${env.foreignRequests.length} exited=${env.host.child.exitCode}`);
+  out(`  diag host events=${env.host.events.map((e) => e.event).slice(-12).join(',')} foreign requests=${env.foreignRequests.length} navigations=${env.navigations.join(',')} exited=${env.host.child.exitCode}`);
   out(`  diag console errors (${env.consoleErrors.length}): ${env.consoleErrors.join(' | ') || 'none'}`);
   // A hung page would also hang this evaluate, so it gets its own 5 s limit.
   const hung = new Promise((r) => setTimeout(() => r('unavailable: page did not answer within 5000 ms'), 5000));
