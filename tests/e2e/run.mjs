@@ -112,9 +112,12 @@ async function newEnv(browser, name, settingsToml) {
   // TEMPORARY B66 probe: when each execution context appears, when frames are produced, when the
   // main world sees the nav, and when a trivial utility-world locator answers.
   const ctxLog = [];
-  const cdp = await context.newCDPSession(page);
-  cdp.on('Runtime.executionContextCreated', (e) => ctxLog.push(`${Date.now() - env.t0}:${e.context.name || (e.context.auxData?.isDefault ? 'main' : 'other')}`));
-  await cdp.send('Runtime.enable');
+  const chromeTrace = browser.startTracing !== undefined && process.platform === 'win32' && name === 'a';
+  if (chromeTrace) {
+    await browser.startTracing(page, {
+      categories: ['-*', 'toplevel', 'devtools.timeline', 'disabled-by-default-devtools.timeline', 'disabled-by-default-devtools.timeline.frame', 'v8.execute', 'blink.user_timing', 'gpu', 'viz', 'ipc', 'mojom', 'renderer.scheduler', 'cc', 'benchmark'],
+    });
+  }
   const samples = [];
   let sampling = true;
   const sampler = (async () => {
@@ -154,7 +157,14 @@ async function newEnv(browser, name, settingsToml) {
     env.b66 = async (slow) => {
       sampling = false;
       await sampler;
-      await cdp.detach().catch(() => {});
+      if (chromeTrace) {
+        const buf = await browser.stopTracing().catch(() => null);
+        if (buf !== null && (slow || navMs > 2500 || process.env.B66_FORCE)) {
+          mkdirSync(join(root, 'tests', 'e2e', 'out'), { recursive: true });
+          writeFileSync(join(root, 'tests', 'e2e', 'out', `chrome-trace-${name}.json`), buf);
+          ctxLog.push(`chrome trace saved (${buf.length} bytes)`);
+        }
+      }
       out(`B66 probe env ${name}: nav ${navMs}, html locator ${await htmlLocator}, contexts ${ctxLog.join(' ')}, samples ${slow || navMs > 2500 ? samples.join(' ') : samples.slice(-3).join(' ')}`);
     };
     await startupAnswered(env, deadline);
