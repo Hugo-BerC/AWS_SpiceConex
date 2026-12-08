@@ -49,8 +49,10 @@ async function newEnv(browser, name, settingsToml) {
     mkdirSync(join(dataDir, 'demo'), { recursive: true });
     writeFileSync(join(dataDir, 'demo', 'settings.toml'), settingsToml);
   }
+  const began = Date.now();
   const host = new Host(hostArgv({ root, binary: hostBinary(root), dataDir, wrapper }));
   await host.ready;
+  const hostMs = Date.now() - began;
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
   const env = { name, dataDir, host, page, context, consoleErrors: [], foreignRequests: [], failures: [], appRequests: 0, expectAudit: [], calls: [], t0: Date.now() };
@@ -103,12 +105,17 @@ async function newEnv(browser, name, settingsToml) {
   if (tauriSecurity.freezePrototype === true) await page.addInitScript(FREEZE_PROTOTYPE);
   await page.addInitScript(shimSource('__e2eInvoke'));
   host.sink = (event, payload) => page.evaluate(([e, p]) => window.__e2eEmit(e, p), [event, payload]);
+  const pageMs = Date.now() - env.t0;
   await page.goto(`${ORIGIN}/`);
+  const gotoMs = Date.now() - env.t0;
   // One 30 s start-up budget covers the first render and the start-up calls.
   const deadline = Date.now() + 30000;
   try {
     await page.getByRole('navigation', { name: 'Screens' }).waitFor({ timeout: 30000 });
+    const navMs = Date.now() - env.t0;
     await startupAnswered(env, deadline);
+    // B66: start-up phases, printed on every run so a slow runner shows where the time went.
+    out(`env ${name} ready: host ${hostMs} ms, then page ${pageMs}, loaded ${gotoMs}, navigation ${navMs}, start-up calls ${Date.now() - env.t0} ms`);
   } catch (e) {
     // B60: a blank page is the symptom of a start-up exception. Say which one.
     const calls = env.calls.map((c) => `${c.cmd}@${c.start}-${c.end ?? 'pending'}`).join(' ') || 'none';
@@ -169,6 +176,8 @@ async function step(env, name, fn) {
   try {
     await fn(env);
     out(`PASS ${name} (${Date.now() - start} ms)`);
+    // B66: a slow pass is the early sign of the flake. Show the backend calls made during the step.
+    if (Date.now() - start > 5000) out(`  slow step calls=${env.calls.filter((c) => c.start >= start - env.t0).map((c) => `${c.cmd}@${c.start}-${c.end ?? 'pending'}`).join(' ') || 'none'}`);
     return true;
   } catch (e) {
     failed = true;
