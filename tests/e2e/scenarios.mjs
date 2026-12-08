@@ -189,7 +189,7 @@ export const scenarios = {
       await poll(async () => (await page.locator('.inspector dd').count()) > 0, `${theme}: inspector shows the node at 1920 px`);
       assert((await page.locator('.inspector').getAttribute('aria-hidden')) === 'true', `${theme}: inspector is aria-hidden`);
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      assert((await page.evaluate(() => document.getAnimations().length)) === 0, `${theme}: no animation under reduced motion`);
+      await poll(async () => (await page.evaluate(() => document.getAnimations().length)) === 0, `${theme}: no animation under reduced motion`);
       await page.emulateMedia({ reducedMotion: 'no-preference' });
       if (theme === 'Grid Glow') assert((await page.evaluate(() => document.getAnimations().length)) > 0, 'Grid Glow animates without a reduced-motion preference');
       else assert((await page.evaluate(() => document.getAnimations().length)) === 0, `${theme}: no motion`);
@@ -320,6 +320,7 @@ export const scenarios = {
       const id = env.ready[1];
       await page.getByLabel(`Select ${id}`).check();
       const open = page.getByRole('button', { name: /^Open \d+ sessions?$/ });
+      await open.focus(); // WebKit does not focus a button on click; the dialog restores focus to the keyboard opener.
       await open.click();
       const dialog = page.getByRole('dialog');
       await dialog.waitFor({ timeout: SHORT });
