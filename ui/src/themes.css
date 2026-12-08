@@ -404,10 +404,11 @@ html.theme-grid-glow button:not(.link):not(.primary):not(.danger):not(:disabled)
   border-color: var(--btn-line);
   box-shadow: var(--btn-glow-2);
 }
-html.theme-grid button:disabled,
-html.theme-grid-glow button:disabled {
+html.theme-grid button:not(.link):disabled,
+html.theme-grid-glow button:not(.link):disabled {
+  border: 1px dashed var(--border-strong);
   background: var(--surface-2);
-  border-color: var(--border);
+  color: var(--muted);
   box-shadow: none;
 }
 html.theme-grid button:focus-visible:not(.link),

@@ -201,3 +201,35 @@ describe('theme CSS safety rules', () => {
     expect(themesCss).not.toMatch(/url\(|@import|https?:/);
   });
 });
+describe('disabled buttons', () => {
+  // Readable and clearly disabled: muted label on surface-2 at 3:1 or more, a dashed border at 3:1
+  // or more, no glow, no opacity fade (docs/design/ui-themes.md, "clearly distinct, not hidden").
+  const schemes: [string, Record<string, string>][] = [
+    ['standard light', light],
+    ['standard dark', dark],
+    ['grid', themeBlock('html.theme-grid')],
+    ['grid-glow', themeBlock('html.theme-grid-glow')],
+  ];
+  it.each(schemes)('%s: label and dashed border meet 3:1 on the disabled fill', (_name, t) => {
+    const fill = t['surface-2'] ?? '#000000';
+    expect(contrast(t['muted'] ?? '#000000', fill), 'label').toBeGreaterThanOrEqual(3);
+    expect(contrast(t['border-strong'] ?? '#000000', fill), 'border').toBeGreaterThanOrEqual(3);
+  });
+  it('uses those tokens, a dashed border and no glow, in Standard and in the Grid themes', () => {
+    const rule = (css: string, sel: RegExp): string => {
+      const m = new RegExp(`${sel.source}[^{]*\\{([^}]*)\\}`).exec(css);
+      expect(m, sel.source).not.toBeNull();
+      return m?.[1] ?? '';
+    };
+    for (const body of [
+      rule(stylesCss, /\nbutton:not\(\.link\):disabled/),
+      rule(themesCss, /html\.theme-grid button:not\(\.link\):disabled/),
+    ]) {
+      expect(body).toMatch(/border: 1px dashed var\(--border-strong\);/);
+      expect(body).toMatch(/background: var\(--surface-2\);/);
+      expect(body).toMatch(/color: var\(--muted\);/);
+      expect(body).toMatch(/box-shadow: none;/);
+      expect(body).not.toMatch(/opacity/);
+    }
+  });
+});
