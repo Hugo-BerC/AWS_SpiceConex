@@ -6,7 +6,17 @@ Examples use the placeholder account `123456789012` and region `us-east-1`.
 
 ## 1. Install
 
-There is no installer today. The packaging plan is in `16-packaging-distribution.md`: no platform is marked validated. Until a release exists, build from source (see `../CONTRIBUTING.md`).
+No release has been published. Unsigned installer builds can be produced by the manual `release` workflow or locally (`../release/README.md`). They are development builds, not release candidates. Only the Windows installer has been tried (`16-packaging-distribution.md` section 11, `reviews/m7-windows-smoke.md`). Otherwise build from source (see `../CONTRIBUTING.md`).
+
+Installer files are named `SpiceConex_<version>_<os>_<arch>_UNSIGNED.<ext>` and come with `SHA256SUMS`, two SBOM files and `THIRD_PARTY_NOTICES`. Check them before you run anything: put the files in one folder and run `node scripts/make-checksums.mjs --verify <folder>` from a checkout of this repository, or compare the SHA-256 of the installer with its line in `SHA256SUMS` by hand (`Get-FileHash` on Windows, `shasum -a 256` on macOS, `sha256sum` on Linux). A checksum shows the file is the one that was built. It does not show who built it.
+
+| Platform | Package | How to install | What to expect |
+|---|---|---|---|
+| Windows x64 | `.exe` (NSIS) | Double-click, or `SpiceConex_..._setup.exe /S` for a silent install. It installs for the current user only and asks for no administrator rights. | An unsigned installer makes SmartScreen show "Windows protected your PC". Choose "More info", then "Run anyway", only after the checksum matched. |
+| macOS | `.dmg` | Open it and drag SpiceConex to Applications. | Not tested. An unsigned, un-notarised app is blocked by Gatekeeper on first start. Control-click the app and choose Open, or allow it in System Settings, Privacy and Security. |
+| Linux x86_64 | `.deb`, `.rpm`, `.AppImage` | `sudo dpkg -i` or `sudo rpm -i` for the packages (a system install needs root, the app itself does not). `chmod +x` and run for the AppImage. | Not tested. The app needs the WebKitGTK 4.1 library. Signed builds also ship a `.asc` signature file. |
+
+A signed build shows the publisher name on Windows and macOS. Today every build is unsigned and says so in `RELEASE_NOTES_UNSIGNED.txt`.
 
 Requirements on your machine:
 
@@ -128,4 +138,4 @@ Windows: the app relies on the default permissions of the per-user directory ins
 
 ## 13. Uninstall
 
-No installer exists yet, so there is no uninstaller. To remove a source build, delete the build output. To remove local data, delete the data directory in section 12. The app does not change your AWS CLI files, so nothing there needs cleanup. Sessions still running on AWS end by timeout or from the Session Manager console (what happens to a session after the plugin is killed is not verified).
+Windows: use "Apps, Installed apps" in Settings, or run `uninstall.exe` from the install folder (`/S` for a silent removal). macOS: drag SpiceConex from Applications to the Bin. Linux: `sudo apt remove` or `sudo rpm -e` for the packages, or delete the AppImage. Uninstalling removes the program files only. Your settings, favourites and audit log stay in the data directory in section 12, because the audit log is evidence. To remove them too, delete that directory by hand. To remove a source build, delete the build output. The app does not change your AWS CLI files, so nothing there needs cleanup. Sessions still running on AWS end by timeout or from the Session Manager console (what happens to a session after the plugin is killed is not verified).

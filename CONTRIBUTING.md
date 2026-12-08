@@ -42,11 +42,13 @@ npm run build
 Scripts (from the root):
 
 ```
-node --test "scripts/*.test.mjs"
+node --test "scripts/*.test.mjs" tests/smoke/*.test.mjs
 node scripts/check-deps.mjs
 node scripts/scan-aws-endpoints.mjs
 node scripts/check-workflows.mjs
 ```
+
+Installers: `release/README.md` has the local build steps (unsigned NSIS on Windows, about 13 minutes for a cold release build). To smoke-test one, run `node tests/smoke/run.mjs <installer-file | release-dir>`. It installs to a temp per-user folder, runs `--self-check`, launches the demo window for a few seconds, uninstalls, and checks that nothing is left. Given a staged directory it also verifies `SHA256SUMS`. To check a staged directory by hand, run `node scripts/check-release-assets.mjs dist-release`. Delete `release/out` and `dist-release` after a local run: they hold base64 hashes that trip `scripts/scan-secrets.mjs`.
 
 `SPICECONEX_DEMO=1` starts the app in demo mode (fake AWS, no network). To open a real window, build the UI first (`npm run build` in `ui/`), then build the shell with `cargo build -p app --features tauri/custom-protocol` and run the binary with `SPICECONEX_DEMO=1`. Without the feature the window has no UI. The window renders with `freezePrototype: true` kept (B60 fixed: `ui/vite.config.ts` defines the `toString` that xterm.js assigns on its own object, and `npm run e2e` loads the built bundle under a frozen `Object.prototype`). To inspect the real window on Windows, start it with `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222` and attach over the DevTools protocol (local diagnosis only, never ship that flag). `app --self-check` boots the demo wiring without a window. Smoke scripts per milestone are `scripts/smoke-m*.mjs` (see `scripts/README.md`).
 
@@ -57,7 +59,7 @@ node scripts/check-workflows.mjs
 | Gate | Command |
 |---|---|
 | Format and lint | `cargo fmt --check`, `cargo clippy -D warnings`, ESLint, `tsc --noEmit` (Prettier is run locally with `npm run format:check`; it is not a CI step today) |
-| Tests | `cargo test --workspace`, `npm test`, `node --test scripts/*.test.mjs` |
+| Tests | `cargo test --workspace`, `npm test`, `node --test scripts/*.test.mjs tests/smoke/*.test.mjs` |
 | Generated types | `git diff --exit-code -- ui/src/generated` (regenerate and commit if the Rust types change) |
 | Supply chain | `cargo deny check`, `cargo audit`, `npm audit --audit-level=high`, `npm ci --ignore-scripts` |
 | Architecture | `scripts/check-deps.mjs` (dependency rule below) |

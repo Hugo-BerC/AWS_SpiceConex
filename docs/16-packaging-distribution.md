@@ -120,9 +120,10 @@ Rules: a platform counts as signed only when all its secrets exist (the `sigchec
 
 | Platform | Spikes S1 to S4 | Build | Smoke test | Signed | Claimed in README |
 |---|---|---|---|---|---|
-| Windows x64 | not run | no | no | no | no |
-| macOS arm64 | not run | no | no | no | no |
-| macOS x86_64 | not run | no | no | no | no |
-| Linux x86_64 | not run | no | no | no | no |
+| Windows x64 | not run (owner) | validated, local unsigned NSIS build, `docs/reviews/m7-windows-smoke.md` | validated, local run of `tests/smoke/run.mjs` plus a DevTools check, `docs/reviews/m7-windows-smoke.md`. CI run: not run | no | no |
+| macOS arm64 | not run (owner) | not run (`release.yml` builds it, no run yet) | not run (owner, `docs/release/m7-checklist.md`) | no | no |
+| macOS x86_64 | not run (owner) | not run (not built, see below) | not run (owner) | no | no |
+| Linux x86_64 | not run (owner) | not run (`release.yml` builds it, no run yet) | not run (owner, `docs/release/m7-checklist.md`) | no | no |
 
 Update this table in the same commit as the evidence. README support statements must match it.
+Notes (M7, 2026-12-08): the Windows evidence is one local run on a developer machine, not a clean runner, and the installer is unsigned. A cell turns `validated` for macOS and Linux only after `release.yml` has run the smoke step on that OS (run id in the cell) or the owner has done the manual check. macOS Intel: the `macos-15-intel` runner exists but `release.yml` builds only `macos-latest` (arm64), so macOS x86_64 has no installer yet (backlog B67). The README keeps "no operating system is claimed as supported" until a signed candidate is validated.
