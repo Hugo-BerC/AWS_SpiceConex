@@ -6,7 +6,7 @@
 // Usage: node tests/e2e/run.mjs [--strict-style] [--host-wrapper no-network] [--only <scenario>]
 // Browser: msedge on Windows (as spike S2), WebKit elsewhere.
 import { createRequire } from 'node:module';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,7 +43,62 @@ function cspHeader() {
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.woff2': 'font/woff2', '.ico': 'image/x-icon' };
 
-async function newEnv(browser, name, settingsToml) {
+/** Start-up budget of an environment: first render and start-up calls. */
+const STARTUP_MS = 30000;
+
+/**
+ * B66: resolve every font the UI asks for once, before any scenario clock runs. On a cold Windows
+ * runner the first lookup of a font family blocks the renderer's main thread inside layout
+ * (FontDataService::MatchFamilyName, one 13 s layout in CI run 48144199299), so timers, animation
+ * frames and React renders stop and a scenario wait times out. The font stacks are read from the
+ * built CSS, never copied. The call returns when layout with every stack and weight has finished.
+ */
+async function warmFonts(browser, deadline) {
+  const began = Date.now();
+  const css = readdirSync(join(dist, 'assets'))
+    .filter((f) => f.endsWith('.css'))
+    .map((f) => readFileSync(join(dist, 'assets', f), 'utf8'))
+    .join('\n');
+  const families = [...new Set([...css.matchAll(/font-family:\s*([^;}]+)/g)].map((m) => m[1].trim()))];
+  const weights = [...new Set(['400', ...[...css.matchAll(/font-weight:\s*(\d{3})/g)].map((m) => m[1])])];
+  const context = await browser.newContext();
+  try {
+    const page = await context.newPage();
+    // A blank page with the UI's own stylesheet, so var(--font-ui) and var(--font-mono) resolve.
+    // No script of the UI runs and nothing is fetched.
+    await page.setContent(`<style>${css.replaceAll('</style', '')}</style><body></body>`);
+    const work = page.evaluate(
+      ({ families, weights }) =>
+        new Promise((resolve) => {
+          const text = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join('');
+          for (const family of families)
+            for (const weight of weights)
+              for (const style of ['normal', 'italic']) {
+                const span = document.createElement('span');
+                span.style.fontFamily = family;
+                span.style.fontWeight = weight;
+                span.style.fontStyle = style;
+                span.textContent = text;
+                document.body.append(span);
+              }
+          // Forces style and layout, which is where the font lookups happen.
+          const width = document.body.getBoundingClientRect().width;
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve(`${document.body.childElementCount} runs, width ${Math.round(width)}`)));
+        }),
+      { families, weights },
+    );
+    let timer;
+    const late = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`font warm-up did not finish within the ${STARTUP_MS} ms start-up budget`)), Math.max(1, deadline - Date.now()));
+    });
+    const result = await Promise.race([work, late]).finally(() => clearTimeout(timer));
+    out(`fonts warmed in ${Date.now() - began} ms (${result}; families ${families.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
+async function newEnv(browser, name, settingsToml, startBy) {
   const dataDir = mkdtempSync(join(tmpdir(), `spiceconex-e2e-${name}-`));
   if (settingsToml !== undefined) {
     mkdirSync(join(dataDir, 'demo'), { recursive: true });
@@ -148,10 +203,11 @@ async function newEnv(browser, name, settingsToml) {
   await page.goto(`${ORIGIN}/`);
   const gotoMs = Date.now() - env.t0;
   const htmlLocator = page.locator('html').waitFor({ state: 'attached', timeout: 30000 }).then(() => Date.now() - env.t0, (e) => `fail ${String(e.message).slice(0, 40)}`);
-  // One 30 s start-up budget covers the first render and the start-up calls.
-  const deadline = Date.now() + 30000;
+  // One 30 s start-up budget covers the first render and the start-up calls (and, for the first
+  // environment, the font warm-up before it).
+  const deadline = startBy ?? Date.now() + STARTUP_MS;
   try {
-    await page.getByRole('navigation', { name: 'Screens' }).waitFor({ timeout: 30000 });
+    await page.getByRole('navigation', { name: 'Screens' }).waitFor({ timeout: Math.max(1, deadline - Date.now()) });
     const navMs = Date.now() - env.t0;
     // Printed after the first scenario of the environment, which is where both CI failures happened.
     env.b66 = async (slow) => {
@@ -263,7 +319,10 @@ async function main() {
   out(`e2e browser=${process.platform === 'win32' ? 'msedge' : 'webkit'} csp=${strict ? 'strict style-src' : 'tauri.conf.json'} host=${wrapper ?? 'direct'}`);
   const envs = [];
   try {
-    const a = await newEnv(browser, 'a');
+    // The first environment's start-up budget also covers the font warm-up (B66).
+    const startBy = Date.now() + STARTUP_MS;
+    await warmFonts(browser, startBy);
+    const a = await newEnv(browser, 'a', undefined, startBy);
     envs.push(a);
     if (strict) {
       // B49 probe: the same flow with `style-src 'self'` only. Records what breaks, never fails the run.
