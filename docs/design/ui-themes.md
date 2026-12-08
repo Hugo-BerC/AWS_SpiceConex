@@ -1,15 +1,15 @@
 # UI themes and spacing proposal
 
-Status: PROPOSED, 2026-12-08. Owner checkpoint: nothing here is implemented. Scope: visual layer of `ui/` (CSS, a few presentational components, one small client-side preference). No backend, command, capability, CSP or `freezePrototype` change is proposed. Builds on `docs/design/ui-visual-design.md` (approved, merged).
+Status: PROPOSED, revision 3, 2026-12-08. Owner checkpoint: nothing here is implemented. Scope: visual layer of `ui/` (CSS, a few presentational components, one small client-side preference). No backend, command, capability, CSP or `freezePrototype` change is proposed. Builds on `docs/design/ui-visual-design.md` (approved, merged).
 
-Screenshots are in `docs/design/ui-themes/`. They were taken in demo mode with the real demo host and the real built UI inside the e2e harness conditions (the Tauri CSP read from `tauri.conf.json`, `Object.freeze(Object.prototype)` injected before the page scripts, foreign requests aborted and counted). The prototype is CSS injected into the page at run time (an inline `<style>` element, allowed by the existing `style-src 'unsafe-inline'`). No shipped file was changed and no control was weakened. The run saw 0 foreign requests and 0 console errors. Not previewed: motion (stills only), the bundled display font (the app has no font yet, a system font stood in), motion, and the Tunnels, Preflight and Settings screens.
+Screenshots are in `docs/design/ui-themes/` (regenerated in revision 3). They were taken in demo mode with the real demo host and the real built UI inside the e2e harness conditions (the Tauri CSP read from `tauri.conf.json`, `Object.freeze(Object.prototype)` injected before the page scripts, foreign requests aborted and counted). The prototype is CSS injected into the page at run time (an inline `<style>` element, allowed by the existing `style-src 'unsafe-inline'`). No shipped file was changed and no control was weakened. The run saw 0 foreign requests and 0 console errors. The palette is shown in every shot of this table. Not previewed: motion (stills only), the bundled display font (the app has no font yet, a system font stood in), motion, and the Tunnels, Preflight and Settings screens.
 
 ## 1. Space and ergonomics
 
-### 1.1 What is wrong today (`current-fleet-900.png`, `current-fleet-1920.png`, `current-sessions.png`)
+### 1.1 What is wrong today (`current-fleet-1200.png`, `current-fleet-1920.png`)
 
 1. **Header cost.** Banner, facts row, switcher row and the marker notice take about 105 px before the page title (36 px more) and the toolbar. At 800 px height the Fleet table starts at y=185 and shows 20 rows.
-2. **Width is not used, or wasted.** At 1920 px the table stretches to the full width, so Name and ID sit 200 px from Readiness and Tags. The eye loses the row. The rail stays 176 px and the type stays 13 px, so the screen looks empty and small at once.
+2. **Width is not used, or wasted.** At 1920 px the table stretches to the full width (`current-fleet-1920.png`), so Name and ID sit 200 px from Readiness and Tags. The eye loses the row. The rail stays 176 px and the type stays 13 px, so the screen looks empty and small at once.
 3. **Tags overflow at 1200 px.** The `Name=` tag repeats the Name column and is the widest pill in each row. It pushes the Tags column out of view (`real-window-fleet.png` in the earlier design).
 4. **Small targets.** Row checkboxes are 16 px with no label area. Controls are 28 px. WCAG 2.2 AA asks for 24 px at least, so this passes, but all-day use on a trackpad benefits from more.
 5. **Control borders are below 3:1** (WCAG 1.4.11 non-text contrast): `--border-strong` is 2.1:1 on white (light) and 2.3:1 on the dark surface. This is an existing defect in the Standard theme, fixed by the proposal (section 1.3).
@@ -31,7 +31,7 @@ Rules common to all widths: no overlay or glow ever sits on banners, the context
 | Tunnels | one column | form card 300 px + lists | form card 340 px, favourites and running side by side |
 | Settings, Preflight | full width | max 720 px | max 720 px, left aligned |
 
-Vertical effect at 1280x800 (Standard prototype, `standard-fleet.png` against the approved UI): the table header moves up about 20 px (the hidden page title) and rows are 4 px taller, so the first screen shows 17 full rows instead of 20. That is the price of larger targets at 800 px height. The owner can choose 28 px rows at all heights (the 20 rows stay) and keep 32 px only for the Select cell. At 1920x1080 the rows are still 32 px and the single-row context bar leaves room for 27 rows (`standard-fleet-1920.png`). The 900 px prototype shows the facts wrapping (`grid-glow-fleet-900.png`). **Not shown in the prototype:** the narrower rail at 900 px and the inspector at 1920 px. They are specified here and checked by the e2e width guard once built.
+Vertical effect at 1200x800 (measured in the prototype, `current-fleet-1200.png` against `*-fleet-1200.png`): the approved UI shows 20 full rows, the proposal shows 18 full rows (17 plus a partial one when the toolbar wraps). **Owner decision: rows are 32 px.** The 17-row floor holds in all three themes. At 1920x1080 the rows are still 32 px and the single-row context bar leaves room for 27 rows (`standard-fleet-1920.png`). **Shown in revision 3:** the inspector and the single-row context bar at 1920 px (`*-fleet-1920.png`). **Not shown:** the 900 px layout and its narrower rail. They are checked by the e2e width guard once built.
 
 Row scanning aids kept in every theme: sticky header, hover tint, selected tint with a non-colour cue (checkbox state), mono IDs, status glyph plus text in each chip. Zebra striping is not added: hover plus 1 px rules scan well at 32 px and the stripes would compete with chip colours.
 
@@ -42,92 +42,112 @@ Row scanning aids kept in every theme: sticky header, hover tint, selected tint 
 
 ## 2. Themes
 
-User-visible names are neutral and descriptive. Ids are the closed set `standard`, `grid`, `grid-glow`. No name, logo, character, artwork, typeface or layout is taken from any film, series or franchise. Colours come from a dark blue-black base with cyan and, in Grid Glow, magenta, chosen for contrast. Frames are original and drawn with CSS.
+Revision 3 (2026-12-08). Owner decisions applied: 32 px rows; Chakra Petch for titles, navigation, section labels and button text in the Grid themes (data, IDs, the terminal and banners stay in system fonts); status chips in mixed case (`NotReady: ConnectionLost`), uppercase only for titles, navigation and table headers; more HUD detail, kept subtle; a cool blue-grey palette with blue as the primary accent and magenta as the secondary one (section 2.1); a soft neon edge glow, faint, blue and static in Grid, stronger and blue-to-magenta in Grid Glow.
 
-Revision 2 (2026-12-08), after owner feedback that revision 1 was not cyberpunk enough. The two Grid themes now share a HUD vocabulary of original shapes: chamfered panels, numbered navigation, a tagged context bar, a dot grid and a coloured header rule. Grid Glow adds a second neon colour and motion.
+User-visible names are neutral and descriptive. Ids are the closed set `standard`, `grid`, `grid-glow`. The look uses only the generic vocabulary of the game-HUD and cyberpunk genres, drawn here from scratch with CSS and generated content. The owner's reference sheet was not copied, traced or reproduced, and no icon or layout from it is used. No name, logo, character, artwork, emblem or typeface imitation from any film, series, game or franchise appears.
 
 | | Standard | Grid (subtle) | Grid Glow (marked) |
 |---|---|---|---|
-| Intent | Sober ops console, today's look | HUD look from shape, type and colour. No motion, no glow | Grid plus neon glow and motion |
-| Scheme | follows the OS (light or dark) | always dark, cyan on blue-black | always dark, cyan and magenta on violet-black |
-| Panels | 4 to 8 px radius | 14 px chamfered corners on tables, cards and lists. Square controls, buttons and chips with a cut corner. Corner brackets and a 4 px accent edge on dialogs | as Grid |
-| Navigation | rail, tint and 3 px edge | rail numbered `01` to `05` (generated, decorative), 4 px accent edge, gradient fade | as Grid, magenta numbers and edge, inner glow |
-| Context bar | as today | boxed `SYS // CONTEXT` tag (generated, decorative), tick-mark rule under the bar | magenta tag with glow, magenta rule with glow |
-| Headings and labels | system font | display font, caps, `// ` prefix on page titles | as Grid, with a cyan and magenta split shadow on titles |
-| Tables | 1 px rules | 2 px accent rule under the header, dot grid behind the work area | magenta header rule with glow, cyan hairlines on row hover, scanline texture, slow light sweep |
-| Chips | rounded | caps, cut corner | as Grid with glow on Ready and Starting, pulse |
+| Intent | Sober ops console, today's look | HUD look from shape, type and colour. Faint static edge glow, no motion | Grid plus stronger neon edge glow and slow, gentle motion |
+| Scheme | follows the OS (light or dark) | always dark, blue-grey slate, blue accent, magenta only on the active index number | always dark, deeper blue-black, blue and magenta neon |
+| Panels | 4 to 8 px radius | square, 1 px edge plus faint neon edge glow, square-bracket corner markers framing each screen section, dashed inner guide frame on cards and the inspector | as Grid, glow roughly twice as strong, blue on one side and magenta on the other |
+| Section titles | system font | `[ Favourites ]` style brackets on section titles and dialog titles (generated, decorative) | as Grid, with a soft text glow |
+| Navigation | rail, tint and 3 px edge | rail numbered `01` to `05` (generated, decorative), 4 px accent edge, gradient fade, faint glow on the active item | glow on the active item (slow pulse), magenta index number on the active item |
+| Context bar | as today | boxed `SYS // CONTEXT` tag and a tick-mark rule under the bar. No glow behind text | magenta tag with a small glow |
+| Tables | 1 px rules | tick-mark ruler on the header (8 px scale), 2 px accent rule, dotted dot grid behind the work area, dashed guide under the toolbar | as Grid, plus a faint scanline texture on the work area |
+| Fleet toolbar | as today | tiny mono micro-label `1000 NODES, 20 SSM CALLS` and a 20-segment bar `READY 714/1000` (green segments Ready, red-orange the rest) | as Grid |
+| Chips | rounded | angled badge, mixed case, hexagonal glyph holder, glyph and text unchanged | as Grid, soft glow on Ready and Starting, pulse on the glyph |
+| Buttons and inputs | rounded | square, cut-corner buttons, primary button with faint glow, focus ring with glow | stronger glow, focus ring pulses slowly |
 
-Original by construction: every shape is a CSS polygon, gradient or text-shadow written for this app. There is no character, logo, emblem, typeface imitation, screen recreation, falling-glyph effect or Japanese lettering, and no phrase from any franchise. The look comes from the common 1990s cyberpunk vocabulary (HUD tags, index numbers, scanlines, neon on dark), not from one work. The owner can push further in the same direction (more magenta, amber warnings as a second system colour, a wireframe header strip), still without copying a specific design.
+Production context: the red banner and the 4 px red edge on the context bar stay the dominant cue. When a production context is active, the neon panel glow is removed (`--edge: none`), the nav glow and focus glow are removed, the bracket markers fade to 35 percent, and the production dialog has no neon outer glow, only the existing red top edge. In the prototype this is one `:has()` rule on the app container. The neon is never turned red, and no accent resembles the red banner. (`grid-production.png`, `grid-glow-production.png`, `*-confirm-production.png`.)
 
-Implementation risks found while prototyping, with the mitigation in the build:
-- `clip-path` cuts borders and shadows at the cut corners, so panels use inset glow and a 1 px visual loss at the diagonal is accepted. Dialogs do not use `clip-path`, because their backdrop is a shadow of the dialog. Buttons drop `clip-path` on `:focus-visible`, so the focus ring is never clipped.
-- Generated content (`SYS // CONTEXT`, `01`, `// `) is marked with an empty alt text, so screen readers do not read it. Button and rail names stay the same.
-- The sweep animation moves a 6 percent band over the work area. Under `prefers-reduced-motion: reduce` it, the pulse and every transition are absent.
+Decorative-only rules, applied to every HUD detail: CSS, or generated content with an empty alt text, or `aria-hidden` DOM. No remote image. Not focusable. No pointer events. No layout shift: the prototype measured the toolbar, table header, first row and rail positions with and without the HUD layer (`118,32 | 163,32 | 195,32 | 106,694` in Standard and `118,41 | 163,32 | 195,32 | 106,694` in Grid: the toolbar is 9 px taller because of its dashed guide line, and its margin shrinks by the same 9 px, so everything below stays at the same y). The segmented bar and the inspector are the only added DOM in the prototype. In the build they become two small components with `aria-hidden="true"`, built from numbers the Fleet component already has, rendered as text nodes and spans, and never from AWS strings as markup. The bar is hidden under 1000 px. Under 1500 px the inspector is not rendered.
+
+Implementation risks found while prototyping:
+- `clip-path` clips box-shadow, so panels are square and use outer glow plus bracket markers. Only buttons and chips use the cut corner. `clip-path` is dropped on `:focus-visible` buttons, so the focus ring is never clipped.
+- Bracket markers are a `::after` overlay on `main > section`, outside the section by 8 px, inside the `main` padding, `pointer-events: none`.
+- The Tag `Name=` is hidden by script in the prototype. In the build the Fleet component does not render it when it equals the name (the text and tooltip stay available through the inspector and the table filter still searches it).
+- A real inspector needs the selected-node state (the first checked row, or the clicked row). It is one new presentational component, no new command.
 ### 2.1 Tokens
 
-Standard keeps the tokens of `ui-visual-design.md` section 6, except the two border changes above.
+Owner palette correction (revision 3): cool blue-grey, not green. Standard keeps the tokens of `ui-visual-design.md` section 6, except the two border changes in section 1.3. The Grid themes use slate and graphite surfaces with a slight blue tint, desaturated grey-blue lines and frames, an electric periwinkle blue as the primary accent (focus, active navigation, primary buttons, neon edge glow) and magenta as the secondary accent. `--ng` is the blue neon as an RGB triplet for glow shadows, `--mag` is magenta.
 
 | Token | Grid | Grid Glow |
 |---|---|---|
-| `--bg` | `#0b1118` | `#05060d` |
-| `--surface` | `#111a24` | `#0a0d1a` |
-| `--surface-2` | `#172331` | `#111627` |
-| `--border` | `#243445` | `#243445` |
-| `--border-strong` (controls) | `#6a8aa5` | `#7a8fc4` |
-| `--text` | `#dbe7f0` | `#e8f0fb` |
-| `--muted` | `#93a8ba` | `#a3b2d0` |
-| `--accent` / `--accent-fg` / `--accent-soft` | `#4fd1d9` / `#04141a` / `#0f2d37` | `#38f0ff` / `#021318` / `#0a2e38` |
-| `--ok` / soft | `#5fdc9a` / `#0f2a20` | `#52f2a0` / `#09261a` |
+| `--bg` | `#0c1018` | `#070a12` |
+| `--surface` | `#121823` | `#0c1220` |
+| `--surface-2` | `#19212f` | `#131b2e` |
+| `--border` | `#263247` | `#263247` |
+| `--border-strong` (controls, frames) | `#6a7fa3` | `#7a8fba` |
+| `--text` | `#dce3ef` | `#e6ecf8` |
+| `--muted` | `#9fadc4` | `#a9b6cf` |
+| `--accent` (blue) / `--accent-fg` / `--accent-soft` | `#7a9cff` / `#0a1020` / `#1b2a52` | `#8fb0ff` / `#07102a` / `#1c2c5c` |
+| `--ng` (blue neon, RGB) | `122 156 255` | `143 176 255` |
+| `--mag` (magenta, secondary) | `#ff5ac8` | `#ff6fd0` |
+| `--ok` (muted green, Ready chip only) / soft | `#7fd0a0` / `#12261d` | `#88dcaa` / `#0f2a1c` |
 | `--warn` / soft | `#f0b94d` / `#2e2410` | `#ffc457` / `#2a2008` |
-| `--bad` / soft | `#ff7b8a` / `#34161c` | `#ff7a90` / `#30121a` |
+| `--bad` (red-orange, NotReady and Failed) / soft | `#ff7d68` / `#3a1914` | `#ff8570` / `#3d1a14` |
 | `--prod`, `--demo`, `--ro` (bg, text white) | `#b3202e`, `#1f5a8c`, `#3d4b5c` | same |
-| `--term-bg` / `--term-fg` | `#04070b` / `#d7e6ee` | same |
-| neon (Glow: tag, index numbers, header rule) | | `#ff3fa4`, 6.0:1 on surface, so usable for the small text it carries |
+| `--term-bg` / `--term-fg` | `#05080e` / `#d9e2f2` | same |
+| Neon edge (`--edge`) | `0 0 0 1px ng/.18, 0 0 8px ng/.12` (blue only) | `0 0 0 1px ng/.4, -3px -3px 14px ng/.30, 3px 3px 14px mag/.24` (blue to magenta) |
+| Focus glow (`--focus`) | `0 0 8px ng/.35` | `0 0 14px ng/.6, 0 0 22px mag/.25` |
+| Active nav glow (`--navglow`) | `0 0 8px ng/.18` | `0 0 14px ng/.4` plus inset `ng/.18` |
+| Context tag (`--tag`) | blue | magenta |
 
-Contrast, computed with the WCAG relative-luminance formula (to be enforced by `tokens.test.ts`):
+Where each accent is used: **Grid** has blue everywhere and magenta only on the index number of the active nav item. **Grid Glow** uses blue for frames, focus, active nav and primary button, and magenta for the context tag, the active index number and the second half of the edge, focus and dialog glow.
+
+Status colours stay distinct from the accents. Ready is a muted green chip with a filled-circle glyph and the text "Ready" (it is the only green in the theme). Not ready and Failed are red-orange with a square or cross glyph and the cause text. Magenta never carries a state, and no state chip is magenta or blue. PRODUCTION stays `#b3202e` with white text, a warning glyph and the text, so a magenta or blue accent cannot be read as it. In a production context the neon panel glow, nav glow and focus glow are removed, the context tag and the active index number switch from magenta to blue, and the bracket markers fade to 35 percent (prototype: one `:has()` rule on the app container, see `grid-glow-production.png`).
+
+Contrast, computed with the WCAG relative-luminance formula (to be enforced by `tokens.test.ts`). Glow is a shadow outside the box, so the text figures are those of the flat colours:
 
 | Pair | Grid | Grid Glow |
 |---|---|---|
-| text on surface | 14.0 | 16.8 |
-| text on surface-2 | 12.6 | 15.3 |
-| muted on surface / surface-2 | 7.1 / 6.5 | 9.1 / 8.4 |
-| accent on surface | 9.6 | 13.9 |
-| accent on accent-soft | 7.9 | 10.3 |
-| accent-fg on accent (primary button) | 10.2 | 13.6 |
-| ok / warn / bad on their soft backgrounds | 8.9 / 8.5 / 6.6 | 11.2 / 10.2 / 6.9 |
+| text on surface / surface-2 | 13.8 / 12.5 | 15.8 / 14.5 |
+| muted on surface / surface-2 | 7.8 / 7.1 | 9.2 / 8.4 |
+| accent on surface / bg | 6.8 / 7.3 | 8.7 / 9.3 |
+| accent on accent-soft (active nav) | 5.4 | 6.3 |
+| accent-fg on accent (primary button) | 7.2 | 8.8 |
+| ok on ok-soft (Ready chip) | 8.7 | 9.4 |
+| warn on warn-soft | 8.5 | 10.2 |
+| bad on bad-soft (NotReady, Failed chip) | 6.3 | 6.5 |
+| magenta on surface / bg (tag, index number) | 6.4 / 6.8 | 7.5 / 8.0 |
 | white on prod / demo / ro banners | 6.6 / 7.2 / 8.9 | 6.6 / 7.2 / 8.9 |
-| control border on surface (needs 3:1) | 4.8 | 6.0 |
-
+| control border on surface (needs 3:1) | 4.4 | 5.8 |
 ### 2.2 Type and font licence
 
-- Body, table cells and IDs: system UI and system mono stacks, as today. Dense text is never set in the display font.
-- Display font for the two Grid themes only, for headings, labels, table headers, rail, buttons, chips and banners (all at 12 px or larger, weights 500 and 600): **Chakra Petch**, SIL Open Font License 1.1, Copyright 2018 The Chakra Petch Project Authors. The licence text was read from the upstream font repository (`ofl/chakrapetch/OFL.txt`) on 2026-12-08. It names no Reserved Font Name, allows bundling with software, requires the copyright notice and licence text to travel with each copy, and forbids selling the font by itself. OFL is compatible with an MIT application as an unmodified bundled asset.
-- Plan: bundle two weights as `woff2` files in `ui/src/assets/fonts/` (about 20 to 30 KB each, size to be measured), loaded by `@font-face` from the app origin (`font-src 'self'` already allows it), with `font-display: swap`. Record the font in a new `THIRD_PARTY_NOTICES.md` (the repo has none yet) with the licence text, and in the release SBOM notes. The woff2 conversion must be unmodified (format change only); if the conversion tool counts as a modification, the file keeps its original name and notice, which OFL allows without a Reserved Font Name.
-- **Not done in this checkpoint:** the font was not downloaded or committed (the download was blocked in this session). The screenshots use a system font (Bahnschrift) as a stand-in, so letter widths in the final build differ slightly. Fetching and checksumming the font files is the first implementation step, and the owner can instead choose "no bundled font" (system font stand-in only), which removes the notice work.
+- Chakra Petch, in the Grid themes only, for titles, navigation, section labels, table headers, context labels and button text. All uses are 11 px or larger at weights 400, 500 and 600. Table data, IDs, tags, chips, banners, form values and the terminal keep the system UI and system monospace stacks.
+- **Source and licence.** npm package `@fontsource/chakra-petch` 5.3.1, licence `OFL-1.1` (npm registry metadata), contents: CSS and `woff2`/`woff` files of the unmodified font. The package `LICENSE` file carries "Copyright 2018 The Chakra Petch Project Authors (https://github.com/m4rc1e/Chakra-Petch.git)" and the SIL OFL 1.1 text. The same text, read earlier from the upstream font repository, names no Reserved Font Name, allows bundling with software, requires the copyright and licence to travel with each copy, and forbids selling the font by itself. The package has no `scripts` and no dependencies, so `npm ci --ignore-scripts` loses nothing. Tarball integrity (registry): `sha512-iaiiswPq+z+jp4eNJBheTqhEnU3ykOHTqHBVYqk/g1qOJBfWAFdzTR7d1iFGmL38ZEFdNIPw7PbYkADYdwb7UA==`. This was fetched with `npm pack` into a temp directory for the screenshots only, and nothing from it is committed or added to `package.json` yet.
+- **Dependency justification** (for the implementation PR): one new runtime-asset dependency, pinned to an exact version, used at build time only (Vite bundles three `latin` woff2 files, 9.8 KB, 10.0 KB and 10.0 KB, about 30 KB in total, into `dist/assets`, served from the app origin, which `font-src 'self'` already allows). No code, no postinstall, no network at run time. It replaces hand-copying font binaries into the repo and keeps the licence file and version traceable through the lockfile. Alternative: copy the three files and `OFL.txt` into `ui/src/assets/fonts/`, with the same notice. The owner chose the package. `npm audit`, the lockfile and `cargo deny`-style licence check (OFL-1.1 added to the allow list of the npm licence check, if one exists) are part of the gates.
+- **Notices.** The repo has no third-party notices file yet. The implementation adds `THIRD_PARTY_NOTICES.md` with the font name, version, copyright line and full OFL 1.1 text, and the release SBOM lists the package. The legacy hygiene rule (`docs/legacy/00-hygiene-scan.md`) is met: nothing is copied from the legacy app or from any franchise.
+- Imports: only the `latin` subset CSS files for 400, 500 and 600 (`@fontsource/chakra-petch/latin-400.css` and so on), so no unused weights or scripts ship. Text outside Latin (a non-Latin AWS tag value) falls back to the system font, which is correct for data.
 
-### 2.3 Motion and glow rules (Grid Glow)
+### 2.3 Motion and glow rules
 
-- Motion list: 2.4 s opacity pulse on the Ready and Starting glyph (0.45 to 1 opacity, one cycle per 2.4 s, far under 3 flashes per second), a 9 s light sweep over the work area, 120 ms dialog entry, 150 ms hover transitions. Nothing else moves. No scrolling or full-screen animation.
-- All of it sits in `@media (prefers-reduced-motion: no-preference)`. With reduced motion, animations and transitions are absent and the final state is shown. Glow is static and stays.
-- Glow is decoration only: box-shadow and text-shadow on h2, primary button, chips, frames. Never on body text, never on banners, the context bar or the dialog text. A glow never carries meaning.
-- The scanline texture and dot grid are backgrounds on `main` and `.rail` only, at 3 percent white and 14 percent cyan, with `pointer-events` untouched (they are backgrounds, not overlays). The sweep is one band, 6 percent cyan, one pass per 9 s.
-- `forced-colors: active` removes backgrounds, glow and textures and uses system colours, as the existing block does.
+- Grid has no motion. Its glow is static and faint.
+- Grid Glow motion list: a 4 s gentle pulse of the active nav item's glow, a 3.2 s pulse of the focus glow on the focused input or button, a 2.4 s opacity pulse on the Ready and Starting glyph, 150 ms hover transitions and 120 ms dialog entry. Each cycle is far under 3 flashes per second, only shadow strength or glyph opacity changes (to at most half), nothing moves. No sweep, no scrolling animation.
+- All motion sits in `@media (prefers-reduced-motion: no-preference)`. With reduced motion, animations and transitions are absent and the final glow stays, static. The pulse is also off in a production context.
+- Glow is shadow only, outside the box of panels, tables, the active nav item, focused controls and primary buttons. It is never placed on or behind the PRODUCTION, READ-ONLY or DEMO banners, the context bar (the bar has the tick rule and the tag only), or the text of a dialog. Text keeps its flat colour contrast from section 2.1. A glow never carries meaning on its own.
+- The scanline texture and dot grid are backgrounds on `main` and `.rail` only, at 2.5 to 12 percent, with `pointer-events` untouched.
+- `forced-colors: active` removes backgrounds, glow, textures and generated brackets and uses system colours, as the existing block does.
 
 ### 2.4 Safety banners in every theme
 
-PRODUCTION, READ-ONLY and DEMO banners and the context bar are theme-independent in content and position: same markup, solid fills (`#b3202e`, `#3d4b5c`, `#1f5a8c` with white text), shape glyph, caps text and, for production, the 4 px red edge on the context bar. They get no glow, texture or animation, are never hidden, and sit above the scrolling body. In the production confirmation dialog the 4 px red top edge, the PRODUCTION tag with its glyph, the red Confirm button and the typed-digits field are unchanged, and the focus trap, Escape and focus return (`useDialogFocus`) are untouched. Observation for the owner: the existing modal backdrop (a 50 to 65 percent shadow) dims the banners while a dialog is open, in every theme (`*-confirm-production.png`). The red PRODUCTION banner stays clearly visible in them, and the dialog repeats PRODUCTION. Changing the backdrop is not proposed.
+PRODUCTION, READ-ONLY and DEMO banners and the context bar are theme-independent in content and position: same markup, solid fills (`#b3202e`, `#3d4b5c`, `#1f5a8c` with white text), shape glyph, caps text and, for production, the 4 px red edge on the context bar. They get no glow, texture, bracket or animation, are never hidden, and sit above the scrolling body. The `SYS // CONTEXT` tag and tick rule sit inside the context bar without covering any of its text. In the production confirmation dialog the 4 px red top edge, the PRODUCTION tag with its glyph, the red Confirm button and the typed-digits field are unchanged, and the focus trap, Escape and focus return (`useDialogFocus`) are untouched. In the prototype the dialog body has no glow, only a dashed guide line, corner brackets on the frame and the `[ title ]` markers. The existing modal backdrop (a 50 to 65 percent shadow) dims the banners while a dialog is open, in every theme. The red PRODUCTION banner stays clearly visible in the shots, and the dialog repeats PRODUCTION. Changing the backdrop is not proposed.
 
-### 2.5 Screenshots (1280x800, demo mode)
+### 2.5 Screenshots (demo mode, Edge, real demo host)
 
-| Screen | Standard | Grid | Grid Glow |
-|---|---|---|---|
-| Fleet | `standard-fleet.png` | `grid-fleet.png` | `grid-glow-fleet.png` |
-| Sessions (scripted demo session) | `standard-sessions.png` | `grid-sessions.png` | `grid-glow-sessions.png` |
-| Production context (banner and context bar) | `standard-production.png` | `grid-production.png` | `grid-glow-production.png` |
-| Production confirmation dialog | `standard-confirm-production.png` | `grid-confirm-production.png` | `grid-glow-confirm-production.png` |
+All themes carry the spacing proposal (32 px rows, hidden duplicate page title, `Name=` tag dropped when it equals the Name column, single-row context bar and inspector at 1920 px). The Fleet shots have one node selected and the Search field focused, to show the selected-row bracket and the focus glow. The inspector, the segmented bar and the `Name=` hiding are prototype DOM and script, not shipped code. The prototype is CSS injected at run time (the existing CSP allows inline styles), the font file served from a temp directory on the app origin, with 0 foreign requests and 0 console errors in the run. Rows fully visible at 1200x800: approved UI 20, Standard 18, Grid 18, Grid Glow 18 (the floor of 17 holds).
 
-Width checks: Fleet at 900 px `current-fleet-900.png`, `standard-fleet-900.png`, `grid-fleet-900.png`, `grid-glow-fleet-900.png`; at 1920 px `current-fleet-1920.png`, `standard-fleet-1920.png`, `grid-fleet-1920.png`, `grid-glow-fleet-1920.png`. Today's Sessions screen: `current-sessions.png`. The Standard shots use the light scheme (the browser default). In the Standard theme the Sessions list is the same as today apart from spacing.
+| Screen | Approved UI | Standard | Grid | Grid Glow |
+|---|---|---|---|---|
+| Fleet, 1200x800 | `current-fleet-1200.png` | `standard-fleet-1200.png` | `grid-fleet-1200.png` | `grid-glow-fleet-1200.png` |
+| Fleet, 1920x1080 (inspector) | `current-fleet-1920.png` | `standard-fleet-1920.png` | `grid-fleet-1920.png` | `grid-glow-fleet-1920.png` |
+| Sessions | | | `grid-sessions.png` | `grid-glow-sessions.png` |
+| Tunnels | | | `grid-tunnels.png` | `grid-glow-tunnels.png` |
+| Production context | | | `grid-production.png` | `grid-glow-production.png` |
+| Production confirmation | | | `grid-confirm-production.png` | `grid-glow-confirm-production.png` |
 
+The palette is shown in every shot of this table. Not previewed: motion (stills only), the 900 px width (not re-shot in this revision, the 900 px no-wrap e2e guard decides it once built, and Chakra Petch is wider than the system font, so labels may need the narrower rail from section 1.2), Preflight and Settings, and the high-contrast (`forced-colors`) mode. In the Sessions shot the terminal frame is the pane background only (the xterm theme option stays unset, as in the approved UI).
 ## 3. Where the theme choice is stored
 
 ### 3.1 Options
@@ -168,13 +188,13 @@ Costs of B, accepted: the choice does not follow the user to another machine or 
 - Per theme: PRODUCTION, READ-ONLY and DEMO banners and the context bar are in the DOM and visible; dialogs keep focus trap, Escape and focus return.
 - Reduced motion: with `prefers-reduced-motion: reduce` no element in Grid Glow has a running animation (computed style check in the e2e).
 - e2e: the width guard (1200 and 900) runs for every theme, plus an 1920 check. The 13 existing scenarios pass unchanged. B66 is fixed in a separate PR. If it fails here, rerun once and report it.
-- No flashing: the pulse period is 2.4 s and is checked by test of the CSS value.
+- No flashing: every pulse period is 2.4 s or longer, checked by a test of the CSS values. Glow is absent under `forced-colors`.
 - Canary: storage scan with the theme key set.
-- Unchanged and re-checked in review: CSP, `freezePrototype`, the B60 xterm plugin, IPC allowlist, capabilities, redaction, text-only rendering of AWS strings, no remote content. The only new bundled assets are two OFL `woff2` files plus `THIRD_PARTY_NOTICES.md`.
+- Unchanged and re-checked in review: CSP, `freezePrototype`, the B60 xterm plugin, IPC allowlist, capabilities, redaction, text-only rendering of AWS strings, no remote content. The only new bundled assets are the three OFL `woff2` files from `@fontsource/chakra-petch` plus `THIRD_PARTY_NOTICES.md`. Extra checks: the Name tag, segmented bar and inspector render as text nodes only, are `aria-hidden` and hold no AWS string as markup (canary test with the hostile fleet text); no state chip uses the magenta or blue accent; `grid-*` panels lose their glow when the context is production.
 
 ## 5. Decisions requested from the owner
 
 1. Approve the spacing proposal (section 1), or adjust. In particular the 1920 px inspector panel, which adds one component, and the dropped duplicate `Name=` tag.
-2. Approve the three themes and names `Standard`, `Grid`, `Grid Glow` (revision 2), or push the look further or pull it back (token table and a few CSS rules).
-3. Approve the display font (Chakra Petch, OFL) or choose "system fonts only".
+2. Approve the three themes, the names `Standard`, `Grid`, `Grid Glow` and the blue-grey palette with magenta as the secondary accent (revision 3), or push the look further or pull it back (token table and a few CSS rules).
+3. Confirm Chakra Petch from `@fontsource/chakra-petch` (OFL 1.1, three weights, about 30 KB, one new build-time dependency, see section 2.2).
 4. Approve storage B (`localStorage`) or choose A (settings file, with the larger contract change).
