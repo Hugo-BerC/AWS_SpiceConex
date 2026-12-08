@@ -97,7 +97,7 @@ async function newEnv(browser, name, settingsToml) {
     );
   });
   // B66: a Playwright trace (no sources) is kept only when a scenario fails.
-  await context.tracing.start({ screenshots: true, snapshots: true, sources: false });
+  if (!process.env.B66_NO_TRACE) await context.tracing.start({ screenshots: true, snapshots: true, sources: false });
   // B60: the real window freezes Object.prototype before any page script runs. Do the same here, so a
   // bundled dependency that assigns an inherited read-only property (toString, valueOf) fails in CI.
   if (tauriSecurity.freezePrototype === true) await page.addInitScript(FREEZE_PROTOTYPE);
