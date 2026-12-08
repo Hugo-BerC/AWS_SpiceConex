@@ -1,0 +1,80 @@
+name: b66-probe
+
+# TEMPORARY B66 probe (removed before review): 16 copies of the Windows CI job, so a cold-runner
+# e2e failure is caught with its diagnostics and a per-process CPU sample taken during the e2e run.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: probe (${{ matrix.rep }})
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        rep: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: npm ci
+        working-directory: ui
+        run: npm ci --ignore-scripts
+      - name: ui build
+        working-directory: ui
+        run: npm run build
+      - name: cargo clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: cargo test
+        run: cargo test --workspace -- --test-threads=1
+      - name: ui test
+        working-directory: ui
+        run: npm test
+      - name: spike S2
+        working-directory: ui
+        run: npm run spike:s2
+      - name: build e2e host
+        run: cargo build -p app --example e2e_host
+      - name: e2e demo mode with CPU sampler
+        working-directory: ui
+        run: |
+          $sampler = Start-Job -ScriptBlock {
+            $end = (Get-Date).AddMinutes(4)
+            while ((Get-Date) -lt $end) {
+              $s = Get-Counter -Counter '\Process(*)\% Processor Time','\Processor(_Total)\% Processor Time','\PhysicalDisk(_Total)\% Idle Time' -ErrorAction SilentlyContinue
+              $all = $s.CounterSamples
+              $total = ($all | Where-Object { $_.Path -like '*processor(_total)*' } | Select-Object -First 1).CookedValue
+              $idle = ($all | Where-Object { $_.Path -like '*physicaldisk*' } | Select-Object -First 1).CookedValue
+              $top = $all | Where-Object { $_.Path -like '*\process(*' -and $_.InstanceName -notin '_total', 'idle' } | Sort-Object CookedValue -Descending | Select-Object -First 6 | ForEach-Object { '{0}={1:N0}' -f $_.InstanceName, $_.CookedValue }
+              '{0:HH:mm:ss.f} cpu={1:N0} diskIdle={2:N0} {3}' -f (Get-Date).ToUniversalTime(), $total, $idle, ($top -join ' ')
+            }
+          }
+          npm run e2e
+          $rc = $LASTEXITCODE
+          Stop-Job $sampler
+          Write-Output 'B66 CPU samples (UTC; per-process % of one core):'
+          Receive-Job $sampler
+          Remove-Job $sampler
+          exit $rc
+      - name: e2e failure trace
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: b66-probe-trace-${{ matrix.rep }}
+          path: tests/e2e/out/
+          if-no-files-found: ignore
+          retention-days: 7
