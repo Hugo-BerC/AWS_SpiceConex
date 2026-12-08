@@ -97,21 +97,38 @@ async function newEnv(browser, name, settingsToml) {
     );
   });
   // B66: a Playwright trace (no sources) is kept only when a scenario fails.
-  if (!process.env.B66_NO_TRACE) await context.tracing.start({ screenshots: true, snapshots: true, sources: false });
+  await context.tracing.start({ screenshots: true, snapshots: true, sources: false });
   // B60: the real window freezes Object.prototype before any page script runs. Do the same here, so a
   // bundled dependency that assigns an inherited read-only property (toString, valueOf) fails in CI.
   if (tauriSecurity.freezePrototype === true) await page.addInitScript(FREEZE_PROTOTYPE);
   await page.addInitScript(shimSource('__e2eInvoke'));
   host.sink = (event, payload) => page.evaluate(([e, p]) => window.__e2eEmit(e, p), [event, payload]);
   await page.goto(`${ORIGIN}/`);
+  // One 30 s start-up budget covers the first render and the start-up calls.
+  const deadline = Date.now() + 30000;
   try {
     await page.getByRole('navigation', { name: 'Screens' }).waitFor({ timeout: 30000 });
+    await startupAnswered(env, deadline);
   } catch (e) {
     // B60: a blank page is the symptom of a start-up exception. Say which one.
+    const calls = env.calls.map((c) => `${c.cmd}@${c.start}-${c.end ?? 'pending'}`).join(' ') || 'none';
     await closeEnv(env);
-    throw new Error(`UI did not render (frozen prototype: ${tauriSecurity.freezePrototype === true}). Console: ${env.consoleErrors.join(' | ') || 'none'}`, { cause: e });
+    throw new Error(`UI did not start (frozen prototype: ${tauriSecurity.freezePrototype === true}): ${e instanceof Error ? e.message : String(e)}. Calls: ${calls}. Console: ${env.consoleErrors.join(' | ') || 'none'}`, { cause: e });
   }
   return env;
+}
+/** The commands the UI sends once at start (App.tsx). Its settings decide the demo banner. */
+const STARTUP_CALLS = ['list_profiles', 'get_settings', 'preflight'];
+/** B66: the UI is ready only once every start-up call reached the host and the host replied. */
+async function startupAnswered(env, deadline) {
+  const done = () => STARTUP_CALLS.every((cmd) => env.calls.some((c) => c.cmd === cmd && c.end !== null));
+  while (!done()) {
+    if (Date.now() > deadline) {
+      const missing = STARTUP_CALLS.filter((cmd) => !env.calls.some((c) => c.cmd === cmd));
+      throw new Error(`start-up calls not answered within 30000 ms (never received from the page: ${missing.join(', ') || 'none'})`);
+    }
+    await new Promise((r) => setTimeout(r, 50));
+  }
 }
 
 /** B66: what a CI failure needs to be explained: timeline of backend calls, host events, console, trace. */
