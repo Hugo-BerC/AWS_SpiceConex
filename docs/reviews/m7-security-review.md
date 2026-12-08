@@ -1,4 +1,4 @@
-# M7 security review (round 1 of 2)
+# M7 security review (round 2 of 2, final)
 
 Scope: `git diff origin/main...HEAD` on `feat/m7-ci-packaging-release` (14 commits, 42 files), against `.agents/tasks/m7-prompt.md`. Reviewer is not the author. Recorded results in the commit messages were read, no suite was re-run. No AWS call, no credential.
 
@@ -73,3 +73,8 @@ Verdict: **APPROVED**. No blocking finding. Non-blocking items are listed below 
 - Full text of `docs/16`, `docs/19`, `CONTRIBUTING.md`, `release/README.md` (checked for claims about signing and install only through the checklist and commit messages).
 - The `about.toml` list against `deny.toml` line by line.
 - Cargo and e2e gate results (taken from commit messages, not re-run).
+
+## Round 2
+The security-fix step reported nothing to fix. Since round 1 (HEAD 9f5f920) the only commit after the reviewed range is the round 1 report itself, so no code, workflow or policy changed. The round 1 checklist results stand. Verdict stays **APPROVED**, no blocker.
+
+Backlog: NB-1 to NB-9 are not yet in docs/08-backlog.md. This agent can write only docs/reviews/**, so they are left in this report for the author's agent to copy (hand-off). NB-1 to NB-3 are the ones worth doing before the first signed run.
