@@ -101,6 +101,34 @@ export const scenarios = {
     env.tunnelNode = env.ready[1];
   },
 
+  // Layout guard: headers, chips and ids never wrap, and Fleet rows keep one height, at the default
+  // window width (1200) and the minimum (900). Long tables scroll inside their frame instead.
+  async e2e_tables_do_not_wrap_at_default_and_minimum_width(env) {
+    const { page } = env;
+    const wrapped = () =>
+      page.evaluate(() => {
+        const lines = (el) => {
+          const r = document.createRange();
+          r.selectNodeContents(el);
+          return new Set([...r.getClientRects()].filter((q) => q.width > 0).map((q) => Math.round(q.top))).size;
+        };
+        const bad = [...document.querySelectorAll('main th, main .chip, main table:not(.sessions-list table) td.id, main td.mono')].filter((el) => lines(el) > 1);
+        const rows = [...document.querySelectorAll('main tbody tr')].slice(0, 60);
+        const heights = new Set(rows.map((r) => Math.round(r.getBoundingClientRect().height)));
+        return { bad: bad.map((el) => `${el.tagName}.${el.className}:${el.textContent.slice(0, 30)}`), heights: heights.size };
+      });
+    for (const [width, height] of [[1200, 800], [900, 700]]) {
+      await page.setViewportSize({ width, height });
+      for (const tab of ['Fleet', 'Sessions', 'Tunnels']) {
+        await nav(page, tab);
+        const r = await wrapped();
+        assert(r.bad.length === 0, `${tab} at ${width}px: wrapped text ${r.bad.slice(0, 5).join(' | ')}`);
+        assert(r.heights <= 1 || tab === 'Sessions', `${tab} at ${width}px: rows have uneven heights`);
+      }
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await nav(page, 'Fleet');
+  },
   async e2e_more_than_3_nodes_requires_confirmation_with_count(env) {
     const { page } = env;
     await nav(page, 'Fleet');

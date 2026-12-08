@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { ContextDto } from '../generated/ContextDto';
 import type { ProfileDto } from '../generated/ProfileDto';
 
@@ -6,6 +6,8 @@ interface Props {
   context: ContextDto | null;
   profiles: ProfileDto[];
   signInPending: boolean;
+  /** Compact indicator shown at the end of the switcher row (the marker notice). */
+  notice?: ReactNode;
   onSelect: (profile: string, region: string) => void;
   onSignIn: (profile: string) => void;
   onCancelSignIn: () => void;
@@ -16,6 +18,7 @@ export function ContextBar({
   context,
   profiles,
   signInPending,
+  notice,
   onSelect,
   onSignIn,
   onCancelSignIn,
@@ -28,6 +31,11 @@ export function ContextBar({
       className={context?.production === true ? 'context-bar production-frame' : 'context-bar'}
       aria-label="Context"
     >
+      {context?.read_only === true && (
+        <div className="banner read-only" role="status">
+          READ-ONLY context: sessions and tunnels are disabled
+        </div>
+      )}
       {context?.production === true && (
         <div className="banner production" role="alert">
           <span aria-hidden="true">{'\u26A0 \u26A0 \u26A0 '}</span>
@@ -35,20 +43,23 @@ export function ContextBar({
           {context.matched_pattern !== null && ` (matches ${context.matched_pattern})`}
         </div>
       )}
-      {context?.read_only === true && (
-        <div className="banner read-only" role="status">
-          READ-ONLY context: sessions and tunnels are disabled
+      <dl className="context-facts">
+        <div>
+          <dt>Profile</dt>
+          <dd data-testid="ctx-profile">{context?.profile ?? 'none'}</dd>
         </div>
-      )}
-      <dl className="context-fields">
-        <dt>Profile</dt>
-        <dd data-testid="ctx-profile">{context?.profile ?? 'none'}</dd>
-        <dt>Account</dt>
-        <dd data-testid="ctx-account">{context?.account_id ?? 'none'}</dd>
-        <dt>Region</dt>
-        <dd data-testid="ctx-region">{context?.region ?? 'none'}</dd>
-        <dt>Principal</dt>
-        <dd data-testid="ctx-principal">{context?.principal_arn ?? 'none'}</dd>
+        <div>
+          <dt>Account</dt>
+          <dd data-testid="ctx-account">{context?.account_id ?? 'none'}</dd>
+        </div>
+        <div>
+          <dt>Region</dt>
+          <dd data-testid="ctx-region">{context?.region ?? 'none'}</dd>
+        </div>
+        <div>
+          <dt>Principal</dt>
+          <dd data-testid="ctx-principal">{context?.principal_arn ?? 'none'}</dd>
+        </div>
       </dl>
       <form
         className="context-form"
@@ -75,7 +86,7 @@ export function ContextBar({
             onChange={(e) => setRegion(e.target.value)}
           />
         </label>
-        <button type="submit" disabled={chosen === '' || region.trim() === ''}>
+        <button type="submit" className="primary" disabled={chosen === '' || region.trim() === ''}>
           Select context
         </button>
         {signInPending ? (
@@ -87,6 +98,7 @@ export function ContextBar({
             Sign in
           </button>
         )}
+        {notice}
       </form>
     </header>
   );
