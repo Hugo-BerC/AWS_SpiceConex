@@ -1,7 +1,9 @@
 name: release
-
-# Build-only skeleton (M7 FEAT-001). It can only be started by hand: there is no tag trigger, so
-# pushing a tag cannot start a release. It publishes nothing: artifacts stay in the workflow run.
+# Build-only workflow (M7). It can only be started by hand: there is no tag trigger, so pushing a tag cannot
+# start a release. It publishes nothing: installers stay in the workflow run as artifacts (14 days).
+# Without owner secrets every artifact is named *_UNSIGNED and ships RELEASE_NOTES_UNSIGNED.txt (not a
+# release candidate). Signing runs only in the build-signed job, which uses the `release` environment
+# (the owner creates it with a required reviewer; see docs/release/m7-checklist.md).
 on:
   workflow_dispatch:
     inputs:
@@ -9,34 +11,295 @@ on:
         description: Sign the installers (needs the release environment and its approval)
         type: boolean
         default: false
-
 permissions:
   contents: read
-
 jobs:
   build:
-    name: build (${{ matrix.os }})
+    name: build (unsigned) (${{ matrix.os }})
+    if: ${{ !inputs.sign }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, macos-latest, ubuntu-latest]
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # FEAT-002 replaces this placeholder with the real build steps (scripts added there).
-      - name: build placeholder
-        run: echo "release build steps are added by FEAT-002"
-      - name: stage placeholder artifact
-        shell: bash
+      - name: Install Rust toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Tauri system packages (Linux)
+        if: runner.os == 'Linux'
         run: |
-          mkdir -p dist-release
-          echo "placeholder" > dist-release/placeholder.txt
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm file
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: npm ci
+        working-directory: ui
+        run: npm ci --ignore-scripts
+      - name: Versions agree (Cargo, Tauri, npm)
+        run: node scripts/release-version.mjs
+      - name: ui build
+        working-directory: ui
+        run: npm run build
+      # Pinned tools. cargo-about and cargo-cyclonedx come from install-action manifests. tauri-cli uses the
+      # action's cargo-binstall fallback. Justification: docs/reviews/m7-dependencies.md.
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: tauri-cli@2.13.0,cargo-cyclonedx@0.5.10,cargo-about@0.9.3
+      - name: Reproducible timestamp
+        run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+      - name: Third-party notices
+        run: |
+          mkdir -p release/out dist-release
+          cargo about generate --locked --fail about.hbs -c about.toml --manifest-path crates/app/Cargo.toml -o release/out/rust-notices.txt
+          node scripts/make-notices.mjs --rust release/out/rust-notices.txt --out release/out/THIRD_PARTY_NOTICES
+      - name: SBOM (CycloneDX, Rust and npm)
+        run: |
+          cargo cyclonedx --manifest-path crates/app/Cargo.toml --format json --spec-version 1.5 --override-filename sbom-rust.cdx
+          mv crates/app/sbom-rust.cdx.json dist-release/sbom-rust.cdx.json
+          (cd ui && npx --no-install cyclonedx-npm --omit dev --output-format JSON --spec-version 1.5 --output-file ../dist-release/sbom-npm.cdx.json)
+      # The unsigned job reads no secrets, so a repository-level secret can never sign it.
+      - name: Signing credentials present
+        id: sigcheck
+        env:
+          WINDOWS_CERTIFICATE: ''
+          WINDOWS_CERTIFICATE_PASSWORD: ''
+          APPLE_CERTIFICATE: ''
+          APPLE_CERTIFICATE_PASSWORD: ''
+          APPLE_SIGNING_IDENTITY: ''
+          APPLE_ID: ''
+          APPLE_PASSWORD: ''
+          APPLE_TEAM_ID: ''
+          GPG_PRIVATE_KEY: ''
+          GPG_PASSPHRASE: ''
+        run: |
+          # Only presence is tested. No value is printed.
+          signed=false
+          case "$RUNNER_OS" in
+            Windows) [ -n "$WINDOWS_CERTIFICATE" ] && [ -n "$WINDOWS_CERTIFICATE_PASSWORD" ] && signed=true ;;
+            macOS) [ -n "$APPLE_CERTIFICATE" ] && [ -n "$APPLE_CERTIFICATE_PASSWORD" ] && [ -n "$APPLE_SIGNING_IDENTITY" ] && [ -n "$APPLE_ID" ] && [ -n "$APPLE_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ] && signed=true ;;
+            Linux) [ -n "$GPG_PRIVATE_KEY" ] && [ -n "$GPG_PASSPHRASE" ] && signed=true ;;
+          esac
+          echo "signed=$signed" >> "$GITHUB_OUTPUT"
+          if [ "$signed" != "true" ]; then echo "No signing credentials for $RUNNER_OS: this build is UNSIGNED."; fi
+      - name: Import Windows certificate and write signing overlay
+        if: ${{ runner.os == 'Windows' && steps.sigcheck.outputs.signed == 'true' }}
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ''
+          WINDOWS_CERTIFICATE_PASSWORD: ''
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'certificate.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+          $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password (ConvertTo-SecureString -String $env:WINDOWS_CERTIFICATE_PASSWORD -Force -AsPlainText)
+          Remove-Item $pfx
+          $overlay = @{ bundle = @{ windows = @{ certificateThumbprint = $cert.Thumbprint; digestAlgorithm = 'sha256'; timestampUrl = 'http://timestamp.digicert.com' } } } | ConvertTo-Json -Depth 5
+          Set-Content -Path (Join-Path $env:RUNNER_TEMP 'signing.conf.json') -Value $overlay
+      - name: Build installer (Windows, macOS, Linux)
+        env:
+          # Signing variables are read only when sigcheck found them. Empty values mean unsigned.
+          APPLE_CERTIFICATE: ''
+          APPLE_CERTIFICATE_PASSWORD: ''
+          APPLE_SIGNING_IDENTITY: ''
+          APPLE_ID: ''
+          APPLE_PASSWORD: ''
+          APPLE_TEAM_ID: ''
+          SIGNED: ${{ steps.sigcheck.outputs.signed }}
+        working-directory: crates/app
+        run: |
+          case "$RUNNER_OS" in
+            Windows) bundles=nsis ;;
+            macOS) bundles="dmg" ;;
+            Linux) bundles="deb rpm appimage" ;;
+          esac
+          args=(--config tauri.release.conf.json --bundles $bundles --ci)
+          if [ "$SIGNED" = "true" ] && [ "$RUNNER_OS" = "Windows" ]; then args+=(--config "$RUNNER_TEMP/signing.conf.json"); fi
+          if [ "$SIGNED" != "true" ]; then args+=(--no-sign); fi
+          cargo tauri build "${args[@]}" -- --locked
+      - name: Stage installers with the version label
+        env:
+          SIGNED: ${{ steps.sigcheck.outputs.signed }}
+        run: |
+          flag=""
+          if [ "$SIGNED" = "true" ]; then flag="--signed"; fi
+          node scripts/stage-release.mjs --bundle target/release/bundle --out dist-release $flag
+      - name: Detached GPG signatures (Linux)
+        if: ${{ runner.os == 'Linux' && steps.sigcheck.outputs.signed == 'true' }}
+        env:
+          GPG_PRIVATE_KEY: ''
+          GPG_PASSPHRASE: ''
+        run: |
+          printf '%s' "$GPG_PRIVATE_KEY" | gpg --batch --import
+          for f in dist-release/*.deb dist-release/*.rpm dist-release/*.AppImage; do
+            printf '%s' "$GPG_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --armor --detach-sign "$f"
+          done
+      - name: Notices, checksums and asset check
+        run: |
+          cp release/out/THIRD_PARTY_NOTICES dist-release/THIRD_PARTY_NOTICES
+          node scripts/make-checksums.mjs dist-release
+          node scripts/check-release-assets.mjs dist-release
+      # tests/smoke/run.mjs is added by M7 FEAT-003. The step is skipped until that file exists.
+      - name: Installer smoke test
+        if: ${{ hashFiles('tests/smoke/run.mjs') != '' }}
+        run: node tests/smoke/run.mjs dist-release
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release-${{ runner.os }}
+          name: release-unsigned-${{ runner.os }}
           path: dist-release/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 14
+  build-signed:
+    name: build-signed (${{ matrix.os }})
+    if: ${{ inputs.sign }}
+    # Secrets come only from this environment, whose required reviewer is the owner.
+    environment: release
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Tauri system packages (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm file
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: npm ci
+        working-directory: ui
+        run: npm ci --ignore-scripts
+      - name: Versions agree (Cargo, Tauri, npm)
+        run: node scripts/release-version.mjs
+      - name: ui build
+        working-directory: ui
+        run: npm run build
+      # Pinned tools. cargo-about and cargo-cyclonedx come from install-action manifests. tauri-cli uses the
+      # action's cargo-binstall fallback. Justification: docs/reviews/m7-dependencies.md.
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: tauri-cli@2.13.0,cargo-cyclonedx@0.5.10,cargo-about@0.9.3
+      - name: Reproducible timestamp
+        run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+      - name: Third-party notices
+        run: |
+          mkdir -p release/out dist-release
+          cargo about generate --locked --fail about.hbs -c about.toml --manifest-path crates/app/Cargo.toml -o release/out/rust-notices.txt
+          node scripts/make-notices.mjs --rust release/out/rust-notices.txt --out release/out/THIRD_PARTY_NOTICES
+      - name: SBOM (CycloneDX, Rust and npm)
+        run: |
+          cargo cyclonedx --manifest-path crates/app/Cargo.toml --format json --spec-version 1.5 --override-filename sbom-rust.cdx
+          mv crates/app/sbom-rust.cdx.json dist-release/sbom-rust.cdx.json
+          (cd ui && npx --no-install cyclonedx-npm --omit dev --output-format JSON --spec-version 1.5 --output-file ../dist-release/sbom-npm.cdx.json)
+      - name: Signing credentials present
+        id: sigcheck
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          # Only presence is tested. No value is printed.
+          signed=false
+          case "$RUNNER_OS" in
+            Windows) [ -n "$WINDOWS_CERTIFICATE" ] && [ -n "$WINDOWS_CERTIFICATE_PASSWORD" ] && signed=true ;;
+            macOS) [ -n "$APPLE_CERTIFICATE" ] && [ -n "$APPLE_CERTIFICATE_PASSWORD" ] && [ -n "$APPLE_SIGNING_IDENTITY" ] && [ -n "$APPLE_ID" ] && [ -n "$APPLE_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ] && signed=true ;;
+            Linux) [ -n "$GPG_PRIVATE_KEY" ] && [ -n "$GPG_PASSPHRASE" ] && signed=true ;;
+          esac
+          echo "signed=$signed" >> "$GITHUB_OUTPUT"
+          if [ "$signed" != "true" ]; then echo "No signing credentials for $RUNNER_OS: this build is UNSIGNED."; fi
+      - name: Import Windows certificate and write signing overlay
+        if: ${{ runner.os == 'Windows' && steps.sigcheck.outputs.signed == 'true' }}
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'certificate.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+          $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password (ConvertTo-SecureString -String $env:WINDOWS_CERTIFICATE_PASSWORD -Force -AsPlainText)
+          Remove-Item $pfx
+          $overlay = @{ bundle = @{ windows = @{ certificateThumbprint = $cert.Thumbprint; digestAlgorithm = 'sha256'; timestampUrl = 'http://timestamp.digicert.com' } } } | ConvertTo-Json -Depth 5
+          Set-Content -Path (Join-Path $env:RUNNER_TEMP 'signing.conf.json') -Value $overlay
+      - name: Build installer (Windows, macOS, Linux)
+        env:
+          # Signing variables are read only when sigcheck found them. Empty values mean unsigned.
+          APPLE_CERTIFICATE: ${{ steps.sigcheck.outputs.signed == 'true' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ steps.sigcheck.outputs.signed == 'true' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_SIGNING_IDENTITY: ${{ steps.sigcheck.outputs.signed == 'true' && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_ID: ${{ steps.sigcheck.outputs.signed == 'true' && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ steps.sigcheck.outputs.signed == 'true' && secrets.APPLE_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ steps.sigcheck.outputs.signed == 'true' && secrets.APPLE_TEAM_ID || '' }}
+          SIGNED: ${{ steps.sigcheck.outputs.signed }}
+        working-directory: crates/app
+        run: |
+          case "$RUNNER_OS" in
+            Windows) bundles=nsis ;;
+            macOS) bundles="dmg" ;;
+            Linux) bundles="deb rpm appimage" ;;
+          esac
+          args=(--config tauri.release.conf.json --bundles $bundles --ci)
+          if [ "$SIGNED" = "true" ] && [ "$RUNNER_OS" = "Windows" ]; then args+=(--config "$RUNNER_TEMP/signing.conf.json"); fi
+          if [ "$SIGNED" != "true" ]; then args+=(--no-sign); fi
+          cargo tauri build "${args[@]}" -- --locked
+      - name: Stage installers with the version label
+        env:
+          SIGNED: ${{ steps.sigcheck.outputs.signed }}
+        run: |
+          flag=""
+          if [ "$SIGNED" = "true" ]; then flag="--signed"; fi
+          node scripts/stage-release.mjs --bundle target/release/bundle --out dist-release $flag
+      - name: Detached GPG signatures (Linux)
+        if: ${{ runner.os == 'Linux' && steps.sigcheck.outputs.signed == 'true' }}
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          printf '%s' "$GPG_PRIVATE_KEY" | gpg --batch --import
+          for f in dist-release/*.deb dist-release/*.rpm dist-release/*.AppImage; do
+            printf '%s' "$GPG_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --armor --detach-sign "$f"
+          done
+      - name: Notices, checksums and asset check
+        run: |
+          cp release/out/THIRD_PARTY_NOTICES dist-release/THIRD_PARTY_NOTICES
+          node scripts/make-checksums.mjs dist-release
+          node scripts/check-release-assets.mjs dist-release
+      # tests/smoke/run.mjs is added by M7 FEAT-003. The step is skipped until that file exists.
+      - name: Installer smoke test
+        if: ${{ hashFiles('tests/smoke/run.mjs') != '' }}
+        run: node tests/smoke/run.mjs dist-release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-signed-${{ runner.os }}
+          path: dist-release/
+          if-no-files-found: error
+          retention-days: 14
