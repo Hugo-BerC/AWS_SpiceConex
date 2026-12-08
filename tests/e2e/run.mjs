@@ -84,6 +84,7 @@ async function newEnv(browser, name, settingsToml) {
     if (m.type() === 'error') env.consoleErrors.push(m.text().slice(0, 200));
   });
   page.on('pageerror', (e) => env.consoleErrors.push(String(e.message).slice(0, 200)));
+  page.on('crash', () => env.consoleErrors.push('page crashed'));
   // B66: timeline of every backend call (start and end, ms since the environment began), printed on failure.
   await page.exposeFunction('__e2eInvoke', (cmd, args) => {
     const call = { cmd, start: Date.now() - env.t0, end: null };
@@ -117,8 +118,24 @@ async function newEnv(browser, name, settingsToml) {
 async function diagnose(env, name) {
   const age = Date.now() - env.t0;
   out(`  diag env=${env.name} age=${age} ms calls=${env.calls.map((c) => `${c.cmd}@${c.start}-${c.end ?? 'pending'}`).join(' ')}`);
-  out(`  diag host events=${env.host.events.map((e) => e.event).slice(-12).join(',')} console errors=${env.consoleErrors.length} foreign requests=${env.foreignRequests.length}`);
-  const perf = await env.page.evaluate(() => JSON.stringify({ nav: performance.getEntriesByType('navigation')[0]?.toJSON?.(), longTasks: performance.getEntriesByType('longtask').length })).catch((e) => `unavailable: ${e.message}`);
+  out(`  diag host events=${env.host.events.map((e) => e.event).slice(-12).join(',')} foreign requests=${env.foreignRequests.length} exited=${env.host.child.exitCode}`);
+  out(`  diag console errors (${env.consoleErrors.length}): ${env.consoleErrors.join(' | ') || 'none'}`);
+  // A hung page would also hang this evaluate, so it gets its own 5 s limit.
+  const hung = new Promise((r) => setTimeout(() => r('unavailable: page did not answer within 5000 ms'), 5000));
+  const probe = env.page
+    .evaluate(() =>
+      JSON.stringify({
+        url: location.pathname,
+        nav: document.querySelectorAll('nav[aria-label="Screens"] button').length,
+        rootChildren: document.getElementById('root')?.childElementCount ?? null,
+        status: [...document.querySelectorAll('[role="status"]')].map((n) => n.textContent?.slice(0, 40)),
+        alerts: [...document.querySelectorAll('[role="alert"]')].map((n) => n.textContent?.slice(0, 120)),
+        now: Math.round(performance.now()),
+        loadEnd: Math.round(performance.getEntriesByType('navigation')[0]?.loadEventEnd ?? -1),
+      }),
+    )
+    .catch((e) => `unavailable: ${e.message}`);
+  const perf = await Promise.race([probe, hung]);
   out(`  diag page ${String(perf).slice(0, 600)}`);
   await env.context.tracing.stop({ path: join(root, 'tests', 'e2e', 'out', `trace-${name}.zip`) }).catch(() => {});
 }
