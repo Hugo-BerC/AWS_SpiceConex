@@ -2,7 +2,7 @@
 
 Status: PROPOSED, 2026-12-08. Owner checkpoint: nothing here is implemented. Scope: visual layer of `ui/` (CSS, a few presentational components, one small client-side preference). No backend, command, capability, CSP or `freezePrototype` change is proposed. Builds on `docs/design/ui-visual-design.md` (approved, merged).
 
-Screenshots are in `docs/design/ui-themes/`. They were taken in demo mode with the real demo host and the real built UI inside the e2e harness conditions (the Tauri CSP read from `tauri.conf.json`, `Object.freeze(Object.prototype)` injected before the page scripts, foreign requests aborted and counted). The prototype is CSS injected into the page at run time (an inline `<style>` element, allowed by the existing `style-src 'unsafe-inline'`). No shipped file was changed and no control was weakened. The run saw 0 foreign requests and 0 console errors. Not previewed: the bundled display font (the app has no font yet, a system font stood in), motion, and the Tunnels, Preflight and Settings screens.
+Screenshots are in `docs/design/ui-themes/`. They were taken in demo mode with the real demo host and the real built UI inside the e2e harness conditions (the Tauri CSP read from `tauri.conf.json`, `Object.freeze(Object.prototype)` injected before the page scripts, foreign requests aborted and counted). The prototype is CSS injected into the page at run time (an inline `<style>` element, allowed by the existing `style-src 'unsafe-inline'`). No shipped file was changed and no control was weakened. The run saw 0 foreign requests and 0 console errors. Not previewed: motion (stills only), the bundled display font (the app has no font yet, a system font stood in), motion, and the Tunnels, Preflight and Settings screens.
 
 ## 1. Space and ergonomics
 
@@ -42,52 +42,61 @@ Row scanning aids kept in every theme: sticky header, hover tint, selected tint 
 
 ## 2. Themes
 
-User-visible names are neutral and descriptive. Ids are the closed set `standard`, `grid`, `grid-glow`. No name, logo, character, artwork, typeface or layout is taken from any film, series or franchise. Colours come from a dark blue-black base with cyan, chosen for contrast, with one magenta accent for the active-item marker. Frames are original: square corners with two corner brackets, drawn with CSS gradients.
+User-visible names are neutral and descriptive. Ids are the closed set `standard`, `grid`, `grid-glow`. No name, logo, character, artwork, typeface or layout is taken from any film, series or franchise. Colours come from a dark blue-black base with cyan and, in Grid Glow, magenta, chosen for contrast. Frames are original and drawn with CSS.
+
+Revision 2 (2026-12-08), after owner feedback that revision 1 was not cyberpunk enough. The two Grid themes now share a HUD vocabulary of original shapes: chamfered panels, numbered navigation, a tagged context bar, a dot grid and a coloured header rule. Grid Glow adds a second neon colour and motion.
 
 | | Standard | Grid (subtle) | Grid Glow (marked) |
 |---|---|---|---|
-| Intent | Sober ops console, today's look | Colour, type and frames only. No motion, no glow | Grid plus glow and motion |
-| Scheme | follows the OS (light or dark) | always dark | always dark |
-| Corners | 4 to 8 px radius | 0 to 2 px, corner brackets on cards, lists and dialogs | as Grid |
-| Labels | Segoe UI / system, caps for table headers | display font, caps, +0.08em | as Grid |
-| Chips | rounded, sentence case | square, caps, +0.06em | as Grid, soft glow on Ready and Starting |
-| Rail active | tint + 3 px edge | 4 px cyan edge + tint + caps | as Grid + inner glow + magenta square marker |
-| Extra | none | 1 px cyan line under the context bar | scanline texture (2.5 percent) on rail and main only, glow on h2 and primary button, pulse on Ready and Starting glyph |
+| Intent | Sober ops console, today's look | HUD look from shape, type and colour. No motion, no glow | Grid plus neon glow and motion |
+| Scheme | follows the OS (light or dark) | always dark, cyan on blue-black | always dark, cyan and magenta on violet-black |
+| Panels | 4 to 8 px radius | 14 px chamfered corners on tables, cards and lists. Square controls, buttons and chips with a cut corner. Corner brackets and a 4 px accent edge on dialogs | as Grid |
+| Navigation | rail, tint and 3 px edge | rail numbered `01` to `05` (generated, decorative), 4 px accent edge, gradient fade | as Grid, magenta numbers and edge, inner glow |
+| Context bar | as today | boxed `SYS // CONTEXT` tag (generated, decorative), tick-mark rule under the bar | magenta tag with glow, magenta rule with glow |
+| Headings and labels | system font | display font, caps, `// ` prefix on page titles | as Grid, with a cyan and magenta split shadow on titles |
+| Tables | 1 px rules | 2 px accent rule under the header, dot grid behind the work area | magenta header rule with glow, cyan hairlines on row hover, scanline texture, slow light sweep |
+| Chips | rounded | caps, cut corner | as Grid with glow on Ready and Starting, pulse |
 
+Original by construction: every shape is a CSS polygon, gradient or text-shadow written for this app. There is no character, logo, emblem, typeface imitation, screen recreation, falling-glyph effect or Japanese lettering, and no phrase from any franchise. The look comes from the common 1990s cyberpunk vocabulary (HUD tags, index numbers, scanlines, neon on dark), not from one work. The owner can push further in the same direction (more magenta, amber warnings as a second system colour, a wireframe header strip), still without copying a specific design.
+
+Implementation risks found while prototyping, with the mitigation in the build:
+- `clip-path` cuts borders and shadows at the cut corners, so panels use inset glow and a 1 px visual loss at the diagonal is accepted. Dialogs do not use `clip-path`, because their backdrop is a shadow of the dialog. Buttons drop `clip-path` on `:focus-visible`, so the focus ring is never clipped.
+- Generated content (`SYS // CONTEXT`, `01`, `// `) is marked with an empty alt text, so screen readers do not read it. Button and rail names stay the same.
+- The sweep animation moves a 6 percent band over the work area. Under `prefers-reduced-motion: reduce` it, the pulse and every transition are absent.
 ### 2.1 Tokens
 
 Standard keeps the tokens of `ui-visual-design.md` section 6, except the two border changes above.
 
 | Token | Grid | Grid Glow |
 |---|---|---|
-| `--bg` | `#0b1118` | `#05080d` |
-| `--surface` | `#111a24` | `#0a121b` |
-| `--surface-2` | `#172331` | `#101c28` |
+| `--bg` | `#0b1118` | `#05060d` |
+| `--surface` | `#111a24` | `#0a0d1a` |
+| `--surface-2` | `#172331` | `#111627` |
 | `--border` | `#243445` | `#243445` |
-| `--border-strong` (controls) | `#6a8aa5` | `#6f95b0` |
-| `--text` | `#dbe7f0` | `#e3f1f8` |
-| `--muted` | `#93a8ba` | `#9bb3c4` |
+| `--border-strong` (controls) | `#6a8aa5` | `#7a8fc4` |
+| `--text` | `#dbe7f0` | `#e8f0fb` |
+| `--muted` | `#93a8ba` | `#a3b2d0` |
 | `--accent` / `--accent-fg` / `--accent-soft` | `#4fd1d9` / `#04141a` / `#0f2d37` | `#38f0ff` / `#021318` / `#0a2e38` |
 | `--ok` / soft | `#5fdc9a` / `#0f2a20` | `#52f2a0` / `#09261a` |
 | `--warn` / soft | `#f0b94d` / `#2e2410` | `#ffc457` / `#2a2008` |
 | `--bad` / soft | `#ff7b8a` / `#34161c` | `#ff7a90` / `#30121a` |
 | `--prod`, `--demo`, `--ro` (bg, text white) | `#b3202e`, `#1f5a8c`, `#3d4b5c` | same |
 | `--term-bg` / `--term-fg` | `#04070b` / `#d7e6ee` | same |
-| marker (Glow only, decoration) | | `#ff6ee0` |
+| neon (Glow: tag, index numbers, header rule) | | `#ff3fa4`, 6.0:1 on surface, so usable for the small text it carries |
 
 Contrast, computed with the WCAG relative-luminance formula (to be enforced by `tokens.test.ts`):
 
 | Pair | Grid | Grid Glow |
 |---|---|---|
-| text on surface | 14.0 | 16.3 |
-| text on surface-2 | 12.6 | 14.9 |
-| muted on surface / surface-2 | 7.1 / 6.5 | 8.6 / 7.9 |
-| accent on surface | 9.6 | 13.5 |
+| text on surface | 14.0 | 16.8 |
+| text on surface-2 | 12.6 | 15.3 |
+| muted on surface / surface-2 | 7.1 / 6.5 | 9.1 / 8.4 |
+| accent on surface | 9.6 | 13.9 |
 | accent on accent-soft | 7.9 | 10.3 |
 | accent-fg on accent (primary button) | 10.2 | 13.6 |
 | ok / warn / bad on their soft backgrounds | 8.9 / 8.5 / 6.6 | 11.2 / 10.2 / 6.9 |
 | white on prod / demo / ro banners | 6.6 / 7.2 / 8.9 | 6.6 / 7.2 / 8.9 |
-| control border on surface (needs 3:1) | 4.8 | 5.9 |
+| control border on surface (needs 3:1) | 4.8 | 6.0 |
 
 ### 2.2 Type and font licence
 
@@ -98,10 +107,10 @@ Contrast, computed with the WCAG relative-luminance formula (to be enforced by `
 
 ### 2.3 Motion and glow rules (Grid Glow)
 
-- Motion list: 2.4 s opacity pulse on the Ready and Starting glyph (0.5 to 1 opacity, one cycle per 2.4 s, far under 3 flashes per second), 120 ms dialog entry, 150 ms hover transitions. Nothing else moves. No scrolling or full-screen animation.
+- Motion list: 2.4 s opacity pulse on the Ready and Starting glyph (0.45 to 1 opacity, one cycle per 2.4 s, far under 3 flashes per second), a 9 s light sweep over the work area, 120 ms dialog entry, 150 ms hover transitions. Nothing else moves. No scrolling or full-screen animation.
 - All of it sits in `@media (prefers-reduced-motion: no-preference)`. With reduced motion, animations and transitions are absent and the final state is shown. Glow is static and stays.
 - Glow is decoration only: box-shadow and text-shadow on h2, primary button, chips, frames. Never on body text, never on banners, the context bar or the dialog text. A glow never carries meaning.
-- The scanline texture is a background on `main` and `.rail` only, at 2.5 percent white, with `pointer-events` untouched (it is a background, not an overlay).
+- The scanline texture and dot grid are backgrounds on `main` and `.rail` only, at 3 percent white and 14 percent cyan, with `pointer-events` untouched (they are backgrounds, not overlays). The sweep is one band, 6 percent cyan, one pass per 9 s.
 - `forced-colors: active` removes backgrounds, glow and textures and uses system colours, as the existing block does.
 
 ### 2.4 Safety banners in every theme
@@ -166,6 +175,6 @@ Costs of B, accepted: the choice does not follow the user to another machine or 
 ## 5. Decisions requested from the owner
 
 1. Approve the spacing proposal (section 1), or adjust. In particular the 1920 px inspector panel, which adds one component, and the dropped duplicate `Name=` tag.
-2. Approve the three themes and names `Standard`, `Grid`, `Grid Glow`, or ask for a different palette (token table only) or less glow.
+2. Approve the three themes and names `Standard`, `Grid`, `Grid Glow` (revision 2), or push the look further or pull it back (token table and a few CSS rules).
 3. Approve the display font (Chakra Petch, OFL) or choose "system fonts only".
 4. Approve storage B (`localStorage`) or choose A (settings file, with the larger contract change).
