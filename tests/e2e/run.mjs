@@ -53,7 +53,7 @@ async function newEnv(browser, name, settingsToml) {
   await host.ready;
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
-  const env = { name, dataDir, host, page, context, consoleErrors: [], foreignRequests: [], failures: [], appRequests: 0, expectAudit: [] };
+  const env = { name, dataDir, host, page, context, consoleErrors: [], foreignRequests: [], failures: [], appRequests: 0, expectAudit: [], calls: [], t0: Date.now() };
   const csp = cspHeader();
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
@@ -84,7 +84,19 @@ async function newEnv(browser, name, settingsToml) {
     if (m.type() === 'error') env.consoleErrors.push(m.text().slice(0, 200));
   });
   page.on('pageerror', (e) => env.consoleErrors.push(String(e.message).slice(0, 200)));
-  await page.exposeFunction('__e2eInvoke', (cmd, args) => new Promise((resolve) => host.call(cmd, args).then(resolve)));
+  // B66: timeline of every backend call (start and end, ms since the environment began), printed on failure.
+  await page.exposeFunction('__e2eInvoke', (cmd, args) => {
+    const call = { cmd, start: Date.now() - env.t0, end: null };
+    env.calls.push(call);
+    return new Promise((resolve) =>
+      host.call(cmd, args).then((r) => {
+        call.end = Date.now() - env.t0;
+        resolve(r);
+      }),
+    );
+  });
+  // B66: a Playwright trace (no sources) is kept only when a scenario fails.
+  await context.tracing.start({ screenshots: true, snapshots: true, sources: false });
   // B60: the real window freezes Object.prototype before any page script runs. Do the same here, so a
   // bundled dependency that assigns an inherited read-only property (toString, valueOf) fails in CI.
   if (tauriSecurity.freezePrototype === true) await page.addInitScript(FREEZE_PROTOTYPE);
@@ -101,6 +113,15 @@ async function newEnv(browser, name, settingsToml) {
   return env;
 }
 
+/** B66: what a CI failure needs to be explained: timeline of backend calls, host events, console, trace. */
+async function diagnose(env, name) {
+  const age = Date.now() - env.t0;
+  out(`  diag env=${env.name} age=${age} ms calls=${env.calls.map((c) => `${c.cmd}@${c.start}-${c.end ?? 'pending'}`).join(' ')}`);
+  out(`  diag host events=${env.host.events.map((e) => e.event).slice(-12).join(',')} console errors=${env.consoleErrors.length} foreign requests=${env.foreignRequests.length}`);
+  const perf = await env.page.evaluate(() => JSON.stringify({ nav: performance.getEntriesByType('navigation')[0]?.toJSON?.(), longTasks: performance.getEntriesByType('longtask').length })).catch((e) => `unavailable: ${e.message}`);
+  out(`  diag page ${String(perf).slice(0, 600)}`);
+  await env.context.tracing.stop({ path: join(root, 'tests', 'e2e', 'out', `trace-${name}.zip`) }).catch(() => {});
+}
 async function closeEnv(env) {
   await env.context.close();
   await env.host.close();
@@ -119,6 +140,7 @@ async function step(env, name, fn) {
     failed = true;
     out(`FAIL ${name}: ${e instanceof Error ? e.message : String(e)}`);
     mkdirSync(join(root, 'tests', 'e2e', 'out'), { recursive: true });
+    await diagnose(env, name);
     await env.page.screenshot({ path: join(root, 'tests', 'e2e', 'out', `${name}.png`) }).catch(() => {});
     return false;
   }

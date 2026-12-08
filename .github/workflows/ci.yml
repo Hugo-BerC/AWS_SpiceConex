@@ -113,6 +113,15 @@ jobs:
       - name: e2e demo mode
         working-directory: ui
         run: npm run e2e
+      # B66: the Playwright trace and screenshot of a failed scenario (synthetic demo data only).
+      - name: e2e failure trace
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-trace-${{ matrix.os }}
+          path: tests/e2e/out/
+          if-no-files-found: ignore
+          retention-days: 7
       # B54: on Linux the demo backend also runs in a network namespace with no external interface.
       - name: build app binary (Linux)
         if: runner.os == 'Linux'
