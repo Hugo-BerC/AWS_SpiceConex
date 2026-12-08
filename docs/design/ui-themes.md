@@ -215,3 +215,15 @@ Approved as proposed: the spacing proposal (section 1), the three themes, names 
 3. **Grid Glow must read as clearly different from Grid at 1200 px.** Stronger neon on panel, table and rail edges (rail edge and table header rule glow, double-line edge on panels), within the rules of section 2.3 and 2.4: AA, no glow on banners, context bar text or dialog text, off in a production context, motion off under `prefers-reduced-motion`.
 
 Implementation plan, in order: dependency and OFL notice (allow `OFL-1.1` in `scripts/make-notices.mjs`), `theme.ts` and the Settings selector, `themes.css`, spacing changes in `tokens.css` and `styles.css`, Fleet changes (Name tag, segmented bar, inspector), tests (contrast tokens per theme, banners present, reduced motion, storage validation, hostile-text canary, e2e width guard per theme, inspector at 1920), real-window smoke with screenshots of items 1 to 3, then the review workflow.
+
+## 7. Owner addition: red neon in Grid Glow
+
+In Grid Glow the red elements also get a neon glow: the PRODUCTION banner, the red edge under the context bar in a production context, the PRODUCTION badge in dialogs, the production confirmation Confirm button (red `danger` style, now with a red glow), the NotReady and Failed chips (faint red glow) and red error text frames. This amends the rule in sections 2.3 and 2.4 "no glow on banners" to "edge glow only on red banners, never over their text". Demo and read-only banners keep no glow.
+
+Rules:
+- The red glow is an outer or edge glow only (`box-shadow` outside the box). It is never drawn over or behind banner, chip or dialog text, and that text keeps its flat contrast (white on `#b3202e` is 6.6:1).
+- The production banner and edge glow are static: no pulse, no animation, no flashing. Only the slow pulse on the active nav item or the focused element may animate, and it stays off under `prefers-reduced-motion`.
+- Hue: a true red, `rgb(255 40 40)` for the production banner, edge and Confirm button glow and `rgb(255 90 60)` (orange-red) for the chips and error frames. Never pink. The magenta of the buttons is `#ff6fd0`, so the two glows differ by about 60 degrees of hue and by lightness. They are checked side by side in the production screenshots (`grid-glow-production.png`, `grid-glow-confirm-production.png`).
+- In a production context the red glow makes the production cues more prominent than the accents: the blue and magenta glows (panels, nav, buttons) are dimmed there as already agreed, and the red glow is at full strength.
+
+Tests added for this: in Grid Glow the production banner, the production edge and the Confirm button have no `animation` and no `transition` on their shadow (computed style), the red glow colours are in the red hue range, the banner text contrast is unchanged, and the real-window smoke includes production screenshots of the banner, the edge and the dialog.
