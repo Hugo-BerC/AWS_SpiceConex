@@ -23,6 +23,15 @@ Status: reviewed 2026-12-04 by the implementation agent. Independent review is p
 | `ssm:ResumeSession` | Write | `session*` | same two keys |
 | `ssmmessages:OpenDataChannel` | Write | `session*` | same two keys |
 
+| `ssm:SendCommand` | Write | `document*`, `instance`, `managed-instance`, `bucket` (which of the last three are required is not verified, contract `docs/aws/m8-run-command.md` section 1) | `ssm:resourceTag/${TagKey}` on instance and managed-instance |
+| `ssm:DescribeDocument` | Read | `document*` | none used |
+| `ssm:ListCommands` | List | none listed | none |
+| `ssm:ListCommandInvocations` | List | none listed | none |
+| `ssm:GetCommandInvocation` | Read | none listed | none |
+| `ssm:CancelCommand` | Write | none listed | none |
+
+The six Run Command rows were recorded in the M8 contract on 2026-12-09 from the SAR. Independent re-check is part of the M8 IAM review (`docs/reviews/m8-iam-review.md`, task 2).
+
 Resource ARN formats (instance, managed-instance, document, session) are those recorded and verified in `docs/11` section 7 on 2026-12-03. They were not read again today.
 
 ## Per file
@@ -50,6 +59,18 @@ Actions: `ssm:StartSession` (instance and managed-instance with tag; document `S
 ### `policies/tunnels-least-privilege.json`
 
 Actions: `ssm:StartSession` (instance and managed-instance with tag; documents `AWS-StartPortForwardingSession` and `AWS-StartPortForwardingSessionToRemoteHost`), plus the same three session-resource actions. Used by `TunnelService`. Extra: 0. Missing: 0.
+
+### `policies/run-command-least-privilege.json` (M8, proposed)
+| Statement | Action | SAR resource type match | Planned code use | Result |
+|---|---|---|---|---|
+| SendCommandToTaggedNodes | `ssm:SendCommand` | `instance`, `managed-instance` ARNs with `ssm:resourceTag/TAG_KEY` | `send_command` | ok |
+| SendCommandDocuments | `ssm:SendCommand` | `document` ARNs, separate statement | `send_command` | ok |
+| ReadDocumentsForPlan | `ssm:DescribeDocument` | `document` ARNs | `describe_document` | ok |
+| MonitorAndCancelCommands | `ssm:ListCommands` | none listed, so `*` | `list_commands` | ok |
+| MonitorAndCancelCommands | `ssm:ListCommandInvocations` | none listed, so `*` | `list_command_invocations` | ok |
+| MonitorAndCancelCommands | `ssm:GetCommandInvocation` | none listed, so `*` | `get_command_invocation` | ok |
+| MonitorAndCancelCommands | `ssm:CancelCommand` | none listed, so `*` | `cancel_command` | ok |
+Six actions, 0 extra, 0 missing against the contract. The adapter does not exist yet (M8 phase 3), so the policy-equals-code test is a phase 3 task. The last statement is account-wide in IAM (accepted residual risk, contract section 2).
 
 ## Union check
 

@@ -111,7 +111,9 @@ All values come from the stored plan.
 | Automation `TargetLocations` | not used | Multi-account and multi-region automation is not offered |
 | Automation `ClientToken` | new UUID per plan | The API defines it as an idempotency token. A retry after a network failure reuses it |
 
-Confirmation strength:
+> **Superseded by ADR-0014 (owner decision D2, 2026-12-09).** The confirmation-strength table below is no longer in force: the Execute class has no typed text and no separate dialog. The plan review screen with one Execute button replaces it. Overrides that needed typed text (concurrency above the production ceiling, tag-resolved sets, more than 50 targets) are not offered in M8. The table is kept as a record.
+
+Confirmation strength (superseded by ADR-0014, see the note above):
 
 | Situation | Required |
 |---|---|

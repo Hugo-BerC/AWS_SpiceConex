@@ -72,6 +72,12 @@ Done when:
 ## M8. Run Command (scheduled directly after the MVP, cloudOps focus)
 
 B1 Run Command with execute mode is the first release after M7, per the cloudOps focus (`OWNER-SUMMARY.md`). It keeps plan, confirm, execute (ADR-0009, `11-aws-auth-and-security-model.md` section 6). Automation, document browser, multi-account and inventory stay in the backlog. Then B2 and B3. Each starts with its own spec, ADR update and security review. Gate for each is in the backlog table.
+Status (2026-12-09): implemented on branch `feat/m8-run-command`, PR open, not merged. The owner waived the "MVP shipped" gate (D1) and chose no typed or separate confirmation (D2), both in `adr/0014-execute-mode-without-typed-confirmation.md`. Scope: `AWS-RunShellScript` and `AWS-RunPowerShellScript`, 1 to 50 explicit nodes, execute mode off at start and time-limited, plan review with one Execute button, single-attempt send, monitor, cancel, search after an unknown outcome, six audit actions. Spec `.kiro/specs/run-command/`, criteria map `reviews/m5-criteria-map.md` section 4, AWS contract `aws/m8-run-command.md`, policy `policies/run-command-least-privilege.json`. Everything was tested against fakes and replayed HTTP. No real AWS account was used. Open owner items: `release/m8-checklist.md`.
+Done when:
+- All acceptance criteria of the spec map to a passing test, or to a named owner step (criteria map).
+- Policy equals the SDK calls (`scripts/policy-matches-code.test.mjs`) and was reviewed against the Service Authorization Reference.
+- Security verdict APPROVED with the ADR-0014 residual risk recorded as an accepted owner decision.
+- The owner ran `release/m8-checklist.md` in a sandbox account. Until then, Run Command is not claimed as tested against AWS.
 
 ## Backlog for non-blocking items
 

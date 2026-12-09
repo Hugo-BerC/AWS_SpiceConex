@@ -7,6 +7,7 @@ pub mod commands;
 pub mod compose;
 pub mod demo;
 pub mod dto;
+pub mod exec_dto;
 pub mod paths;
 pub mod selfcheck;
 pub mod shell;

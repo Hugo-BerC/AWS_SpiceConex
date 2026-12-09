@@ -1,0 +1,268 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { api, toAppError } from '../../api';
+import type { AppErrorDto } from '../../generated/AppErrorDto';
+import type { ContextDto } from '../../generated/ContextDto';
+import type { ExecModeDto } from '../../generated/ExecModeDto';
+import type { FleetDto } from '../../generated/FleetDto';
+import type { PlanRequest } from '../../generated/PlanRequest';
+import type { Action, ExecUi } from '../../state';
+import { DeniedNotice } from '../DeniedNotice';
+import { outdatedText, shortId } from './format';
+import { ModeBar } from './ModeBar';
+import { Monitor } from './Monitor';
+import { PlanForm } from './PlanForm';
+import { PlanReview } from './PlanReview';
+
+interface Props {
+  context: ContextDto | null;
+  fleet: FleetDto | null;
+  exec: ExecUi;
+  dispatch: (a: Action) => void;
+}
+
+const EXPIRED: AppErrorDto = {
+  kind: 'PlanExpired',
+  user_message: 'The plan expired',
+  detail_redacted: '',
+  denied_action: null,
+  recoverable: true,
+};
+
+/** The Commands area: execute mode, plan form, review, monitor and cancel (spec run-command,
+ * requirement 10). It keeps no secret and no AWS request: the plan id is the only thing it sends
+ * back to execute. Remote and AWS text is shown as text children only. */
+export function Commands({ context, fleet, exec, dispatch }: Props) {
+  const [mode, setMode] = useState<{ mode: ExecModeDto; at: number } | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [busy, setBusy] = useState(false);
+  const [planError, setPlanError] = useState<AppErrorDto | null>(null);
+  const [live, setLive] = useState('');
+  const inflight = useRef(false);
+  const refreshing = useRef(false);
+  const focusForm = useRef(false);
+  const root = useRef<HTMLDivElement>(null);
+  const outdatedHeading = useRef<HTMLHeadingElement>(null);
+  const announce = useCallback((text: string) => setLive(text), []);
+  const production = context?.production === true;
+  const readOnly = context?.read_only === true;
+
+  const refreshMode = useCallback(() => {
+    api.executeModeStatus().then(
+      (m) => setMode({ mode: m, at: Date.now() }),
+      () => setMode({ mode: { on: false, seconds_left: 0 }, at: Date.now() }),
+    );
+  }, []);
+  useEffect(() => {
+    refreshMode();
+  }, [refreshMode]);
+
+  // One clock for the mode countdown and the plan expiry. State changes are made in the callback.
+  const watch = useRef({ mode, exec });
+  useEffect(() => {
+    watch.current = { mode, exec };
+  });
+  useEffect(() => {
+    const id = setInterval(() => {
+      const t = Date.now();
+      setNow(t);
+      const { mode: m, exec: e } = watch.current;
+      if (m?.mode.on === true) {
+        const left = Math.ceil(m.mode.seconds_left - (t - m.at) / 1000);
+        if (left === 60 || left === 10) announce(`Execute mode ends in ${left} seconds`);
+        if (left <= 0 && !refreshing.current) {
+          refreshing.current = true;
+          announce('Execute mode ended');
+          api.executeModeStatus().then(
+            (s) => {
+              refreshing.current = false;
+              setMode({ mode: s, at: Date.now() });
+            },
+            () => {
+              refreshing.current = false;
+              setMode({ mode: { on: false, seconds_left: 0 }, at: Date.now() });
+            },
+          );
+        }
+      }
+      if (e.screen === 'review' && e.plan !== null && e.outdated === null) {
+        const planLeft = e.plan.expires_in_seconds - (t - e.planAt) / 1000;
+        if (planLeft <= 0) dispatch({ type: 'exec_outdated', error: EXPIRED });
+      }
+    }, 1000);
+    return () => clearInterval(id);
+  }, [announce, dispatch]);
+
+  useEffect(() => {
+    if (exec.outdated !== null) outdatedHeading.current?.focus();
+  }, [exec.outdated]);
+  useEffect(() => {
+    if (exec.screen === 'form' && focusForm.current) {
+      focusForm.current = false;
+      root.current?.querySelector<HTMLElement>('button[type="submit"]')?.focus();
+    }
+  }, [exec.screen]);
+
+  const modeLeft =
+    mode?.mode.on === true
+      ? Math.max(0, Math.ceil(mode.mode.seconds_left - Math.max(0, now - mode.at) / 1000))
+      : 0;
+  const modeOn = mode?.mode.on === true && modeLeft > 0;
+  const planLeft =
+    exec.plan === null
+      ? 0
+      : Math.max(
+          0,
+          Math.ceil(exec.plan.expires_in_seconds - Math.max(0, now - exec.planAt) / 1000),
+        );
+
+  const onPlan = (req: PlanRequest) => {
+    if (inflight.current) return;
+    inflight.current = true;
+    setBusy(true);
+    setPlanError(null);
+    api.planCommand(req).then(
+      (plan) => {
+        inflight.current = false;
+        setBusy(false);
+        dispatch({ type: 'exec_planned', plan, at: Date.now() });
+        announce('Plan ready. Review it before you execute.');
+      },
+      (e: unknown) => {
+        inflight.current = false;
+        setBusy(false);
+        const err = toAppError(e);
+        setPlanError(err);
+        if (err.kind === 'ExecuteModeOff') refreshMode();
+      },
+    );
+  };
+  const onExecute = () => {
+    const plan = exec.plan;
+    if (plan === null || inflight.current) return;
+    inflight.current = true;
+    setBusy(true);
+    api.executePlan(plan.plan_id).then(
+      (run) => {
+        inflight.current = false;
+        setBusy(false);
+        dispatch({ type: 'exec_started', run });
+        announce(run.state === 'OutcomeUnknown' ? 'Send outcome unknown' : 'Command sent');
+      },
+      (e: unknown) => {
+        inflight.current = false;
+        setBusy(false);
+        const err = toAppError(e);
+        dispatch({ type: 'exec_outdated', error: err });
+        if (err.kind === 'ExecuteModeOff') refreshMode();
+      },
+    );
+  };
+  const discard = () => {
+    focusForm.current = true;
+    dispatch({ type: 'exec_discard' });
+  };
+
+  const disabledReason =
+    context === null
+      ? 'Select a context first'
+      : readOnly
+        ? 'This context is read-only'
+        : !modeOn
+          ? 'Execute mode is off for this context. Turn it on to plan a command.'
+          : null;
+
+  return (
+    <section className="commands" aria-label="Commands" ref={root}>
+      <div className="screen-head">
+        <h2>Commands</h2>
+      </div>
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {live}
+      </div>
+      <ModeBar
+        mode={mode?.mode ?? null}
+        left={modeLeft}
+        production={production}
+        readOnly={readOnly}
+        hasContext={context !== null}
+        onMode={(m) => {
+          setMode({ mode: m, at: Date.now() });
+          announce(m.on ? 'Execute mode is on' : 'Execute mode is off');
+        }}
+      />
+      {exec.outdated !== null ? (
+        <section className="outdated" aria-labelledby="h-outdated">
+          <h3 id="h-outdated" tabIndex={-1} ref={outdatedHeading}>
+            The plan can no longer be executed
+          </h3>
+          <p role="alert">{outdatedText(exec.outdated)}</p>
+          {exec.outdated.denied_action !== null && <DeniedNotice error={exec.outdated} />}
+          {exec.outdated.kind === 'TargetsChanged' && exec.outdated.detail_redacted !== '' && (
+            <pre>{exec.outdated.detail_redacted}</pre>
+          )}
+          <button type="button" className="primary" onClick={discard}>
+            Create a new plan
+          </button>
+        </section>
+      ) : exec.screen === 'review' && exec.plan !== null ? (
+        <PlanReview
+          plan={exec.plan}
+          left={planLeft}
+          busy={busy}
+          readOnly={readOnly}
+          onExecute={onExecute}
+          onDiscard={discard}
+        />
+      ) : exec.screen === 'monitor' && exec.run !== null ? (
+        <Monitor
+          run={exec.run}
+          production={production}
+          readOnly={readOnly}
+          monitoring={exec.monitoring}
+          onRun={(run) => dispatch({ type: 'exec_run', run })}
+          onMonitoring={(on) => {
+            dispatch({ type: 'exec_monitoring', on });
+            announce(
+              on ? 'Monitoring resumed' : 'Monitoring stopped. The command may still be running.',
+            );
+          }}
+          onBack={() => {
+            dispatch({ type: 'exec_monitoring', on: false });
+            dispatch({ type: 'exec_screen', screen: 'form' });
+          }}
+          onClear={() => {
+            focusForm.current = true;
+            dispatch({ type: 'exec_clear_run' });
+          }}
+          announce={announce}
+        />
+      ) : (
+        <>
+          {exec.run !== null && (
+            <p role="note" className="run-notice">
+              Run {shortId(exec.run.run_id)} is not monitored. The command may still be running on
+              AWS.{' '}
+              <button
+                type="button"
+                className="link"
+                onClick={() => dispatch({ type: 'exec_screen', screen: 'monitor' })}
+              >
+                Open run {shortId(exec.run.run_id)}
+              </button>
+            </p>
+          )}
+          <PlanForm
+            values={exec.form}
+            onChange={(form) => dispatch({ type: 'exec_form', form })}
+            fleet={context === null ? null : fleet}
+            production={production}
+            disabledReason={disabledReason}
+            busy={busy}
+            error={planError}
+            onPlan={onPlan}
+          />
+        </>
+      )}
+    </section>
+  );
+}

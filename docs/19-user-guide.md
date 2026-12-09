@@ -1,6 +1,6 @@
 # User guide
 
-Status: written 2026-12-07 against the code in this repository. No installer has been published (`16-packaging-distribution.md`), and no real AWS account, Session Manager plugin, SSO sign-in or application window has been used to check this guide. Where a step depends on one of those, the text says "not verified". Problems: `20-troubleshooting.md`. Manual checks for the owner: `release/m6-checklist.md`.
+Status: written 2026-12-07 against the code in this repository. No installer has been published (`16-packaging-distribution.md`), and no real AWS account, Session Manager plugin, SSO sign-in or application window has been used to check this guide. Where a step depends on one of those, the text says "not verified". Problems: `20-troubleshooting.md`. Manual checks for the owner: `release/m6-checklist.md` and, for Run Command (section 14), `release/m8-checklist.md`.
 
 Examples use the placeholder account `123456789012` and region `us-east-1`.
 
@@ -139,3 +139,25 @@ Windows: the app relies on the default permissions of the per-user directory ins
 ## 13. Uninstall
 
 Windows: use "Apps, Installed apps" in Settings, or run `uninstall.exe` from the install folder (`/S` for a silent removal). macOS: drag SpiceConex from Applications to the Bin. Linux: `sudo apt remove` or `sudo rpm -e` for the packages, or delete the AppImage. Uninstalling removes the program files only. Your settings, favourites and audit log stay in the data directory in section 12, because the audit log is evidence. To remove them too, delete that directory by hand. To remove a source build, delete the build output. The app does not change your AWS CLI files, so nothing there needs cleanup. Sessions still running on AWS end by timeout or from the Session Manager console (what happens to a session after the plugin is killed is not verified).
+
+## 14. Run Command (execute mode)
+
+Run Command runs shell commands as root (Linux) or SYSTEM (Windows) on managed nodes through Systems Manager `SendCommand`. It is the only feature that changes state on a node. Status: implemented and tested against fakes only. No real AWS account, no real window on macOS or Linux and no real nodes were used (owner checklist: `release/m8-checklist.md`). Decision record: `adr/0014-execute-mode-without-typed-confirmation.md`. AWS facts: `aws/m8-run-command.md`.
+
+You need the published policy `policies/run-command-least-privilege.json` (replace `REGION`, `ACCOUNT_ID`, `TAG_KEY`, `TAG_VALUE`). Without it, the first call shows the denied action and the form stays editable. The app does not probe permissions in advance.
+
+**Steps.**
+1. Select a context and load the fleet (section 5). Open **Commands**.
+2. The bar shows **Execute mode: OFF**. Press **Turn on for this context**. The bar shows the time left as text (15 minutes, 5 in a production context). Mode is off at every start, after every context change and when the timer ends. It is never saved to a file.
+3. In the plan form pick the document (**shell** for Linux or **PowerShell** for Windows), tick 1 to 50 nodes that are Online, and type the commands (1 to 100 lines, 32 KiB at most). Concurrency (default 5, at most 50, at most 10 in production), errors allowed before sending stops (default 0) and delivery timeout (default 600 s) are whole numbers. Percentages, tag targets and other documents are not offered.
+4. Press **Create plan**. The review screen shows account, region, principal, the document with its numeric version and hash, every parameter, the full script, the exact nodes, nodes left out with the reason, the limits and the effect class. Read it. Nothing has run yet. A plan expires after 5 minutes and works once.
+5. Press **Execute on N nodes**. This button is the action. There is no typed text and no second dialog, in production or not, for any number of nodes (ADR-0014). Before sending, the app checks the account again and reads the nodes again. If the account or the set of nodes changed, the plan is voided and you create a new one.
+6. The run screen polls AWS (first after 3 s, then at most every 15 s) and shows each status exactly as AWS returns it. **Open output** reads one node's output on demand: the first 24,000 characters of stdout and 8,000 of stderr, shown as text. The app keeps no output on disk.
+7. **Cancel command** and **Cancel selected nodes** send a cancel request. It is a request: AWS gives no guarantee that the command or process stops. The state shows CANCEL REQUESTED until AWS reports a final state. Cancel still works after execute mode ended. It is refused in a read-only context.
+8. **Stop monitoring** (or leaving the screen) only stops the app from polling. The text says the command may still be running. The app never cancels a command by itself, also not when you switch context.
+
+**Unknown outcome.** If the send fails with a network error or timeout, the state is Outcome unknown. The app does not retry, because `SendCommand` has no idempotency token and a retry could run the command twice. Press **Search for command**: the app looks through the recent commands for the plan's marker `spiceconex:<8 hex characters>` in the `Comment`. "Not found" does not prove the command was not sent. There is no resend. Create a new plan if you want to run it again.
+
+**What is recorded.** The audit log (section 10) gets `execute_mode_changed`, `plan_created`, `execute_confirmed` (the Execute press, written before the call), `command_sent`, `cancel_requested` and `execution_finished`. It holds the account, region, node IDs, document and version, parameter names, a SHA-256 of the parameters and the command ID. It holds no script text, no parameter value and no output. AWS CloudTrail records the API request itself. What CloudTrail stores for the request parameters is not verified, so assume the script text can appear there.
+
+**Limits of the safety net.** The only human check between a plan and a command is your reading of the review and one click. Check the PRODUCTION label, the account ID and the node list before you press Execute. Monitor and cancel permissions cannot be limited to your own commands by IAM, so a principal with the policy can read and cancel any command in the account and Region.

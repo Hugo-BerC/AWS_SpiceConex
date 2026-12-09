@@ -1,6 +1,7 @@
 # ADR-0013: Production confirmation for Access is a button press, not typed account digits
 - Status: Proposed (owner decision 2026-12-09, accepted when the PR merges). Supersedes in part ADR-0009: only the form of the production confirmation for the Access class. Depends on ADR-0007, ADR-0008, ADR-0009.
 - Date: 2026-12-09
+- Note: ADR-0014 applies the same owner decision to the Execute class (no confirmation step). ADR-0013 itself covers the Access class only.
 - Details: `docs/11-aws-auth-and-security-model.md` section 5, `docs/10-architecture.md` sections 5 and 6, `.kiro/specs/production-safety/`
 ## Context
 ADR-0009 gates Access operations (`StartSession` for a shell session or a tunnel) with a backend-rendered confirmation when the context is production or more than 3 nodes are selected. `docs/11` section 5 set the production form: the user typed the last 4 digits of the account ID before Confirm was enabled, and the backend compared the text (`ConfirmationRequirement::TypeLast4`, `confirm(confirmation_token, typed_text)`).

@@ -155,6 +155,77 @@ where
         _ => map_sdk_error(action, err),
     }
 }
+/// Map a Run Command error with the codes of docs/aws/m8-run-command.md s9. Everything else goes
+/// through `map_sdk_error`. A network or timeout error on `SendCommand` stays `Network`: the
+/// outcome is ambiguous and the service never retries it.
+pub(crate) fn map_run_error<E, R>(
+    action: &str,
+    err: &aws_smithy_runtime_api::client::result::SdkError<E, R>,
+) -> AppError
+where
+    E: Error + ProvideErrorMetadata + Send + Sync + 'static,
+    R: Debug,
+{
+    let code = match err {
+        aws_smithy_runtime_api::client::result::SdkError::ServiceError(_) => {
+            ProvideErrorMetadata::code(err)
+        }
+        _ => None,
+    };
+    let Some(code) = code else {
+        return map_sdk_error(action, err);
+    };
+    let detail = format!("code={code} {}", DisplayErrorContext(err));
+    let (kind, message, recoverable) = match code {
+        "InvalidDocument" => (
+            ErrorKind::Unsupported,
+            "The document is not available in this account or Region",
+            true,
+        ),
+        "InvalidDocumentVersion" => (
+            ErrorKind::Validation,
+            "The document version no longer exists",
+            true,
+        ),
+        "InvalidInstanceId" => (
+            ErrorKind::Validation,
+            "A target is not a valid managed node",
+            true,
+        ),
+        "InvalidParameters" => (
+            ErrorKind::Validation,
+            "Parameters do not match the document",
+            true,
+        ),
+        "UnsupportedPlatformType" => (
+            ErrorKind::Validation,
+            "The document does not support the platform of a target",
+            true,
+        ),
+        "MaxDocumentSizeExceeded" => (
+            ErrorKind::Validation,
+            "The document is too large (64 KB limit)",
+            true,
+        ),
+        "DuplicateInstanceId" => (ErrorKind::Validation, "A target was listed twice", true),
+        "InvalidNotificationConfig"
+        | "InvalidOutputFolder"
+        | "InvalidRole"
+        | "InvalidFilterKey" => (ErrorKind::Internal, "Unexpected request error", false),
+        "InvalidNextToken" => (ErrorKind::Internal, "Unexpected request error", true),
+        "InvalidCommandId" => (ErrorKind::Validation, "Unknown command ID", true),
+        "InvocationDoesNotExist" => (
+            ErrorKind::Validation,
+            "No invocation for this node yet",
+            true,
+        ),
+        "InvalidPluginName" => (ErrorKind::Validation, "Unknown step name", true),
+        "InternalServerError" => (ErrorKind::Internal, "AWS reported an internal error", true),
+        _ => return map_sdk_error(action, err),
+    };
+    AppError::new(kind, message, &detail, recoverable)
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]

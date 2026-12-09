@@ -1,0 +1,48 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "SendCommandToTaggedNodes",
+      "Effect": "Allow",
+      "Action": "ssm:SendCommand",
+      "Resource": [
+        "arn:aws:ec2:REGION:ACCOUNT_ID:instance/*",
+        "arn:aws:ssm:REGION:ACCOUNT_ID:managed-instance/*"
+      ],
+      "Condition": {
+        "StringLike": {
+          "ssm:resourceTag/TAG_KEY": "TAG_VALUE"
+        }
+      }
+    },
+    {
+      "Sid": "SendCommandDocuments",
+      "Effect": "Allow",
+      "Action": "ssm:SendCommand",
+      "Resource": [
+        "arn:aws:ssm:REGION::document/AWS-RunShellScript",
+        "arn:aws:ssm:REGION::document/AWS-RunPowerShellScript"
+      ]
+    },
+    {
+      "Sid": "ReadDocumentsForPlan",
+      "Effect": "Allow",
+      "Action": "ssm:DescribeDocument",
+      "Resource": [
+        "arn:aws:ssm:REGION::document/AWS-RunShellScript",
+        "arn:aws:ssm:REGION::document/AWS-RunPowerShellScript"
+      ]
+    },
+    {
+      "Sid": "MonitorAndCancelCommands",
+      "Effect": "Allow",
+      "Action": [
+        "ssm:ListCommands",
+        "ssm:ListCommandInvocations",
+        "ssm:GetCommandInvocation",
+        "ssm:CancelCommand"
+      ],
+      "Resource": "*"
+    }
+  ]
+}

@@ -22,6 +22,11 @@ pub enum ErrorKind {
     LaunchFailed,
     ReadOnlyContext,
     ConfirmationInvalid,
+    ExecuteModeOff,
+    PlanNotFound,
+    PlanExpired,
+    TargetsChanged,
+    OutcomeUnknown,
 }
 
 /// The IAM action (and resource, when AWS names one) that AWS refused. Already redacted.
@@ -156,6 +161,38 @@ impl AppError {
             ErrorKind::ReadOnlyContext,
             "This context is read-only",
             "",
+            true,
+        )
+    }
+    pub fn execute_mode_off() -> Self {
+        Self::new(ErrorKind::ExecuteModeOff, "Execute mode is off", "", true)
+    }
+    pub fn plan_not_found() -> Self {
+        Self::new(
+            ErrorKind::PlanNotFound,
+            "The plan does not exist or was already used",
+            "",
+            true,
+        )
+    }
+    pub fn plan_expired() -> Self {
+        Self::new(ErrorKind::PlanExpired, "The plan expired", "", true)
+    }
+    /// detail names the difference (ids only).
+    pub fn targets_changed(detail: &str) -> Self {
+        Self::new(
+            ErrorKind::TargetsChanged,
+            "The targets changed since the plan was made",
+            detail,
+            true,
+        )
+    }
+    /// The send may or may not have reached AWS. Never retried by the app.
+    pub fn outcome_unknown(detail: &str) -> Self {
+        Self::new(
+            ErrorKind::OutcomeUnknown,
+            "Outcome unknown: the command may have been sent",
+            detail,
             true,
         )
     }

@@ -10,7 +10,7 @@ const base = { Sid: 'S', Effect: 'Allow', Action: 'ssm:StartSession', Resource: 
 test('the repository policies pass', () => {
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
   const { files, problems } = checkAll(root);
-  assert.equal(files.length, 3);
+  assert.equal(files.length, 4);
   assert.deepEqual(problems, []);
 });
 
@@ -22,7 +22,7 @@ const violations = [
   ['real account id', ok({ ...base, Resource: 'arn:aws:ec2:us-east-1:123456789012:instance/*' }), /12-digit/],
   ['star action', ok({ ...base, Action: '*' }), /wildcard/],
   ['service star action', ok({ ...base, Action: 'ssm:*' }), /wildcard/],
-  ['unreviewed action', ok({ ...base, Action: 'ssm:SendCommand' }), /not reviewed/],
+  ['unreviewed action', ok({ ...base, Action: 'ssm:SendAutomationSignal' }), /not reviewed/],
   ['PassRole without condition', ok({ ...base, Action: 'iam:PassRole' }), /PassedToService/],
   ['star resource for a session action', ok({ ...base, Resource: '*' }), /Resource "\*"/],
   ['deny effect', ok({ ...base, Effect: 'Deny' }), /Effect/],

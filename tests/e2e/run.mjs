@@ -278,13 +278,13 @@ async function main() {
       out(`B49 probe: ${v.length} CSP violations under style-src 'self' (directives: ${kinds.join(', ') || 'none'}); console errors: ${a.consoleErrors.length}`);
       return;
     }
-    const listA = Object.keys(scenarios).filter((n) => n !== 'e2e_production_context_requires_button_confirmation' && n !== 'e2e_themes_keep_production_cues');
-    const okA = await runEnv(a, listA, ['context_selected', 'session_start', 'tunnel_start', 'terminate']);
+    const listA = Object.keys(scenarios).filter((n) => n !== 'e2e_production_context_requires_button_confirmation' && n !== 'e2e_run_command_production_has_no_confirmation' && n !== 'e2e_themes_keep_production_cues');
+    const okA = await runEnv(a, listA, ['context_selected', 'session_start', 'tunnel_start', 'terminate', 'execute_mode_changed', 'plan_created', 'execute_confirmed', 'command_sent', 'cancel_requested', 'execution_finished']);
     // Scenario 6 runs against a second host whose demo settings mark the demo profile as production
     // (read through the normal settings path, not through a command).
     const b = await newEnv(browser, 'b', 'schema_version = 1\nproduction_patterns = ["demo"]\n');
     envs.push(b);
-    const okB = await runEnv(b, ['e2e_production_context_requires_button_confirmation', 'e2e_themes_keep_production_cues'], ['context_selected', 'session_start']);
+    const okB = await runEnv(b, ['e2e_production_context_requires_button_confirmation', 'e2e_run_command_production_has_no_confirmation', 'e2e_themes_keep_production_cues'], ['context_selected', 'session_start', 'command_sent']);
     for (const env of envs) {
       if (env === a && !okA) continue;
       if (env === b && !okB) continue;

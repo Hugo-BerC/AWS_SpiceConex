@@ -10,6 +10,7 @@ use spice_core::services::audit::AuditService;
 use spice_core::services::context::ContextService;
 use spice_core::services::fleet::FleetService;
 use spice_core::services::preflight::PreflightService;
+use spice_core::services::remote_exec::RemoteExecService;
 use spice_core::services::session::SessionService;
 use spice_core::services::tunnel::TunnelService;
 use std::sync::Arc;
@@ -34,6 +35,8 @@ pub struct Runtime<A, C, S, K, P: ProcessHost, Q, T> {
     pub preflight: Arc<PreflightService<T>>,
     pub sessions: SessionService<A, C, S, K, P>,
     pub tunnels: TunnelService<A, C, S, K, P, Q>,
+    /// Run Command with execute mode (M8). Execute mode starts off and is never persisted.
+    pub remote_exec: RemoteExecService<A, C, S, K>,
     /// True for the demo composition. The UI shows a banner for it.
     pub demo: bool,
 }
@@ -80,6 +83,13 @@ where
         host.clone(),
     )
     .with_gate(gate.clone());
+    let remote_exec = RemoteExecService::new(
+        context.clone(),
+        fleet.clone(),
+        aws.clone(),
+        audit.clone(),
+        clock.clone(),
+    );
     let tunnels = TunnelService::new(
         context.clone(),
         fleet.clone(),
@@ -97,6 +107,7 @@ where
         preflight: Arc::new(PreflightService::new(tools, gate)),
         sessions,
         tunnels,
+        remote_exec,
         demo: false,
     }
 }

@@ -79,8 +79,92 @@ impl fmt::Debug for StartedSession {
             .finish_non_exhaustive()
     }
 }
-/// AWS operations: reads (M2) and the two session calls (M3). `StartSession` and
-/// `TerminateSession` are never retried.
+/// What `DescribeDocument` returns for one document (docs/aws/m8-run-command.md section 4).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DocumentInfo {
+    pub name: String,
+    /// Numeric version resolved by the service.
+    pub version: String,
+    pub hash: String,
+    pub hash_type: String,
+    pub document_type: String,
+    pub owner: String,
+    pub status: String,
+    pub platform_types: Vec<String>,
+    /// Names of the parameters the document defines.
+    pub parameter_names: Vec<String>,
+}
+
+/// Input of `SendCommand`. Built from a stored plan only. `Targets` is never sent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SendCommandRequest {
+    pub document_name: String,
+    pub document_version: String,
+    pub document_hash: Option<String>,
+    pub document_hash_type: Option<String>,
+    pub instance_ids: Vec<String>,
+    pub parameters: BTreeMap<String, Vec<String>>,
+    pub comment: String,
+    pub max_concurrency: String,
+    pub max_errors: String,
+    pub timeout_seconds: u32,
+}
+
+/// One command as returned by `SendCommand` or `ListCommands`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommandInfo {
+    pub command_id: String,
+    pub status: String,
+    pub status_details: String,
+    pub comment: String,
+    pub target_count: u32,
+    pub completed_count: u32,
+    pub error_count: u32,
+    pub delivery_timed_out_count: u32,
+}
+
+/// Input of `ListCommands`. The adapter sends `MaxResults` 50 and the `InvokedAfter` and
+/// `DocumentName` filters when set.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ListCommandsRequest {
+    pub command_id: Option<String>,
+    pub invoked_after: Option<OffsetDateTime>,
+    pub document_name: Option<String>,
+    pub next_token: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommandsPage {
+    pub items: Vec<CommandInfo>,
+    pub next_token: Option<String>,
+}
+
+/// One node of a command as returned by `ListCommandInvocations` (`Details` false).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InvocationInfo {
+    pub instance_id: String,
+    pub status: String,
+    pub status_details: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InvocationsPage {
+    pub items: Vec<InvocationInfo>,
+    pub next_token: Option<String>,
+}
+
+/// Output of `GetCommandInvocation`. Untrusted text from the node, cut by the service at
+/// 24,000 (stdout) and 8,000 (stderr) characters.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InvocationOutput {
+    pub status: String,
+    pub status_details: String,
+    pub stdout: String,
+    pub stderr: String,
+    pub response_code: Option<i32>,
+}
+/// AWS operations: reads (M2), the two session calls (M3) and Run Command (M8). `StartSession`,
+/// `TerminateSession`, `SendCommand` and `CancelCommand` are never retried.
 pub trait AwsApi: Send + Sync {
     fn caller_identity(
         &self,
@@ -108,9 +192,51 @@ pub trait AwsApi: Send + Sync {
         scope: &Scope<'_>,
         session_id: &str,
     ) -> impl Future<Output = Result<(), AppError>> + Send;
+
+    /// `DescribeDocument` with `$DEFAULT`. Read client.
+    fn describe_document(
+        &self,
+        scope: &Scope<'_>,
+        name: &str,
+    ) -> impl Future<Output = Result<DocumentInfo, AppError>> + Send;
+
+    /// `SendCommand`. Never retried: an ambiguous failure must reach the caller as `Network`.
+    fn send_command(
+        &self,
+        scope: &Scope<'_>,
+        request: &SendCommandRequest,
+    ) -> impl Future<Output = Result<CommandInfo, AppError>> + Send;
+
+    fn list_commands(
+        &self,
+        scope: &Scope<'_>,
+        request: &ListCommandsRequest,
+    ) -> impl Future<Output = Result<CommandsPage, AppError>> + Send;
+
+    fn list_command_invocations(
+        &self,
+        scope: &Scope<'_>,
+        command_id: &str,
+        page_token: Option<&str>,
+    ) -> impl Future<Output = Result<InvocationsPage, AppError>> + Send;
+
+    /// `InvocationDoesNotExist` maps to `Validation` with `INVOCATION_DOES_NOT_EXIST` in the detail.
+    fn get_command_invocation(
+        &self,
+        scope: &Scope<'_>,
+        command_id: &str,
+        instance_id: &str,
+    ) -> impl Future<Output = Result<InvocationOutput, AppError>> + Send;
+
+    /// `CancelCommand`. `None` cancels on every node. Never retried.
+    fn cancel_command(
+        &self,
+        scope: &Scope<'_>,
+        command_id: &str,
+        instance_ids: Option<&[String]>,
+    ) -> impl Future<Output = Result<(), AppError>> + Send;
 }
 
-/// Credential resolution and sign-in through the AWS CLI.
 pub trait CredentialSource: Send + Sync {
     fn list_profiles(&self) -> impl Future<Output = Result<Vec<ProfileInfo>, AppError>> + Send;
 

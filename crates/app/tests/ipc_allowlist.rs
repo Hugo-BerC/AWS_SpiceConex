@@ -1,6 +1,6 @@
 //! The UI can call exactly the closed list of commands (docs/10 section 6) and nothing else:
 //! the handler registration, the handler functions, the app manifest and the capability file all
-//! name the same 18 commands, the capability grants no shell, fs, http, opener or process
+//! name the same 26 commands, the capability grants no shell, fs, http, opener or process
 //! permission, and the CSP and window settings are the strict ones from ADR-0007.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use app::command_names::COMMAND_NAMES;
@@ -8,7 +8,7 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-const EXPECTED: [&str; 18] = [
+const EXPECTED: [&str; 26] = [
     "list_profiles",
     "select_context",
     "sign_in",
@@ -27,6 +27,14 @@ const EXPECTED: [&str; 18] = [
     "get_settings",
     "set_settings",
     "verify_audit",
+    "execute_mode_status",
+    "set_execute_mode",
+    "plan_command",
+    "execute_plan",
+    "poll_command",
+    "get_invocation_output",
+    "cancel_command",
+    "find_command",
 ];
 
 fn path(rel: &str) -> PathBuf {
@@ -44,6 +52,36 @@ fn json(rel: &str) -> Value {
 #[test]
 fn the_command_list_is_the_fixed_one() {
     assert_eq!(COMMAND_NAMES, EXPECTED);
+}
+
+#[test]
+fn execute_plan_takes_only_the_plan_id_and_there_is_no_resend() {
+    let src = text("src/commands.rs");
+    let start = src
+        .find("pub async fn execute_plan(")
+        .expect("execute_plan");
+    let end = start + src[start..].find(')').unwrap();
+    assert_eq!(
+        &src[start..end],
+        "pub async fn execute_plan(state: S<'_>, plan_id: String"
+    );
+    for name in EXPECTED {
+        assert!(!name.contains("resend"), "{name}");
+    }
+    // No Execute command takes a confirmation token or typed text (ADR-0014).
+    for name in [
+        "set_execute_mode",
+        "plan_command",
+        "execute_plan",
+        "cancel_command",
+    ] {
+        let at = src.find(&format!("pub async fn {name}(")).expect(name);
+        let sig = &src[at..at + src[at..].find(") -> R").unwrap()];
+        assert!(
+            !sig.contains("token") && !sig.contains("typed") && !sig.contains("confirm"),
+            "{name}"
+        );
+    }
 }
 
 #[test]

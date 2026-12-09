@@ -9,6 +9,7 @@ pub mod patterns;
 pub mod preflight;
 pub mod readiness;
 pub mod region;
+pub mod remote_exec;
 pub mod session;
 pub mod tunnel;
 pub mod validate;

@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en" class="t-light">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>SpiceConex Run Command mock (static, no network)</title>
+<style>
+/* Token values copied from ui/src/tokens.css and ui/src/themes.css. Mock only. */
+html.t-light{--bg:#f4f5f7;--surface:#fff;--surface-2:#eceef2;--border:#d3d8e0;--border-strong:#767f8d;--text:#1a1e25;--muted:#4b5463;--accent:#1d5fbf;--accent-fg:#fff;--accent-soft:#e3edfb;--ok:#16702f;--ok-soft:#e1f3e6;--warn:#7f5200;--warn-soft:#fbefd3;--bad:#b0231a;--bad-soft:#fde6e3;--prod:#8f1d1d;--prod-fg:#fff;--term-bg:#12151a;--term-fg:#d7dce4;--glow:none}
+html.t-dark{--bg:#0f1216;--surface:#171b21;--surface-2:#202630;--border:#2f3744;--border-strong:#6b7a90;--text:#e4e8ee;--muted:#a2acba;--accent:#7db0ff;--accent-fg:#0b1220;--accent-soft:#1c2c47;--ok:#56c878;--ok-soft:#14301f;--warn:#e6b84a;--warn-soft:#352a0e;--bad:#ff8a80;--bad-soft:#3d1a18;--prod:#b42318;--prod-fg:#fff;--term-bg:#0b0d10;--term-fg:#d7dce4;--glow:none}
+html.t-grid,html.t-glow{--bg:#0c1018;--surface:#121823;--surface-2:#19212f;--border:#263247;--border-strong:#6a7fa3;--text:#dce3ef;--muted:#9fadc4;--accent:#7a9cff;--accent-fg:#0a1020;--accent-soft:#1b2a52;--ok:#7fd0a0;--ok-soft:#12261d;--warn:#f0b94d;--warn-soft:#2e2410;--bad:#ff7d68;--bad-soft:#3a1914;--prod:#b3202e;--prod-fg:#fff;--term-bg:#05080e;--term-fg:#d9e2f2;--glow:none}
+html.t-glow{--glow:0 0 8px rgb(122 156 255/.35)}
+html.prod.t-grid,html.prod.t-glow{--accent:#dce3ef;--accent-fg:#0c1018}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:13px/1.45 'Segoe UI',system-ui,sans-serif}
+.switch{display:flex;gap:8px;padding:8px 16px;background:var(--surface-2);border-bottom:1px solid var(--border);flex-wrap:wrap;align-items:center}
+button{font:inherit;min-height:32px;padding:0 12px;border:1px solid var(--border-strong);background:var(--surface);color:var(--text);border-radius:4px;cursor:pointer}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;box-shadow:var(--glow)}
+button.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+html.prod button.exec{background:var(--prod);color:var(--prod-fg);border-color:var(--prod)}
+button[aria-pressed=true]{outline:2px solid var(--accent)}
+button:disabled{opacity:.6;cursor:not-allowed}
+.banner{display:none;background:var(--prod);color:var(--prod-fg);padding:6px 16px;font-weight:700}
+html.prod .banner{display:block;box-shadow:inset 0 -3px 0 #ff6b6b}
+.ctx{display:flex;gap:24px;padding:8px 16px;background:var(--surface);border-bottom:1px solid var(--border)}
+.ctx dt{color:var(--muted);font-size:11px;text-transform:uppercase}.ctx dd{margin:0;font-family:Consolas,monospace}
+main{padding:16px;max-width:1100px;display:grid;gap:24px}
+section{background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:16px;border-left:4px solid var(--accent)}
+html.prod section.review{border-left-color:var(--prod)}
+h2{margin:0 0 8px;font-size:15px}h3{margin:12px 0 4px;font-size:13px;color:var(--muted);text-transform:uppercase}
+.chip{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;border:1px solid currentColor}
+.chip.ok{color:var(--ok);background:var(--ok-soft)}.chip.warn{color:var(--warn);background:var(--warn-soft)}.chip.bad{color:var(--bad);background:var(--bad-soft)}.chip.run{color:var(--accent);background:var(--accent-soft)}
+.prodtag{display:none;background:var(--prod);color:var(--prod-fg);padding:1px 8px;border-radius:3px;font-weight:700;margin-left:8px}
+html.prod .prodtag{display:inline-block}
+pre{margin:0;padding:8px;background:var(--term-bg);color:var(--term-fg);font:12.5px Consolas,monospace;white-space:pre-wrap;border-radius:4px;max-height:140px;overflow:auto}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--border)}th{color:var(--muted);font-size:11px;text-transform:uppercase}
+.row{display:flex;gap:8px;justify-content:space-between;align-items:center;margin-top:12px;flex-wrap:wrap}
+.note{color:var(--muted)}.warnbox{background:var(--warn-soft);color:var(--text);border:1px solid var(--warn);padding:6px 8px;border-radius:4px}
+label{display:block;margin:6px 0 2px}input,textarea,select{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--border-strong);border-radius:4px;padding:4px 8px}
+.limits{display:flex;gap:16px;flex-wrap:wrap}
+@media (max-width:900px){.ctx{flex-wrap:wrap;gap:8px}}
+</style>
+</head>
+<body>
+<div class="switch" role="group" aria-label="Mock controls">
+  <strong>Mock:</strong>
+  <button data-t="t-light" aria-pressed="true">Standard light</button>
+  <button data-t="t-dark" aria-pressed="false">Standard dark</button>
+  <button data-t="t-grid" aria-pressed="false">Grid</button>
+  <button data-t="t-glow" aria-pressed="false">Grid Glow</button>
+  <button id="prodbtn" aria-pressed="false">Production context</button>
+</div>
+<div class="banner" role="status">PRODUCTION: account 123456789012, eu-west-1</div>
+<dl class="ctx" aria-label="Context">
+  <div><dt>Profile</dt><dd>ops-sso</dd></div><div><dt>Account</dt><dd>123456789012</dd></div>
+  <div><dt>Region</dt><dd>eu-west-1</dd></div><div><dt>Principal</dt><dd>assumed-role/Ops/alice</dd></div>
+</dl>
+<main>
+<section aria-labelledby="h-mode">
+  <h2 id="h-mode">1. Execute mode <span class="prodtag">PRODUCTION</span></h2>
+  <p><span class="chip ok">ON, 12:41 left</span> <span class="note">(production: 4:12 left). Off at every start and context change.</span></p>
+  <div class="row"><span class="note">Commands can run as root or SYSTEM on nodes.</span><button>Turn off</button></div>
+</section>
+
+<section aria-labelledby="h-plan">
+  <h2 id="h-plan">2. Plan form</h2>
+  <label for="doc">Document</label>
+  <select id="doc"><option>Shell script (AWS-RunShellScript)</option><option>PowerShell (AWS-RunPowerShellScript)</option></select>
+  <h3>Targets (1 to 50, Online nodes only)</h3>
+  <p><label><input type="checkbox" checked> web-01 i-0abc1234567890def Linux Online</label>
+     <label><input type="checkbox" checked> web-02 i-0def1234567890abc Linux Online</label>
+     <label><input type="checkbox" disabled> db-01 mi-01234567890abcdef Linux ConnectionLost (not selectable)</label></p>
+  <label for="cmds">Commands (1 to 100 lines, 32 KiB max)</label>
+  <textarea id="cmds" rows="3" cols="60">sudo systemctl restart nginx</textarea>
+  <div class="limits">
+    <div><label for="mc">Concurrency (1 to 10 in production)</label><input id="mc" value="5" size="4"></div>
+    <div><label for="me">Errors</label><input id="me" value="0" size="4"></div>
+    <div><label for="to">Delivery timeout (s)</label><input id="to" value="600" size="6"></div>
+  </div>
+  <p class="note">Delivery timeout: the command does not start if not delivered within this time.</p>
+  <div class="row"><span></span><button class="primary">Create plan</button></div>
+</section>
+
+<section class="review" aria-labelledby="h-review">
+  <h2 id="h-review" tabindex="-1">3. Review plan 7f3a91c2 <span class="prodtag">PRODUCTION</span> <span class="note">expires in 4:41</span></h2>
+  <h3>Context</h3>
+  <p>Account <b>123456789012</b> (matches pattern "prod-*"), region <b>eu-west-1</b>, principal arn:aws:sts::123456789012:assumed-role/Ops/alice</p>
+  <h3>Document</h3>
+  <p>AWS-RunShellScript, owner Amazon, version 7 (numeric), hash sha256:9c1d...e4, platforms Linux</p>
+  <p class="warnbox"><b>Effect: ARBITRARY CODE.</b> Runs commands as root or SYSTEM and can change or delete anything on the node.</p>
+  <h3>Script (full, text only, 1 line)</h3>
+  <pre>sudo systemctl restart nginx</pre>
+  <h3>Targets: 2</h3>
+  <p>web-01 i-0abc1234567890def Linux Online, web-02 i-0def1234567890abc Linux Online</p>
+  <h3>Excluded: 1</h3>
+  <p>db-01 mi-01234567890abcdef: not Online (ConnectionLost)</p>
+  <h3>Limits</h3>
+  <p>Concurrency 5. Errors 0: sending stops after the first error. Delivery timeout 600 s.<br>
+  Output is read from AWS when you open a node (first 24,000 characters of output, 8,000 of errors).<br>
+  The script is sent to AWS and may be visible in CloudTrail request data.<br>
+  <b>Cancel is a request. AWS gives no guarantee that the command or process stops.</b></p>
+  <div class="row"><button>Discard plan</button><button class="primary exec">Execute on 2 nodes</button></div>
+</section>
+
+<section aria-labelledby="h-mon">
+  <h2 id="h-mon" tabindex="-1">4. Monitor run 7f3a91c2 <span class="prodtag">PRODUCTION</span></h2>
+  <p>Command 3b1e... Status <span class="chip run">InProgress</span> Calls made: 6. Next refresh in 5 s.<br>
+  Targets 2, completed 1, errors 0, delivery timed out 0.</p>
+  <table><thead><tr><th>Node</th><th>ID</th><th>Status (as AWS returns it)</th><th>Details</th><th>Output</th></tr></thead><tbody>
+    <tr><td>web-01</td><td>i-0abc...</td><td><span class="chip ok">Success</span></td><td>Success</td><td><button>Open output</button></td></tr>
+    <tr><td>web-02</td><td>i-0def...</td><td><span class="chip run">InProgress</span></td><td>In Progress</td><td><button disabled>Open output</button></td></tr>
+  </tbody></table>
+  <div class="row"><span><button>Cancel command</button> <button>Cancel selected nodes</button></span><span><button>Stop monitoring</button> <button>Back</button></span></div>
+  <h3>Output: web-01 (stdout, first 24,000 characters, 30 shown), exit code 0</h3>
+  <pre>active (running)
+&lt;img src=x onerror=alert(1)&gt; is shown as text</pre>
+</section>
+
+<section aria-labelledby="h-cancel">
+  <h2 id="h-cancel">5. Cancel requested</h2>
+  <p><span class="chip warn">CANCEL REQUESTED</span> Waiting for AWS to report a final state. The command is still shown as running until then.</p>
+  <p class="note">Cancel is a request. AWS gives no guarantee that the command or process stops.</p>
+  <h2>6. Outcome unknown</h2>
+  <p class="warnbox">Send outcome unknown. The command may or may not have started. SpiceConex did not retry. There is no Resend button.</p>
+  <div class="row"><button>Search for command</button><button>Discard</button></div>
+</section>
+</main>
+<script>
+const root=document.documentElement;
+/* Open with #t-glow,prod to preselect a theme and the production context (used for screenshots). */
+location.hash.slice(1).split(',').forEach(c=>{if(c==='prod'){root.classList.add('prod');document.getElementById('prodbtn').setAttribute('aria-pressed','true');}else if(c.startsWith('t-')){['t-light','t-dark','t-grid','t-glow'].forEach(x=>root.classList.remove(x));root.classList.add(c);document.querySelectorAll('[data-t]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.t===c)));}});
+document.querySelectorAll('[data-t]').forEach(b=>b.addEventListener('click',()=>{
+  ['t-light','t-dark','t-grid','t-glow'].forEach(c=>root.classList.remove(c));root.classList.add(b.dataset.t);
+  document.querySelectorAll('[data-t]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));}));
+document.getElementById('prodbtn').addEventListener('click',e=>{const on=root.classList.toggle('prod');e.target.setAttribute('aria-pressed',String(on));});
+</script>
+</body>
+</html>

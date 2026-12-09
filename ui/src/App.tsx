@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useReducer, useState } from 'react';
 import { api, toAppError } from './api';
+import { Commands } from './components/commands/Commands';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { ContextBar } from './components/ContextBar';
 import { ErrorList } from './components/DeniedNotice';
@@ -22,6 +23,7 @@ const TOP_TABS: { id: Tab; label: string }[] = [
   { id: 'fleet', label: 'Fleet' },
   { id: 'sessions', label: 'Sessions' },
   { id: 'tunnels', label: 'Tunnels' },
+  { id: 'commands', label: 'Commands' },
 ];
 const BOTTOM_TABS: { id: Tab; label: string }[] = [
   { id: 'preflight', label: 'Preflight' },
@@ -203,6 +205,15 @@ export default function App() {
               onDeleteFavourite={(name) => {
                 api.deleteFavourite(name).then(reloadFavourites, fail);
               }}
+            />
+          )}
+          {s.tab === 'commands' && (
+            <Commands
+              key={s.context?.generation ?? 0}
+              context={s.context}
+              fleet={s.fleet}
+              exec={s.exec}
+              dispatch={dispatch}
             />
           )}
           {s.tab === 'preflight' && (

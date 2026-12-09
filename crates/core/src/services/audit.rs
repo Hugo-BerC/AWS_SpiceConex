@@ -1,6 +1,7 @@
 //! `AuditService`: intent before the action (fail closed), outcome after.
 use crate::domain::audit::{
-    rfc3339, verify_chain, AuditAction, AuditContext, AuditEntry, AuditRecord, OpClass, Outcome,
+    rfc3339, verify_chain, AuditAction, AuditContext, AuditEntry, AuditRecord, ExecAudit, OpClass,
+    Outcome,
 };
 use crate::domain::context::Context;
 use crate::error::{AppError, ErrorKind};
@@ -18,6 +19,7 @@ pub struct AuditRequest {
     pub session_id: Option<String>,
     pub local_port: Option<u16>,
     pub remote_host: Option<String>,
+    pub exec: Option<ExecAudit>,
 }
 
 impl AuditRequest {
@@ -30,6 +32,7 @@ impl AuditRequest {
             session_id: None,
             local_port: None,
             remote_host: None,
+            exec: None,
         }
     }
 
@@ -103,11 +106,25 @@ impl<S: AuditSink, K: Clock> AuditService<S, K> {
             error_kind,
             local_port: req.local_port,
             remote_host: req.remote_host.as_deref().map(redact),
+            exec: req.exec.map(redact_exec),
         };
         self.sink.append(entry).await.map_err(unavailable)
     }
 }
 
+/// Hashes and versions are produced by the app (hex or digits). Names and AWS status strings are free text.
+fn redact_exec(e: ExecAudit) -> ExecAudit {
+    ExecAudit {
+        plan_hash: e.plan_hash,
+        document_name: e.document_name.as_deref().map(redact),
+        document_version: e.document_version.as_deref().map(redact),
+        parameter_names: e.parameter_names.iter().map(|n| redact(n)).collect(),
+        parameters_sha256: e.parameters_sha256,
+        command_status: e.command_status.as_deref().map(redact),
+        command_status_details: e.command_status_details.as_deref().map(redact),
+        mode: e.mode,
+    }
+}
 fn unavailable(e: AppError) -> AppError {
     if e.kind == ErrorKind::AuditUnavailable {
         e
