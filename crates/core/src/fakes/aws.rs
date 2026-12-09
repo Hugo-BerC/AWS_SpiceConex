@@ -9,7 +9,7 @@ use crate::ports::{
     StartedSession,
 };
 use crate::secret::Secret;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -70,6 +70,28 @@ struct ExecState {
     stdout: String,
     stderr: String,
     advance_on_send: Option<GenerationGate>,
+    /// Demo mode: a command is InProgress for its first two polls, then Success, or
+    /// Cancelled once a cancel request arrived. Off in tests, which script the status.
+    demo_script: bool,
+    polls: BTreeMap<String, u32>,
+    cancelled: BTreeSet<String>,
+}
+
+impl ExecState {
+    /// Status and details of command_id under the demo script.
+    fn scripted(&self, command_id: &str) -> Option<(String, String)> {
+        if !self.demo_script {
+            return None;
+        }
+        let s = if self.cancelled.contains(command_id) {
+            "Cancelled"
+        } else if self.polls.get(command_id).copied().unwrap_or(0) <= 2 {
+            "InProgress"
+        } else {
+            "Success"
+        };
+        Some((s.to_owned(), s.to_owned()))
+    }
 }
 
 fn doc(name: &str, platform: &str) -> DocumentInfo {
@@ -204,6 +226,11 @@ impl FakeAws {
         }
         aws.ssm_pages = ssm.chunks(50).map(<[SsmInstance]>::to_vec).collect();
         aws.ec2_instances = ec2;
+        {
+            let mut g = lock(&aws.exec);
+            g.demo_script = true;
+            g.stdout = "nginx.service: active (running)\n".to_owned();
+        }
         aws
     }
     /// Replace the managed-node pages from now on (a node changes state between two reads).
@@ -501,8 +528,11 @@ impl AwsApi for FakeAws {
         if let Some(e) = self.exec_error(ExecOp::ListCommands) {
             return Err(e);
         }
-        let g = lock(&self.exec);
+        let mut g = lock(&self.exec);
         if let Some(id) = &request.command_id {
+            if g.demo_script {
+                *g.polls.entry(id.clone()).or_insert(0) += 1;
+            }
             let Some(c) = g.commands.iter().find(|c| &c.command_id == id) else {
                 return Err(AppError::new(
                     ErrorKind::Validation,
@@ -511,7 +541,7 @@ impl AwsApi for FakeAws {
                     true,
                 ));
             };
-            let (status, details) = g.status.clone();
+            let (status, details) = g.scripted(id).unwrap_or_else(|| g.status.clone());
             return Ok(CommandsPage {
                 items: vec![CommandInfo {
                     status,
@@ -567,6 +597,7 @@ impl AwsApi for FakeAws {
                         .node_status
                         .get(&id)
                         .cloned()
+                        .or_else(|| g.scripted(command_id))
                         .unwrap_or_else(|| g.status.clone());
                     InvocationInfo {
                         instance_id: id,
@@ -585,7 +616,7 @@ impl AwsApi for FakeAws {
     async fn get_command_invocation(
         &self,
         _scope: &Scope<'_>,
-        _command_id: &str,
+        command_id: &str,
         instance_id: &str,
     ) -> Result<InvocationOutput, AppError> {
         self.note("get_command_invocation");
@@ -598,6 +629,7 @@ impl AwsApi for FakeAws {
             .node_status
             .get(instance_id)
             .cloned()
+            .or_else(|| g.scripted(command_id))
             .unwrap_or_else(|| g.status.clone());
         Ok(InvocationOutput {
             status,
@@ -618,6 +650,7 @@ impl AwsApi for FakeAws {
         {
             let mut g = lock(&self.exec);
             g.counts.cancel_command += 1;
+            g.cancelled.insert(command_id.to_owned());
             g.cancel_requests
                 .push((command_id.to_owned(), instance_ids.map(<[String]>::to_vec)));
         }

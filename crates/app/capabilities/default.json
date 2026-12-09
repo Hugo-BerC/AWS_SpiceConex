@@ -21,7 +21,15 @@
     "allow-preflight",
     "allow-get-settings",
     "allow-set-settings",
-    "allow-verify-audit"
+    "allow-verify-audit",
+    "allow-execute-mode-status",
+    "allow-set-execute-mode",
+    "allow-plan-command",
+    "allow-execute-plan",
+    "allow-poll-command",
+    "allow-get-invocation-output",
+    "allow-cancel-command",
+    "allow-find-command"
   ]
 }
 

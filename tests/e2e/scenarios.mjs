@@ -82,6 +82,39 @@ const wrappedText = (page) =>
     const heights = new Set(rows.map((r) => Math.round(r.getBoundingClientRect().height)));
     return { bad: bad.map((el) => `${el.tagName}.${el.className}:${el.textContent.slice(0, 30)}`), heights: heights.size };
   });
+const MODE = 'Execute mode: ON';
+/** Plan, review, Execute (one press, no dialog, no typed text), then monitor. Returns the run heading. */
+async function planAndExecute(env, { production, count }) {
+  const { page } = env;
+  await nav(page, 'Commands');
+  const off = page.getByRole('button', { name: 'Turn on for this context' });
+  if (await off.isVisible()) await off.click();
+  await page.getByText(new RegExp(MODE)).waitFor({ timeout: SHORT });
+  const checked = page.locator('input[aria-label^="Target "]:checked');
+  while ((await checked.count()) > 0) await checked.first().uncheck();
+  for (const id of env.ready.slice(0, count)) await page.getByLabel(`Target ${id}`).check();
+  await page.getByRole('textbox', { name: /^Commands \(/ }).fill('systemctl status nginx');
+  await page.getByRole('button', { name: 'Create plan' }).click();
+  const review = page.getByRole('region', { name: /^Review plan/ });
+  await review.waitFor({ timeout: SHORT });
+  assert(await review.getByRole('heading', { name: /^Review plan/ }).evaluate((h) => h === document.activeElement), 'focus starts on the review heading');
+  const text = await review.innerText();
+  for (const part of ['123456789012', 'us-east-1', 'AWS-RunShellScript', 'ARBITRARY CODE', 'systemctl status nginx', 'Cancel is a request. AWS gives no guarantee']) assert(text.includes(part), `review shows ${part}`);
+  for (const id of env.ready.slice(0, count)) assert(text.includes(id), `review lists target ${id}`);
+  assert((await review.getByText('PRODUCTION', { exact: true }).count()) === (production ? 1 : 0), `review ${production ? 'has' : 'has no'} the PRODUCTION label`);
+  assert((await review.getByRole('button', { name: /^Execute/ }).count()) === 1, 'exactly one Execute button');
+  assert((await review.locator('input, textarea, select').count()) === 0, 'the review has no input of any kind');
+  const execute = review.getByRole('button', { name: `Execute on ${count} ${count === 1 ? 'node' : 'nodes'}` });
+  assert((await execute.evaluate((b) => b.classList.contains('danger'))) === production, `Execute is ${production ? 'danger' : 'primary'} styled`);
+  await page.keyboard.press('Enter');
+  assert((await page.getByRole('region', { name: /^Run / }).count()) === 0, 'Enter on load does not execute');
+  await execute.click();
+  assert((await page.getByRole('dialog').count()) === 0, 'no dialog after Execute');
+  const run = page.getByRole('region', { name: /^Run / });
+  await run.waitFor({ timeout: SHORT });
+  assert(await run.getByRole('heading', { name: /^Run / }).evaluate((h) => h === document.activeElement), 'focus moves to the monitor heading');
+  return run;
+}
 export const scenarios = {
   async e2e_demo_banner_visible_on_every_screen(env) {
     const { page } = env;
@@ -245,7 +278,28 @@ export const scenarios = {
     await table.getByRole('cell', { name: 'Ended', exact: true }).waitFor({ timeout: STOP });
   },
 
-  async e2e_quit_dialog_lists_runs_and_stop_all_ends_them(env) {
+  // Run Command in demo mode (spec run-command 10.6): plan, review, one Execute press with no
+  // dialog and no typed text, monitor to a terminal state, read output as text, then plan again and
+  // cancel. The fake backend runs a command as InProgress for two polls, then Success.
+  async e2e_run_command_demo(env) {
+    const { page } = env;
+    const run = await planAndExecute(env, { production: false, count: 2 });
+    await run.getByText('Finished: Success').waitFor({ timeout: 45_000 });
+    assert((await run.getByRole('row').count()) === 3, 'two node rows and the header');
+    await run.getByRole('button', { name: `Open output of ${env.ready[0]}` }).click();
+    const out = page.getByRole('region', { name: `Output of ${env.ready[0]}` });
+    await out.waitFor({ timeout: SHORT });
+    assert((await out.innerText()).includes('nginx.service: active (running)'), 'output is shown as text');
+    assert((await page.getByRole('status').filter({ hasText: 'DEMO MODE' }).count()) === 1, 'the demo banner stays visible');
+    await run.getByRole('button', { name: 'Discard run' }).click();
+    const second = await planAndExecute(env, { production: false, count: 1 });
+    await second.getByRole('button', { name: 'Cancel command' }).click();
+    await second.getByText('CANCEL REQUESTED').waitFor({ timeout: SHORT });
+    await second.getByText(/Cancel is a request\. AWS gives no guarantee/).first().waitFor({ timeout: SHORT });
+    await second.getByText('Finished: Cancelled').waitFor({ timeout: 45_000 });
+    await page.getByRole('button', { name: 'Discard run' }).click();
+    await nav(page, 'Fleet');
+  },  async e2e_quit_dialog_lists_runs_and_stop_all_ends_them(env) {
     const { page, host } = env;
     const before = host.events.length;
     const reply = await host.op('close');
@@ -300,7 +354,18 @@ export const scenarios = {
     await dialog.waitFor({ state: 'detached', timeout: SHORT });
     await poll(async () => /SpiceConex demo session/.test(await terminalText(page)), 'production session opened and shows output');
   },
-  // Production cues in every theme: red banner and edge keep their fill, never animate or transition,
+  // Production: the same one-press flow, with the PRODUCTION label and the danger Execute button,
+  // and still no dialog and no typed text (ADR-0014).
+  async e2e_run_command_production_has_no_confirmation(env) {
+    const { page } = env;
+    await nav(page, 'Fleet');
+    const run = await planAndExecute(env, { production: true, count: 1 });
+    assert((await run.getByText('PRODUCTION', { exact: true }).count()) === 1, 'the run heading carries PRODUCTION');
+    await run.getByRole('button', { name: 'Cancel command' }).click();
+    await run.getByText('CANCEL REQUESTED').waitFor({ timeout: SHORT });
+    await run.getByText('Finished: Cancelled').waitFor({ timeout: 45_000 });
+    await nav(page, 'Fleet');
+  },  // Production cues in every theme: red banner and edge keep their fill, never animate or transition,
   // no magenta anywhere near them, and the confirmation dialog keeps the red Confirm and Escape/focus return.
   async e2e_themes_keep_production_cues(env) {
     const { page } = env;

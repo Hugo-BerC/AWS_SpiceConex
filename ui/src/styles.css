@@ -832,6 +832,223 @@ td.id {
   border-bottom: 1px solid var(--border);
 }
 
+/* Commands (Run Command, spec run-command requirement 10). Only existing tokens: every colour pair
+ * below is one that tokens.test.ts already checks (text on surface, warn on warn-soft, prod-fg on
+ * prod, muted on surface). State is always text and a glyph as well, never colour alone. */
+main > section.commands {
+  display: block;
+  flex: none;
+}
+.commands h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+}
+.commands h3:focus,
+.commands h3:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.commands h4 {
+  margin: var(--sp-3) 0 var(--sp-1);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.commands h5 {
+  margin: var(--sp-2) 0 var(--sp-1);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.commands .note,
+.commands .count {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.exec-mode {
+  margin-bottom: var(--sp-3);
+  padding: var(--sp-3);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: var(--edge);
+}
+.exec-mode p {
+  margin: 0 0 var(--sp-1);
+}
+.exec-mode-note {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.exec-mode-action {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.exec-mode .prod-tag {
+  margin-left: var(--sp-2);
+}
+.plan-form,
+.review,
+.monitor,
+.outdated,
+.output-panel {
+  padding: var(--sp-3);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: var(--edge);
+}
+.plan-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.plan-form fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.plan-form legend {
+  padding: 0 var(--sp-1);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.plan-form fieldset:disabled {
+  opacity: 0.6;
+}
+.plan-form textarea {
+  width: 100%;
+}
+.plan-form .limits {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
+.plan-form .limits legend,
+.plan-form .limits p {
+  grid-column: 1 / -1;
+}
+label.inline {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-md);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text);
+}
+.target-list {
+  max-height: 220px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.target-list li {
+  padding: 2px var(--sp-2);
+  border-bottom: 1px solid var(--border);
+}
+.target-list li:last-child {
+  border-bottom: 0;
+}
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--fs-code);
+}
+.form-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-top: var(--sp-3);
+}
+.form-actions.between {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.form-actions .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.review.production,
+.monitor.production {
+  border-left: 4px solid var(--prod);
+  box-shadow: var(--red-glow);
+}
+.review code,
+.monitor code {
+  overflow-wrap: anywhere;
+}
+.warnbox {
+  margin: var(--sp-2) 0;
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--warn-soft);
+  color: var(--warn);
+  border: 1px solid var(--warn);
+  border-radius: 4px;
+}
+.warnbox::before {
+  content: '\25B2  ';
+  content: '\25B2  ' / '';
+}
+.script-box,
+.output-box {
+  max-height: 220px;
+  margin: 0;
+  padding: var(--sp-2);
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--term-bg);
+  color: var(--term-fg);
+  border-radius: 4px;
+}
+.plan-targets,
+.plan-excluded,
+.plan-limits {
+  margin: 0;
+  padding-left: var(--sp-4);
+}
+.plan-targets {
+  max-height: 200px;
+  overflow: auto;
+}
+.output-panel {
+  margin-top: var(--sp-3);
+}
+.cancel-text {
+  font-weight: 600;
+}
+.commands .error {
+  margin: var(--sp-2) 0;
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--bad-soft);
+  color: var(--bad);
+  border-radius: 4px;
+}
+.run-notice button.link {
+  min-height: 0;
+}
+@media (max-width: 900px) {
+  .form-actions {
+    flex-wrap: wrap;
+  }
+}
 /* Windows high contrast and similar: keep borders and focus rings visible with system colours */
 @media (forced-colors: active) {
   .chip,

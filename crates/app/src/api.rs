@@ -9,15 +9,23 @@ use crate::dto::{
     ContextDto, FavouriteDto, FleetDto, OpenResultDto, PreflightDto, ProfileDto, RunDto,
     SettingsDto, SettingsInput, TerminalDataEvent, TunnelRequest,
 };
+use crate::exec_dto::{CommandRunDto, ExecModeDto, OutputDto, PlanDto, PlanRequest};
 use spice_core::domain::audit::{AuditAction, OpClass, Outcome};
+use spice_core::domain::remote_exec::{
+    validate_commands, validate_exec_targets, DocumentKey, PlanId, MAX_CONCURRENCY, MAX_TARGETS,
+    MAX_TIMEOUT_SECONDS, MIN_TIMEOUT_SECONDS,
+};
 use spice_core::domain::session::RunId;
 use spice_core::domain::tunnel::{TunnelMode, TunnelSpec};
-use spice_core::domain::validate::{validate_node_ids, validate_reason, MAX_FAVOURITES};
+use spice_core::domain::validate::{
+    validate_node_id, validate_node_ids, validate_reason, MAX_FAVOURITES,
+};
 use spice_core::error::AppError;
 use spice_core::ports::{
     AuditSink, AwsApi, Clock, CredentialSource, PortProbe, ProcessHost, ToolProbe,
 };
 use spice_core::services::audit::AuditRequest;
+use spice_core::services::remote_exec::PlanInput;
 use spice_core::services::session::{OpenSessions, MAX_INPUT_BYTES, MAX_TERMINAL_DIMENSION};
 use spice_core::services::tunnel::OpenTunnel;
 use std::sync::{Mutex, MutexGuard};
@@ -416,6 +424,119 @@ where
         })
     }
 
+    /// Execute mode of the current context (off at start and after a context change).
+    pub async fn execute_mode_status(&self) -> ExecModeDto {
+        ExecModeDto::from(self.rt.remote_exec.execute_mode_status().await)
+    }
+
+    /// Turn execute mode on or off. Turning on writes the audit record first and fails closed.
+    pub async fn set_execute_mode(&self, on: bool) -> ApiResult<ExecModeDto> {
+        Ok(ExecModeDto::from(
+            self.rt.remote_exec.set_execute_mode(on).await?,
+        ))
+    }
+
+    /// Resolve and store a plan. The inputs are checked here and again by the service. The
+    /// document is a fixed key, never a name, and no tag or percentage form exists.
+    pub async fn plan_command(&self, req: PlanRequest) -> ApiResult<PlanDto> {
+        DocumentKey::parse(&req.document)?;
+        validate_exec_targets(&req.node_ids)?;
+        validate_commands(&req.commands)?;
+        if req
+            .max_concurrency
+            .is_some_and(|n| !(1..=MAX_CONCURRENCY).contains(&n))
+        {
+            return Err(bad("Concurrency must be between 1 and 50"));
+        }
+        if req
+            .max_errors
+            .is_some_and(|n| usize::try_from(n).map_or(true, |n| n > MAX_TARGETS))
+        {
+            return Err(bad("Max errors cannot exceed the number of targets"));
+        }
+        if req
+            .timeout_seconds
+            .is_some_and(|n| !(MIN_TIMEOUT_SECONDS..=MAX_TIMEOUT_SECONDS).contains(&n))
+        {
+            return Err(bad(
+                "Delivery timeout must be between 30 and 2592000 seconds",
+            ));
+        }
+        let input = PlanInput {
+            document: req.document,
+            node_ids: req.node_ids,
+            commands: req.commands,
+            max_concurrency: req.max_concurrency,
+            max_errors: req.max_errors,
+            timeout_seconds: req.timeout_seconds,
+        };
+        Ok(PlanDto::from(
+            &self.rt.remote_exec.plan_command(&input).await?,
+        ))
+    }
+
+    /// Run a stored plan once. The plan id is the only input: there is no confirmation token and
+    /// no typed text for this class (ADR-0014).
+    pub async fn execute_plan(&self, plan_id: &str) -> ApiResult<CommandRunDto> {
+        PlanId::parse(plan_id)?;
+        Ok(CommandRunDto::from(
+            &self.rt.remote_exec.execute_plan(plan_id).await?,
+        ))
+    }
+
+    /// One poll of a run of this session. The service holds the schedule, so a faster caller
+    /// gets the stored view back without an AWS call.
+    pub async fn poll_command(&self, run_id: &str) -> ApiResult<CommandRunDto> {
+        PlanId::parse(run_id)?;
+        Ok(CommandRunDto::from(
+            &self.rt.remote_exec.poll_command(run_id).await?,
+        ))
+    }
+
+    pub async fn get_invocation_output(&self, run_id: &str, node_id: &str) -> ApiResult<OutputDto> {
+        PlanId::parse(run_id)?;
+        validate_node_id(node_id)?;
+        Ok(OutputDto::from(
+            &self
+                .rt
+                .remote_exec
+                .get_invocation_output(run_id, node_id)
+                .await?,
+        ))
+    }
+
+    /// Ask AWS to cancel a command this session sent. A request, not a guarantee.
+    pub async fn cancel_command(
+        &self,
+        run_id: &str,
+        node_ids: Option<Vec<String>>,
+    ) -> ApiResult<CommandRunDto> {
+        PlanId::parse(run_id)?;
+        if let Some(ids) = &node_ids {
+            validate_exec_targets(ids)?;
+        }
+        Ok(CommandRunDto::from(
+            &self
+                .rt
+                .remote_exec
+                .cancel_command(run_id, node_ids.as_deref())
+                .await?,
+        ))
+    }
+
+    /// Search for a command after a send of unknown outcome. Never resends.
+    pub async fn find_command(&self, run_id: &str) -> ApiResult<CommandRunDto> {
+        PlanId::parse(run_id)?;
+        Ok(CommandRunDto::from(
+            &self.rt.remote_exec.find_command(run_id).await?,
+        ))
+    }
+
+    /// Warnings from best-effort audit writes of the Run Command service, for the warning event.
+    fn exec_warnings(&self) -> Vec<String> {
+        self.rt.remote_exec.take_warnings()
+    }
+
     /// Poll both registries once: exits, kill deadlines, tunnel readiness, terminal output.
     pub async fn tick(&self) -> Tick {
         self.rt.sessions.poll_exits().await;
@@ -447,6 +568,7 @@ where
         let mut warnings = std::mem::take(&mut *lock(&self.startup_warnings));
         warnings.extend(self.rt.sessions.take_warnings());
         warnings.extend(self.rt.tunnels.take_warnings());
+        warnings.extend(self.exec_warnings());
         Tick {
             runs: changed.then_some(runs),
             terminal,

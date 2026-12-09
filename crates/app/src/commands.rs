@@ -5,6 +5,7 @@ use crate::dto::{
     AppErrorDto, AuditVerifyDto, ContextDto, FavouriteDto, FleetDto, OpenResultDto, PreflightDto,
     ProfileDto, SettingsDto, SettingsInput, SigninProgressEvent, TunnelRequest,
 };
+use crate::exec_dto::{CommandRunDto, ExecModeDto, OutputDto, PlanDto, PlanRequest};
 use crate::state::AppState;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, State};
@@ -142,4 +143,41 @@ pub async fn set_settings(state: S<'_>, input: SettingsInput) -> R<SettingsDto> 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn verify_audit(state: S<'_>) -> R<AuditVerifyDto> {
     state.verify_audit().await
+}
+#[tauri::command(rename_all = "snake_case")]
+pub async fn execute_mode_status(state: S<'_>) -> R<ExecModeDto> {
+    Ok(state.execute_mode_status().await)
+}
+#[tauri::command(rename_all = "snake_case")]
+pub async fn set_execute_mode(state: S<'_>, on: bool) -> R<ExecModeDto> {
+    state.set_execute_mode(on).await
+}
+#[tauri::command(rename_all = "snake_case")]
+pub async fn plan_command(state: S<'_>, request: PlanRequest) -> R<PlanDto> {
+    state.plan_command(request).await
+}
+/// The only input is the plan id: no confirmation token, no typed text (ADR-0014).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn execute_plan(state: S<'_>, plan_id: String) -> R<CommandRunDto> {
+    state.execute_plan(&plan_id).await
+}
+#[tauri::command(rename_all = "snake_case")]
+pub async fn poll_command(state: S<'_>, run_id: String) -> R<CommandRunDto> {
+    state.poll_command(&run_id).await
+}
+#[tauri::command(rename_all = "snake_case")]
+pub async fn get_invocation_output(state: S<'_>, run_id: String, node_id: String) -> R<OutputDto> {
+    state.get_invocation_output(&run_id, &node_id).await
+}
+#[tauri::command(rename_all = "snake_case")]
+pub async fn cancel_command(
+    state: S<'_>,
+    run_id: String,
+    node_ids: Option<Vec<String>>,
+) -> R<CommandRunDto> {
+    state.cancel_command(&run_id, node_ids).await
+}
+#[tauri::command(rename_all = "snake_case")]
+pub async fn find_command(state: S<'_>, run_id: String) -> R<CommandRunDto> {
+    state.find_command(&run_id).await
 }

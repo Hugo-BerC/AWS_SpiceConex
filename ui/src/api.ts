@@ -3,10 +3,15 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { AppErrorDto } from './generated/AppErrorDto';
 import type { AuditVerifyDto } from './generated/AuditVerifyDto';
+import type { CommandRunDto } from './generated/CommandRunDto';
 import type { ContextDto } from './generated/ContextDto';
 import type { FavouriteDto } from './generated/FavouriteDto';
+import type { ExecModeDto } from './generated/ExecModeDto';
 import type { FleetDto } from './generated/FleetDto';
 import type { OpenResultDto } from './generated/OpenResultDto';
+import type { OutputDto } from './generated/OutputDto';
+import type { PlanDto } from './generated/PlanDto';
+import type { PlanRequest } from './generated/PlanRequest';
 import type { PreflightDto } from './generated/PreflightDto';
 import type { ProfileDto } from './generated/ProfileDto';
 import type { SettingsDto } from './generated/SettingsDto';
@@ -38,6 +43,17 @@ export const api = {
   getSettings: () => invoke<SettingsDto>('get_settings'),
   setSettings: (input: SettingsInput) => invoke<SettingsDto>('set_settings', { input }),
   verifyAudit: () => invoke<AuditVerifyDto>('verify_audit'),
+  // Run Command (docs/10 section 6). Execute takes the plan id and nothing else (ADR-0014).
+  executeModeStatus: () => invoke<ExecModeDto>('execute_mode_status'),
+  setExecuteMode: (on: boolean) => invoke<ExecModeDto>('set_execute_mode', { on }),
+  planCommand: (request: PlanRequest) => invoke<PlanDto>('plan_command', { request }),
+  executePlan: (planId: string) => invoke<CommandRunDto>('execute_plan', { plan_id: planId }),
+  pollCommand: (runId: string) => invoke<CommandRunDto>('poll_command', { run_id: runId }),
+  getInvocationOutput: (runId: string, nodeId: string) =>
+    invoke<OutputDto>('get_invocation_output', { run_id: runId, node_id: nodeId }),
+  cancelCommand: (runId: string, nodeIds: string[] | null) =>
+    invoke<CommandRunDto>('cancel_command', { run_id: runId, node_ids: nodeIds }),
+  findCommand: (runId: string) => invoke<CommandRunDto>('find_command', { run_id: runId }),
 } as const;
 
 /** Normalise whatever `invoke` rejected with into the error display type. */

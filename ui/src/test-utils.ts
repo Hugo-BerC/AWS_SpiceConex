@@ -1,9 +1,11 @@
 import { act } from '@testing-library/react';
 import { invoke } from '@tauri-apps/api/core';
 import { vi } from 'vitest';
+import type { CommandRunDto } from './generated/CommandRunDto';
 import type { ContextDto } from './generated/ContextDto';
 import type { FleetDto } from './generated/FleetDto';
 import type { NodeDto } from './generated/NodeDto';
+import type { PlanDto } from './generated/PlanDto';
 import type { PreflightDto } from './generated/PreflightDto';
 import type { RunDto } from './generated/RunDto';
 import type { SettingsDto } from './generated/SettingsDto';
@@ -90,6 +92,78 @@ export const settings = (over: Partial<SettingsDto> = {}): SettingsDto => ({
   ...over,
 });
 
+export const PLAN_ID = '7f3a91c2-0123-4abc-8def-0123456789ab';
+
+export const planDto = (over: Partial<PlanDto> = {}): PlanDto => ({
+  plan_id: PLAN_ID,
+  account_id: '123456789012',
+  region: 'us-east-1',
+  principal_arn: 'arn:aws:sts::123456789012:assumed-role/Dev/alice',
+  production: false,
+  matched_pattern: null,
+  document_name: 'AWS-RunShellScript',
+  document_owner: 'Amazon',
+  document_version: '7',
+  document_hash: '0123456789abcdef',
+  document_hash_type: 'Sha256',
+  platform_types: ['Linux'],
+  effect_class: 'ArbitraryCode',
+  parameters: [{ name: 'commands', values: ['systemctl status nginx'], redacted: false }],
+  targets: [
+    { id: 'i-0123456789abcdef0', name: 'web-01', platform: 'Linux', ping_status: 'Online' },
+    { id: 'i-0123456789abcdef1', name: 'web-02', platform: 'Linux', ping_status: 'Online' },
+  ],
+  excluded: [{ id: 'mi-0123456789abcdef0', reason: 'not_online' }],
+  limits: { max_concurrency: 5, max_errors: 0, timeout_seconds: 600 },
+  comment: 'spiceconex:7f3a91c2',
+  expires_in_seconds: 300,
+  delivery_timeout_text: 'The command does not start if not delivered within this time.',
+  cancel_text: 'Cancel is a request. AWS gives no guarantee that the command or process stops.',
+  cloudtrail_note: 'The script is sent to AWS and may be visible in CloudTrail request data.',
+  ...over,
+});
+
+export const cmdRun = (over: Partial<CommandRunDto> = {}): CommandRunDto => ({
+  run_id: PLAN_ID,
+  state: 'Sent',
+  command_id: '00000000-0000-4000-8000-000000000001',
+  document_name: 'AWS-RunShellScript',
+  comment: 'spiceconex:7f3a91c2',
+  command_status: 'Pending',
+  command_status_details: 'Pending',
+  target_count: 2,
+  completed_count: 0,
+  error_count: 0,
+  delivery_timed_out_count: 0,
+  nodes: [
+    {
+      id: 'i-0123456789abcdef0',
+      name: 'web-01',
+      chip: 'running',
+      terminal: false,
+      not_visible_yet: false,
+      status: 'InProgress',
+      status_details: 'InProgress',
+    },
+    {
+      id: 'i-0123456789abcdef1',
+      name: 'web-02',
+      chip: 'ok',
+      terminal: true,
+      not_visible_yet: false,
+      status: 'Success',
+      status_details: 'Success',
+    },
+  ],
+  calls: 2,
+  next_poll_seconds: 3,
+  denied_action: null,
+  notice: null,
+  find_available: false,
+  cancel_text: 'Cancel is a request. AWS gives no guarantee that the command or process stops.',
+  ...over,
+});
+
 /** Marks an answer that the mocked command rejects with, like a failed invoke. */
 export class Reject {
   constructor(readonly value: unknown) {}
@@ -105,9 +179,10 @@ export function mockBackend(over: Record<string, unknown> = {}): void {
     ...over,
   };
   vi.mocked(invoke).mockReset();
-  vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+  vi.mocked(invoke).mockImplementation(async (cmd: string, args?: unknown) => {
     if (!(cmd in answers)) return null;
     const a = answers[cmd];
+    if (typeof a === 'function') return (a as (args: unknown) => unknown)(args);
     if (a instanceof Error) throw a;
     if (a instanceof Reject) throw a.value;
     return a;

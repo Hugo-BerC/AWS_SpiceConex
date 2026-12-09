@@ -233,3 +233,33 @@ describe('disabled buttons', () => {
     }
   });
 });
+
+// Run Command classes (spec run-command 10.5): each new text and background pair is one the
+// contrast test above already checks in every scheme, so a theme change cannot lose contrast.
+describe('Commands classes', () => {
+  const rule = (selector: string): string => {
+    const text = stylesCss.replace(/\r\n/g, '\n');
+    const start = text.indexOf(`${selector} {`);
+    expect(start, `rule ${selector}`).toBeGreaterThanOrEqual(0);
+    return text.slice(start, text.indexOf('}', start));
+  };
+  it.each([
+    ['.warnbox', 'warn', 'warn-soft'],
+    ['.commands .error', 'bad', 'bad-soft'],
+    ['.script-box,\n.output-box', 'term-fg', 'term-bg'],
+    ['.exec-mode-note', 'muted', null],
+  ] as const)('%s uses a covered pair', (selector, fg, bg) => {
+    const css = rule(selector);
+    expect(css).toContain(`color: var(--${fg})`);
+    if (bg !== null) {
+      expect(css).toContain(`background: var(--${bg})`);
+      expect(PAIRS.some(([f, b]) => f === fg && b === bg)).toBe(true);
+    } else {
+      expect(PAIRS.some(([f]) => f === fg)).toBe(true);
+    }
+  });
+  it('the production edge of the review and the monitor uses the production token', () => {
+    expect(rule('.review.production,\n.monitor.production')).toContain('var(--prod)');
+    expect(PAIRS.some(([f, b]) => f === 'prod-fg' && b === 'prod')).toBe(true);
+  });
+});

@@ -84,7 +84,7 @@ describe('rail', () => {
       within(nav)
         .getAllByRole('button')
         .map((b) => b.textContent),
-    ).toEqual(['Fleet', 'Sessions', 'Tunnels', 'Preflight', 'Settings']);
+    ).toEqual(['Fleet', 'Sessions', 'Tunnels', 'Commands', 'Preflight', 'Settings']);
   });
 
   it('shows a count badge as text, without changing the button name', async () => {

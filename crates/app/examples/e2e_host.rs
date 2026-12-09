@@ -132,6 +132,25 @@ async fn dispatch(state: &AppState, cmd: &str, args: &Value) -> Reply {
             to_value(state.set_settings(input).await?)
         }
         "verify_audit" => to_value(state.verify_audit().await?),
+        "execute_mode_status" => to_value(state.execute_mode_status().await),
+        "set_execute_mode" => to_value(state.set_execute_mode(arg(args, "on")?).await?),
+        "plan_command" => to_value(state.plan_command(arg(args, "request")?).await?),
+        "execute_plan" => to_value(state.execute_plan(&arg::<String>(args, "plan_id")?).await?),
+        "poll_command" => to_value(state.poll_command(&arg::<String>(args, "run_id")?).await?),
+        "get_invocation_output" => to_value(
+            state
+                .get_invocation_output(
+                    &arg::<String>(args, "run_id")?,
+                    &arg::<String>(args, "node_id")?,
+                )
+                .await?,
+        ),
+        "cancel_command" => to_value(
+            state
+                .cancel_command(&arg::<String>(args, "run_id")?, arg(args, "node_ids")?)
+                .await?,
+        ),
+        "find_command" => to_value(state.find_command(&arg::<String>(args, "run_id")?).await?),
         _ => Err(bad("Unknown command")),
     }
 }

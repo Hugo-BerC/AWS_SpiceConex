@@ -7,6 +7,7 @@ use crate::dto::{
     AuditVerifyDto, ContextDto, FavouriteDto, FleetDto, OpenResultDto, PreflightDto, ProfileDto,
     RunDto, SettingsDto, SettingsInput, TunnelRequest,
 };
+use crate::exec_dto::{CommandRunDto, ExecModeDto, OutputDto, PlanDto, PlanRequest};
 use auth::ExportCredentialsSource;
 use aws::SdkAws;
 use exec::{ExecHost, ExecToolProbe, TcpPortProbe};
@@ -127,6 +128,42 @@ impl AppState {
     pub async fn verify_audit(&self) -> ApiResult<AuditVerifyDto> {
         each!(self, a => a.verify_audit().await)
     }
+    pub async fn execute_mode_status(&self) -> ExecModeDto {
+        each!(self, a => a.execute_mode_status().await)
+    }
+
+    pub async fn set_execute_mode(&self, on: bool) -> ApiResult<ExecModeDto> {
+        each!(self, a => a.set_execute_mode(on).await)
+    }
+
+    pub async fn plan_command(&self, req: PlanRequest) -> ApiResult<PlanDto> {
+        each!(self, a => a.plan_command(req).await)
+    }
+
+    pub async fn execute_plan(&self, plan_id: &str) -> ApiResult<CommandRunDto> {
+        each!(self, a => a.execute_plan(plan_id).await)
+    }
+
+    pub async fn poll_command(&self, run_id: &str) -> ApiResult<CommandRunDto> {
+        each!(self, a => a.poll_command(run_id).await)
+    }
+
+    pub async fn get_invocation_output(&self, run_id: &str, node_id: &str) -> ApiResult<OutputDto> {
+        each!(self, a => a.get_invocation_output(run_id, node_id).await)
+    }
+
+    pub async fn cancel_command(
+        &self,
+        run_id: &str,
+        node_ids: Option<Vec<String>>,
+    ) -> ApiResult<CommandRunDto> {
+        each!(self, a => a.cancel_command(run_id, node_ids).await)
+    }
+
+    pub async fn find_command(&self, run_id: &str) -> ApiResult<CommandRunDto> {
+        each!(self, a => a.find_command(run_id).await)
+    }
+
     pub async fn tick(&self) -> Tick {
         each!(self, a => a.tick().await)
     }

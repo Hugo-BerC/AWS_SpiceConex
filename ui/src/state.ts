@@ -1,15 +1,44 @@
 // Display state only (docs/10): no credential, token or session response ever enters it.
 // A context change clears everything that belongs to the old context.
 import type { AppErrorDto } from './generated/AppErrorDto';
+import type { CommandRunDto } from './generated/CommandRunDto';
 import type { ConfirmationRequiredDto } from './generated/ConfirmationRequiredDto';
 import type { ContextDto } from './generated/ContextDto';
 import type { FleetDto } from './generated/FleetDto';
+import type { PlanDto } from './generated/PlanDto';
 import type { PreflightDto } from './generated/PreflightDto';
 import type { ProfileDto } from './generated/ProfileDto';
 import type { RunDto } from './generated/RunDto';
 import type { SettingsDto } from './generated/SettingsDto';
+import { initialForm, type FormValues } from './components/commands/formValues';
 
-export type Tab = 'fleet' | 'sessions' | 'tunnels' | 'preflight' | 'settings';
+export type Tab = 'fleet' | 'sessions' | 'tunnels' | 'commands' | 'preflight' | 'settings';
+
+/** Run Command screens (docs/design/run-command-ui.md). Display data only: the plan and the run
+ * are the backend's display models, and the plan id is the only thing that goes back to execute. */
+export type ExecScreen = 'form' | 'review' | 'monitor';
+export interface ExecUi {
+  screen: ExecScreen;
+  plan: PlanDto | null;
+  /** Milliseconds since the epoch when the plan arrived, for its expiry countdown. */
+  planAt: number;
+  run: CommandRunDto | null;
+  /** False after Stop monitoring or Back: the command may still run on AWS. */
+  monitoring: boolean;
+  /** What the plan form holds. It survives a tab switch, so a long script is not lost. */
+  form: FormValues;
+  /** Why the plan can no longer be executed (expired, targets changed, account changed, ...). */
+  outdated: AppErrorDto | null;
+}
+export const initialExec: ExecUi = {
+  screen: 'form',
+  plan: null,
+  planAt: 0,
+  run: null,
+  monitoring: false,
+  form: initialForm,
+  outdated: null,
+};
 
 export interface State {
   context: ContextDto | null;
@@ -26,6 +55,7 @@ export interface State {
   signIn: string | null;
   tab: Tab;
   activeRun: string | null;
+  exec: ExecUi;
 }
 
 export const initialState: State = {
@@ -43,6 +73,7 @@ export const initialState: State = {
   signIn: null,
   tab: 'fleet',
   activeRun: null,
+  exec: initialExec,
 };
 
 export type Action =
@@ -61,7 +92,16 @@ export type Action =
   | { type: 'quit'; runs: RunDto[] | null }
   | { type: 'signin'; state: string | null }
   | { type: 'tab'; tab: Tab }
-  | { type: 'active_run'; runId: string | null };
+  | { type: 'active_run'; runId: string | null }
+  | { type: 'exec_form'; form: FormValues }
+  | { type: 'exec_planned'; plan: PlanDto; at: number }
+  | { type: 'exec_started'; run: CommandRunDto }
+  | { type: 'exec_run'; run: CommandRunDto }
+  | { type: 'exec_outdated'; error: AppErrorDto }
+  | { type: 'exec_screen'; screen: ExecScreen }
+  | { type: 'exec_monitoring'; on: boolean }
+  | { type: 'exec_discard' }
+  | { type: 'exec_clear_run' };
 
 const MAX_ERRORS = 5;
 const MAX_WARNINGS = 20;
@@ -81,6 +121,7 @@ export function reducer(s: State, a: Action): State {
         errors: [],
         confirmation: null,
         activeRun: null,
+        exec: initialExec,
       };
     case 'fleet_loaded':
       // A late result of an older context is dropped.
@@ -118,6 +159,38 @@ export function reducer(s: State, a: Action): State {
       return { ...s, tab: a.tab };
     case 'active_run':
       return { ...s, activeRun: a.runId };
+    case 'exec_form':
+      return { ...s, exec: { ...s.exec, form: a.form } };
+    case 'exec_planned':
+      return {
+        ...s,
+        exec: { ...s.exec, screen: 'review', plan: a.plan, planAt: a.at, outdated: null },
+      };
+    case 'exec_started':
+      // The plan is used up: the backend removed it before sending.
+      return {
+        ...s,
+        exec: { ...s.exec, screen: 'monitor', plan: null, run: a.run, monitoring: true },
+      };
+    case 'exec_run':
+      return { ...s, exec: { ...s.exec, run: a.run } };
+    case 'exec_outdated':
+      return { ...s, exec: { ...s.exec, plan: null, outdated: a.error } };
+    case 'exec_screen':
+      return {
+        ...s,
+        exec: {
+          ...s.exec,
+          screen: a.screen,
+          monitoring: a.screen === 'monitor' && s.exec.run !== null,
+        },
+      };
+    case 'exec_monitoring':
+      return { ...s, exec: { ...s.exec, monitoring: a.on } };
+    case 'exec_discard':
+      return { ...s, exec: { ...s.exec, screen: 'form', plan: null, outdated: null } };
+    case 'exec_clear_run':
+      return { ...s, exec: { ...s.exec, screen: 'form', run: null, monitoring: false } };
   }
 }
 
