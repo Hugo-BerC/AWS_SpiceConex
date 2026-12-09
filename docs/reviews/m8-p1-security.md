@@ -1,8 +1,8 @@
 # M8 phase 1 security review (Run Command spec, ADR-0014, AWS contract, policy, mock)
 
-VERDICT: CHANGES_REQUESTED
+VERDICT: APPROVED
 
-- Reviewer: security reviewer agent (did not author the change). Round 1 of at most 2.
+- Reviewer: security reviewer agent (did not author the change). Round 2 of 2 (round 1 was CHANGES_REQUESTED).
 - Range: `origin/main...HEAD` in `.worktrees/m8`, branch `feat/m8-run-command`, commits `3797608` and `042085a` (15 files, docs, policy and mock only, no code).
 - Method: read the diff against `docs/11` sections 5 to 8, ADR-0009, ADR-0013 and the owner brief. Checked the policy against the Service Authorization Reference (SAR-SSM, fetched 2026-12-09, SendCommand entry). No AWS call, no credential.
 
@@ -78,3 +78,10 @@ Checks:
 ## Re-review scope
 
 After B1 (and ideally N1) are fixed: only the requirements, design, tasks edits for plan-time verification. No re-review of the rest.
+
+## Round 2 (re-review of fixes, commit `6a0af77`)
+
+- **B1 closed.** Requirement 2.11 adds the plan-time `GetCallerIdentity` account check before any other AWS call, with `ContextInvalidated` and no plan. Design section 4 and section 7 carry the step and the failure row. Task 5 covers it. Execute-time check (3.3) is unchanged.
+- **Policy re-checked.** `policies/run-command-least-privilege.json` now has 6 actions (`SendCommand`, `DescribeDocument`, `ListCommands`, `ListCommandInvocations`, `GetCommandInvocation`, `CancelCommand`). `ssm:GetDocument` was removed, which matches the contract (section 4 item 4: not called in M8). Resources and conditions are unchanged from round 1: tag-scoped instance and managed-instance ARNs, two AWS document ARNs, `*` only for the four actions with no SAR resource type. Nothing broader than the calls in `docs/aws/m8-run-command.md`. The round 1 table row for `ReadDocumentsForPlan` and the `GetDocument` remark are superseded by this change.
+- **Other fixes seen.** N1 (`run_id` in requirements 4.5, 5.1, 6.1), N4 (ADR-0013 note), and the remaining non-blocking items went to `docs/08-backlog.md` B71. Not re-verified in depth: the polling change (one poll = `ListCommands` plus `ListCommandInvocations` pages, at most 6 calls) is a design detail with no new permission.
+- Re-review scope covered only the fix commit and affected paths. Open non-blocking items N2, N3, N5, N6, N7 remain in the backlog. The accepted owner decision A1 (D2) is unchanged.
