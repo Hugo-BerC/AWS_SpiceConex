@@ -72,7 +72,7 @@ The bar at the top is always visible. Row 1 shows profile, account ID (full), re
 
 **Open N sessions** starts an interactive shell per selected node. The Sessions screen lists the sessions on the left (node, account and region, state, **Stop**) and shows the selected session's terminal (xterm.js, backed by a pseudo-terminal) on the right, with one tab per session above it. Switching screens and back restarts the terminal view and its earlier output is not shown (backlog B64). The app calls `ssm:StartSession`, passes the response to the plugin through an environment variable, and records the session in a registry. **Stop** ends it (`ssm:TerminateSession`, then the local process). Closing the app with sessions running lists them and offers **Stop all and quit** or **Cancel**.
 
-- A confirmation is required for more than 3 nodes (button) and for any node in a production context (typed digits, section 8).
+- A confirmation is required for more than 3 nodes (button) and for any node in a production context (section 8).
 - The session reason field exists in the backend but the window sends none today (`ui/src/App.tsx`).
 - Terminal output is untrusted text. It is not parsed or logged.
 - A real session against the real plugin has not been run by the project. Tests use fakes and a stub plugin.
@@ -98,7 +98,7 @@ The bar at the top is always visible. Row 1 shows profile, account ID (full), re
 
 For a production context (or more than 3 nodes) the backend builds a dialog. It shows account ID, region, principal ARN, the pattern that marked it production, the operation, ports and targets. You can only confirm or cancel.
 
-- Production: type the last 4 digits of the account ID (for `123456789012`, `9012`). **Confirm** stays disabled until they match.
+- Production: read the account, region and targets, then press **Confirm**. Nothing opens until you press it. Focus starts on **Cancel**, so Enter alone does not confirm. There is no field to type (ADR-0013).
 - More than 3 nodes outside production: a button that names the count.
 - The production dialog has a red top edge, a PRODUCTION tag and a red **Confirm** button.
 - Keyboard: focus moves into the dialog, Tab stays inside, **Escape** cancels and focus returns to the control that opened it. Checked in a simulated browser only (`reviews/m6-accessibility.md`); a real window and a screen reader are not yet checked.

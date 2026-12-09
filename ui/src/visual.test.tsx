@@ -121,7 +121,7 @@ describe('compact marker notice', () => {
 });
 
 describe('production dialog variant', () => {
-  const confirmation = (last4: string | null): ConfirmationRequiredDto => ({
+  const confirmation = (production: boolean): ConfirmationRequiredDto => ({
     token: 'c'.repeat(32),
     prompt: {
       account_id: '999988887777',
@@ -130,16 +130,13 @@ describe('production dialog variant', () => {
       targets: ['a (i-0000000000000001)'],
       operation: 'shell session',
       ports: [],
-      matched_pattern: last4 === null ? null : 'prod-*',
-      requirement:
-        last4 === null
-          ? { kind: 'button', count: 1, last4: null }
-          : { kind: 'type_last4', count: null, last4 },
+      matched_pattern: production ? 'prod-*' : null,
+      requirement: production ? { kind: 'production', count: null } : { kind: 'button', count: 1 },
     },
   });
 
   it('marks the production dialog with a PRODUCTION tag, text and a danger button', () => {
-    render(<ConfirmDialog confirmation={confirmation('7777')} onConfirm={noop} onCancel={noop} />);
+    render(<ConfirmDialog confirmation={confirmation(true)} onConfirm={noop} onCancel={noop} />);
     const dialog = screen.getByRole('dialog', { name: /Confirm shell session/ });
     expect(dialog).toHaveClass('production');
     expect(within(dialog).getByText('PRODUCTION')).toBeInTheDocument();
@@ -149,7 +146,7 @@ describe('production dialog variant', () => {
   });
 
   it('uses the plain frame for a non-production confirmation', () => {
-    render(<ConfirmDialog confirmation={confirmation(null)} onConfirm={noop} onCancel={noop} />);
+    render(<ConfirmDialog confirmation={confirmation(false)} onConfirm={noop} onCancel={noop} />);
     const dialog = screen.getByRole('dialog');
     expect(dialog).not.toHaveClass('production');
     expect(within(dialog).queryByText('PRODUCTION')).toBeNull();

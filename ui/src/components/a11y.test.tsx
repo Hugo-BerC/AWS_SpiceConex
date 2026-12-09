@@ -10,7 +10,7 @@ import { QuitDialog } from './QuitDialog';
 import { ctx } from '../test-utils';
 
 // Explicit accessibility assertions (docs/reviews/m6-accessibility.md). No axe dependency.
-const confirmation = (last4: string | null): ConfirmationRequiredDto => ({
+const confirmation = (production: boolean): ConfirmationRequiredDto => ({
   token: 'c'.repeat(32),
   prompt: {
     account_id: '999988887777',
@@ -20,14 +20,11 @@ const confirmation = (last4: string | null): ConfirmationRequiredDto => ({
     operation: 'shell session',
     ports: [],
     matched_pattern: 'prod-*',
-    requirement:
-      last4 === null
-        ? { kind: 'button', count: 4, last4: null }
-        : { kind: 'type_last4', count: null, last4 },
+    requirement: production ? { kind: 'production', count: null } : { kind: 'button', count: 4 },
   },
 });
 
-function Host({ typed }: { typed: boolean }) {
+function Host({ production }: { production: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -36,7 +33,7 @@ function Host({ typed }: { typed: boolean }) {
       </button>
       {open && (
         <ConfirmDialog
-          confirmation={confirmation(typed ? '7777' : null)}
+          confirmation={confirmation(production)}
           onConfirm={vi.fn()}
           onCancel={() => setOpen(false)}
         />
@@ -47,20 +44,29 @@ function Host({ typed }: { typed: boolean }) {
 
 describe('confirmation dialog accessibility', () => {
   it('is a labelled modal dialog and focus moves inside on open', async () => {
-    render(<Host typed={false} />);
+    render(<Host production={false} />);
     await userEvent.click(screen.getByRole('button', { name: 'opener' }));
     const dialog = screen.getByRole('dialog', { name: /Confirm shell session/ });
     expect(dialog).toHaveAttribute('aria-modal', 'true');
     expect(dialog.contains(document.activeElement)).toBe(true);
     expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
   });
-  it('focuses the typed-confirmation input first, which has a visible label', async () => {
-    render(<Host typed />);
+  it('production: focus starts on Cancel, not on Confirm, and there is no text field', async () => {
+    render(<Host production />);
     await userEvent.click(screen.getByRole('button', { name: 'opener' }));
-    expect(screen.getByRole('textbox', { name: /last 4 digits/ })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+  it('production: Escape cancels without confirming', async () => {
+    render(<Host production />);
+    const opener = screen.getByRole('button', { name: 'opener' });
+    await userEvent.click(opener);
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(opener).toHaveFocus();
   });
   it('Tab and Shift+Tab cycle inside the dialog (focus trap)', async () => {
-    render(<Host typed={false} />);
+    render(<Host production={false} />);
     await userEvent.click(screen.getByRole('button', { name: 'opener' }));
     const cancel = screen.getByRole('button', { name: 'Cancel' });
     const open = screen.getByRole('button', { name: /^Open/ });
@@ -74,27 +80,25 @@ describe('confirmation dialog accessibility', () => {
     expect(screen.getByRole('button', { name: 'opener' })).not.toHaveFocus();
   });
   it('Escape cancels and focus returns to the opener', async () => {
-    render(<Host typed={false} />);
+    render(<Host production={false} />);
     const opener = screen.getByRole('button', { name: 'opener' });
     await userEvent.click(opener);
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(opener).toHaveFocus();
   });
-  it('the typed-confirmation flow works from the keyboard alone', async () => {
+  it('the production confirmation works from the keyboard alone', async () => {
     const onConfirm = vi.fn();
     render(
-      <ConfirmDialog
-        confirmation={confirmation('7777')}
-        onConfirm={onConfirm}
-        onCancel={vi.fn()}
-      />,
+      <ConfirmDialog confirmation={confirmation(true)} onConfirm={onConfirm} onCancel={vi.fn()} />,
     );
-    await userEvent.keyboard('7777');
-    await userEvent.tab();
-    await userEvent.tab();
+    // Focus starts on Cancel. Enter there does not confirm.
     await userEvent.keyboard('{Enter}');
-    expect(onConfirm).toHaveBeenCalledWith('c'.repeat(32), '7777');
+    expect(onConfirm).not.toHaveBeenCalled();
+    await userEvent.tab();
+    expect(screen.getByRole('button', { name: 'Confirm' })).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    expect(onConfirm).toHaveBeenCalledWith('c'.repeat(32));
   });
 });
 

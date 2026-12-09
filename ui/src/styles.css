@@ -816,12 +816,6 @@ td.id {
   padding: 0;
   list-style: none;
 }
-.dialog.production .typed input {
-  height: 40px;
-  font-family: var(--font-mono);
-  font-size: var(--fs-lg);
-  letter-spacing: 0.2em;
-}
 .dialog-actions {
   display: flex;
   gap: var(--sp-3);

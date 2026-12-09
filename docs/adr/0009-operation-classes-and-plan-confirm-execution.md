@@ -1,6 +1,6 @@
 # ADR-0009: Three operation classes. Impactful operations use plan, then confirm, then execute
 
-- Status: Proposed. Depends on ADR-0007, ADR-0008. Extends ADR-0003.
+- Status: Proposed. Depends on ADR-0007, ADR-0008. Extends ADR-0003. Superseded in part by ADR-0013 (form of the production confirmation for the Access class only).
 - Date: 2026-12-03
 - Details: `docs/11-aws-auth-and-security-model.md` sections 5 to 7
 

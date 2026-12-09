@@ -1,23 +1,22 @@
-import { useState } from 'react';
 import { useDialogFocus } from './useDialogFocus';
 import type { ConfirmationRequiredDto } from '../generated/ConfirmationRequiredDto';
 
 interface Props {
   confirmation: ConfirmationRequiredDto;
-  onConfirm: (token: string, typed: string | null) => void;
+  onConfirm: (token: string) => void;
   onCancel: () => void;
 }
 
-/** Rendered from the backend prompt only. The backend validates what is typed. */
+/**
+ * Rendered from the backend prompt only. Confirm is an explicit button press that returns the
+ * token; Cancel and Escape never confirm (ADR-0013).
+ */
 export function ConfirmDialog({ confirmation, onConfirm, onCancel }: Props) {
   const { prompt, token } = confirmation;
   const ref = useDialogFocus(onCancel);
-  const [typed, setTyped] = useState('');
   const req = prompt.requirement;
-  const needsTyping = req.kind === 'type_last4';
-  const ready = !needsTyping || typed.trim() === req.last4;
   const count = prompt.targets.length;
-  const production = needsTyping || prompt.matched_pattern !== null;
+  const production = req.kind === 'production' || prompt.matched_pattern !== null;
   return (
     <div
       ref={ref}
@@ -62,17 +61,6 @@ export function ConfirmDialog({ confirmation, onConfirm, onCancel }: Props) {
             </ul>
           </dd>
         </dl>
-        {needsTyping && (
-          <label className="typed">
-            Type the last 4 digits of the account ID ({req.last4}) to continue
-            <input
-              value={typed}
-              onChange={(e) => setTyped(e.target.value)}
-              inputMode="numeric"
-              autoComplete="off"
-            />
-          </label>
-        )}
       </div>
       <div className="dialog-actions">
         <button type="button" onClick={onCancel}>
@@ -81,8 +69,7 @@ export function ConfirmDialog({ confirmation, onConfirm, onCancel }: Props) {
         <button
           type="button"
           className={production ? 'danger' : 'primary'}
-          disabled={!ready}
-          onClick={() => onConfirm(token, needsTyping ? typed : null)}
+          onClick={() => onConfirm(token)}
         >
           {req.kind === 'button'
             ? `Open ${req.count ?? count} ${(req.count ?? count) === 1 ? 'target' : 'targets'}`

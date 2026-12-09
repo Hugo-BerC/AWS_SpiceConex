@@ -8,7 +8,7 @@ Date: 2026-12-07. Scope: context bar, PRODUCTION banner, read-only banner, demo 
 
 | # | Area | Finding before | State |
 |---|---|---|---|
-| 1 | Confirmation and quit dialogs | Focus did not move into the dialog on open. Keyboard users stayed on the page behind it. | Fixed. `useDialogFocus` focuses the first control (the typed input if present, otherwise Cancel). |
+| 1 | Confirmation and quit dialogs | Focus did not move into the dialog on open. Keyboard users stayed on the page behind it. | Fixed. `useDialogFocus` focuses the first control (Cancel; the typed input that came first was removed by ADR-0013 on 2026-12-09). |
 | 2 | Same | No focus trap. Tab left the dialog. | Fixed. Tab and Shift+Tab cycle inside the dialog. |
 | 3 | Same | No Escape handling. | Fixed. Escape calls the cancel handler. It never confirms. |
 | 4 | Same | Focus was not returned to the opener on close. | Fixed. |
@@ -18,7 +18,7 @@ Date: 2026-12-07. Scope: context bar, PRODUCTION banner, read-only banner, demo 
 | 8 | Read-only banner | Text "READ-ONLY context", `role=status`. | No defect. |
 | 9 | Demo banner | Text "DEMO MODE", dashed border, `role=status`. | No defect. Covered by M5 tests. |
 | 10 | Context bar | `header` with `aria-label`, `dl` for fields, every control inside a `label`. | No defect. The account ID is shown in full as text. |
-| 11 | Confirmation dialog | `role=dialog`, `aria-modal`, `aria-labelledby`. The typed field has a visible label naming the digits. | No defect. |
+| 11 | Confirmation dialog | `role=dialog`, `aria-modal`, `aria-labelledby`. The typed field was removed by ADR-0013 (2026-12-09); the dialog has no text input. | No defect. |
 
 Known limits, left as they are:
 
@@ -27,7 +27,7 @@ Known limits, left as they are:
 
 ## Tests added (`ui/src/components/a11y.test.tsx`)
 
-Dialog is modal and labelled; focus moves inside on open; the typed input receives focus and has a name; Tab and Shift+Tab trap focus; Escape cancels and restores focus to the opener; typed confirmation works from the keyboard; the quit dialog traps focus and cancels on Escape; context bar landmark and control names; PRODUCTION text in an alert; read-only status text; tab order of the context form. No existing test was changed or weakened.
+Dialog is modal and labelled; focus moves inside on open (the typed input it covered was removed by ADR-0013; the production tests now check focus on Cancel and Escape without confirming); Tab and Shift+Tab trap focus; Escape cancels and restores focus to the opener; production confirmation works from the keyboard; the quit dialog traps focus and cancels on Escape; context bar landmark and control names; PRODUCTION text in an alert; read-only status text; tab order of the context form. No existing test was changed or weakened.
 
 ## Dependencies
 

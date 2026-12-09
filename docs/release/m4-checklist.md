@@ -29,7 +29,7 @@ Not part of CI. Nothing here has been run by an agent. Every automated M4 test r
 - [ ] CSP console check: open the devtools console (build with devtools or use the WebView's inspector). There are no CSP violations at start-up, in a terminal tab and in every screen. If xterm styles are blocked, the `style-src` decision in `docs/reviews/m4-dependencies.md` needs revisiting.
 - [ ] Hostile text: a node whose Name tag is `<img src=x onerror=alert(1)>` and a remote shell that prints `ESC[2J` and `ESC]52;c;...BEL` show literal text, no dialog, no clipboard change, no page change.
 - [ ] Terminal links: a URL printed in the terminal is not clickable. Selecting text and copying works through the OS shortcut only.
-- [ ] Production: with a pattern that matches your sandbox profile, the PRODUCTION banner and framed context bar show on every screen. The dialog asks for the last 4 digits. A wrong entry keeps Confirm disabled.
+- [ ] Production: with a pattern that matches your sandbox profile, the PRODUCTION banner and framed context bar show on every screen. The dialog names account, region and targets with no typed field (ADR-0013). Cancel and Escape start nothing; Confirm opens the session.
 - [ ] More than 3 nodes in a non-production context: the dialog is a button that names the count.
 - [ ] Read-only pattern: Open and Start are disabled and the command refuses (no `StartSession` in CloudTrail, no audit record).
 - [ ] Close the window with a session and a tunnel running: the quit dialog lists both. Cancel keeps the app. "Stop all and quit" ends both (`TerminateSession` in CloudTrail) and exits.

@@ -223,28 +223,17 @@ where
         }
     }
 
-    /// Answer a confirmation with the token from the previous result and the typed text.
-    /// The backend decides: the UI only returns what the user typed.
-    pub async fn confirm(
-        &self,
-        token: &str,
-        typed_text: Option<String>,
-    ) -> ApiResult<OpenResultDto> {
+    /// Answer a confirmation with the token from the previous result.
+    /// The backend decides: the UI only returns the token (ADR-0013).
+    pub async fn confirm(&self, token: &str) -> ApiResult<OpenResultDto> {
         if token.len() != 32 || !token.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(AppError::confirmation_invalid().into());
         }
-        if typed_text
-            .as_ref()
-            .is_some_and(|t| t.len() > 64 || has_control(t))
-        {
-            return Err(AppError::confirmation_invalid().into());
-        }
-        let typed = typed_text.as_deref();
-        match self.rt.sessions.confirm(token, typed).await {
+        match self.rt.sessions.confirm(token).await {
             Ok(ids) => Ok(self.session_result(&ids)),
             Err(e) if e.kind == spice_core::error::ErrorKind::ConfirmationInvalid => {
                 // The token may belong to a tunnel request.
-                match self.rt.tunnels.confirm(token, typed).await {
+                match self.rt.tunnels.confirm(token).await {
                     Ok(s) => {
                         let mut out = self.tunnel_result(std::slice::from_ref(&s.run_id));
                         out.warning = s.warning;

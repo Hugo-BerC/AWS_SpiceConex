@@ -42,7 +42,7 @@ Status: proposed, Phase 1. Standards: `.kiro/steering/testing.md`. Architecture 
 
 **Target selection**
 - Node IDs validated by regex and must be in the loaded fleet. More than 20 IDs rejected.
-- More than 3 nodes or a production context requires confirmation naming account, region and targets. Production typed text is the last 4 account digits (`11-aws-auth-and-security-model.md` section 5).
+- More than 3 nodes or a production context requires confirmation naming account, region and targets. Production is answered by a button press, with no typed text (`11-aws-auth-and-security-model.md` section 5, ADR-0013). Escape and Cancel never confirm; a token works once and expires.
 - Read-only context refuses Access operations.
 - Post-MVP Run Command: plan expiry, target re-resolve, voided plan on drift, confirmation strength table.
 

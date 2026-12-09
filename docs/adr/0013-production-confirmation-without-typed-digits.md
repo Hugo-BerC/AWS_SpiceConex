@@ -1,0 +1,25 @@
+# ADR-0013: Production confirmation for Access is a button press, not typed account digits
+- Status: Proposed (owner decision 2026-12-09, accepted when the PR merges). Supersedes in part ADR-0009: only the form of the production confirmation for the Access class. Depends on ADR-0007, ADR-0008, ADR-0009.
+- Date: 2026-12-09
+- Details: `docs/11-aws-auth-and-security-model.md` section 5, `docs/10-architecture.md` sections 5 and 6, `.kiro/specs/production-safety/`
+## Context
+ADR-0009 gates Access operations (`StartSession` for a shell session or a tunnel) with a backend-rendered confirmation when the context is production or more than 3 nodes are selected. `docs/11` section 5 set the production form: the user typed the last 4 digits of the account ID before Confirm was enabled, and the backend compared the text (`ConfirmationRequirement::TypeLast4`, `confirm(confirmation_token, typed_text)`).
+
+The owner asked to remove the typed digits on 2026-12-09: "once aws sso login is done, that is enough". The dialog already prints the full account ID, so the digits were copied from the same screen. MVP acceptance criterion 7 (`docs/07-mvp.md`) asks for a confirmation that names the account, region and targets. It does not ask for typed text.
+
+What sign-in proves and what it does not: IAM Identity Center sign-in (`aws sso login`) and `sts:GetCallerIdentity` prove who the user is and which account and principal the credentials belong to. They do not prove that the user meant this account or region for this action. The typed digits addressed that second point.
+## Options
+1. **Keep the typed last 4 digits.** Strongest friction against a reflex click. Downside: the owner rejects it as redundant, the digits are on the same dialog, and it adds an input to validate at the trust boundary.
+2. **Button press on the production dialog (chosen).** The dialog still names account, matched pattern, principal, region, operation, ports and targets, shows PRODUCTION in text and colour, and needs an explicit press on Confirm. Downside: one deliberate click replaces a typed check, so a user in the wrong production context who clicks through is not stopped by the dialog.
+3. **A setting that chooses typed or button.** Lets cautious teams keep the typed check. Downside: a security control that varies per installation, another setting to validate and test, and a mode nobody asked for (YAGNI).
+4. **No confirmation in production.** Fewest clicks. Downside: breaks MVP criterion 7 and removes the last visible stop before a session opens in production.
+## Decision
+1. Production confirmation for Access is a button press on the backend-rendered dialog. Remove the typed field, its check and `ConfirmationRequirement::TypeLast4`. The production variant is `ConfirmationRequirement::Production`; the UI kind is `production`.
+2. Keep everything else unchanged: the dialog contents and PRODUCTION marking, the danger-styled Confirm that needs an explicit press (initial focus on Cancel, Escape and Cancel never confirm), the button-only counted confirmation for more than 3 nodes in non-production, the read-only refusal, the audit-first rule, and the confirmation token (single use, 5-minute expiry, bound to the context generation).
+3. Remove `typed_text` from the `confirm` command now. Evidence: the only readers were `SessionService::confirm` and `TunnelService::confirm` for the Access case (`git grep typed_text` before this change). The post-MVP Execute class does not use `confirm`: `docs/10` section 5 gives Run Command "four new commands" with a plan store, and `docs/11` section 6 has the UI return "a `plan_id` plus a confirmation". F11 will define its own typed input with its own validation. Keeping an unused free-text input at the trust boundary would be attack surface with no reader (ADR-0007).
+4. The Execute class confirmations in `docs/11` section 6 (typed target count, typed account ID, typed `EXECUTE`) are out of scope and stay as written.
+## Consequences
+- Residual risk, accepted by the owner: sign-in proves identity, not intent. A user who is in the wrong production context and clicks Confirm by reflex opens a session there. Remaining mitigations: the context bar and PRODUCTION banner are always visible, the dialog repeats account, region, principal and PRODUCTION, focus starts on Cancel so Enter alone does not confirm, read-only patterns still refuse Access, and every start is audited before the call.
+- The `confirm` command contract changes (`typed_text` removed, `last4` removed from `ConfirmationRequirementDto`). Generated types in `ui/src/generated/` change in the same commit.
+- Updated in the same change: `docs/11` section 5, `docs/10` section 6, `.kiro/specs/production-safety/` and `.kiro/specs/sessions/` requirements, `docs/19-user-guide.md`, `docs/15-testing-strategy.md`, the release checklists and `docs/reviews/m5-criteria-map.md`. Dated review reports keep their text as a record.
+- Revisit if an incident or review shows a session opened in the wrong production context, or if the owner asks for stronger production friction. Option 3 is the cheapest way back.

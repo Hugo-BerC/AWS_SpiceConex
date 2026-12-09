@@ -237,10 +237,10 @@ impl RunDto {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
 pub struct ConfirmationRequirementDto {
-    /// `button` or `type_last4`. Read-only contexts never get a prompt: the command fails.
+    /// `button` (counted, more than 3 nodes) or `production`. Both are answered by a button press.
+    /// Read-only contexts never get a prompt: the command fails.
     pub kind: String,
     pub count: Option<u32>,
-    pub last4: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -259,21 +259,18 @@ pub struct ConfirmationPromptDto {
 impl From<&ConfirmationPrompt> for ConfirmationPromptDto {
     fn from(p: &ConfirmationPrompt) -> Self {
         let requirement = match &p.requirement {
-            ConfirmationRequirement::TypeLast4 { last4 } => ConfirmationRequirementDto {
-                kind: "type_last4".to_owned(),
+            ConfirmationRequirement::Production => ConfirmationRequirementDto {
+                kind: "production".to_owned(),
                 count: None,
-                last4: Some(last4.clone()),
             },
             ConfirmationRequirement::Button { count } => ConfirmationRequirementDto {
                 kind: "button".to_owned(),
                 count: Some(u32::try_from(*count).unwrap_or(u32::MAX)),
-                last4: None,
             },
             ConfirmationRequirement::None | ConfirmationRequirement::Refused => {
                 ConfirmationRequirementDto {
                     kind: "button".to_owned(),
                     count: None,
-                    last4: None,
                 }
             }
         };

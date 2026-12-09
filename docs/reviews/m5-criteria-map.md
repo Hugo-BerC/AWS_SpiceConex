@@ -21,8 +21,8 @@ Status values: `covered`; `new test (layer X)` (a gap that a later layer closes,
 | mvp/5 | same, end to end over fakes | `crates/app/tests/smoke_m3.rs` | `smoke_session_end_to_end` | integration | covered |
 | mvp/6 | Terminate calls TerminateSession, stops process, closing tab equals stop | `crates/core/src/services/run_tests.rs` | `stop_terminates_then_kills_after_five_seconds` | unit | covered |
 | mvp/6 | same, UI | `ui/src/components/Terminals.test.tsx` | `lists sessions with a stop button and no tab for tunnels` | ui | covered |
-| mvp/7 | More than 3 nodes or production needs confirmation naming account, region, targets | `crates/core/src/services/run_tests.rs` | `four_nodes_need_confirmation; production_needs_last_four_digits` | unit | covered |
-| mvp/7 | same, UI | `ui/src/components/ConfirmDialog.test.tsx` | `wrong last 4 keeps the button disabled, the right ones enable it` | ui | covered |
+| mvp/7 | More than 3 nodes or production needs confirmation naming account, region, targets | `crates/core/src/services/run_tests.rs` | `four_nodes_need_confirmation; production_needs_one_button_press_and_no_typed_text; confirmation_expires` | unit | covered |
+| mvp/7 | same, UI | `ui/src/components/ConfirmDialog.test.tsx` | `production: no typed field, Confirm needs an explicit press and sends only the token; production: Escape and Cancel never confirm` | ui | covered |
 | mvp/8 | Tunnel states, free port, busy port and port 0 rejected before AWS | `crates/core/src/services/run_tests.rs` | `ready_only_after_line_and_probe; port_busy_rejected; port_zero_rejected; node_port_document_params; remote_host_document_params` | unit | covered |
 | mvp/9 | Plugin exits early: Failed with redacted stderr, audit failure | `crates/core/src/services/run_tests.rs` | `early_exit_failed_redacted` | unit | covered |
 | mvp/10 | Quit with running runs lists them, stop-all or cancel | `crates/core/src/services/run_tests.rs` | `quit_lists_running_sessions_and_stop_all_ends_them` | unit | covered |
@@ -31,7 +31,7 @@ Status values: `covered`; `new test (layer X)` (a gap that a later layer closes,
 | mvp/3 | e2e: 1,000 nodes through the pager, rendered | `tests/e2e/scenarios.mjs` | `e2e_fleet_loads_1000_nodes` | e2e | covered |
 | mvp/5 | e2e: session opens, terminal shows scripted output, audit under the demo dir | `tests/e2e/scenarios.mjs` | `e2e_open_session_non_production_and_terminal_shows_scripted_output; e2e_audit_files_only_under_demo_dir` | e2e | covered |
 | mvp/6 | e2e: stop updates the registry | `tests/e2e/scenarios.mjs` | `e2e_stop_session_and_tunnel_updates_registry` | e2e | covered |
-| mvp/7 | e2e: production needs the typed last 4 digits, more than 3 nodes needs a counted confirmation | `tests/e2e/scenarios.mjs` | `e2e_production_context_requires_typed_last_4_digits; e2e_more_than_3_nodes_requires_confirmation_with_count` | e2e | covered |
+| mvp/7 | e2e: production needs a button confirmation with no typed field (ADR-0013), more than 3 nodes needs a counted confirmation | `tests/e2e/scenarios.mjs` | `e2e_production_context_requires_button_confirmation; e2e_more_than_3_nodes_requires_confirmation_with_count` | e2e | covered |
 | mvp/8 | e2e: tunnel reaches Ready | `tests/e2e/scenarios.mjs` | `e2e_open_tunnel_reaches_ready` | e2e | covered |
 | mvp/10 | e2e: quit dialog lists runs, stop all ends them | `tests/e2e/scenarios.mjs` | `e2e_quit_dialog_lists_runs_and_stop_all_ends_them` | e2e | covered |
 | mvp/12 | e2e: hostile node name is text, no CSP violation | `tests/e2e/scenarios.mjs` | `e2e_hostile_node_name_renders_as_text; e2e_no_csp_violation` | e2e | covered |
@@ -126,7 +126,7 @@ Status values: `covered`; `new test (layer X)` (a gap that a later layer closes,
 | production-safety/1.2 | One-time notice with no patterns | `ui/src/App.test.tsx` | `shows the one-time notice when no pattern is set, and keeps it dismissed` | ui | covered |
 | production-safety/1.3 | PRODUCTION text plus non-colour marker | `ui/src/App.test.tsx` | `shows PRODUCTION as text with a non-colour frame and the full account ID` | ui | covered |
 | production-safety/2.1 | Dialog equals ConfirmationRequired payload | `ui/src/components/ConfirmDialog.test.tsx` | `shows exactly the payload fields (spec production-safety 2.1)` | ui | covered |
-| production-safety/2.2 | Wrong last 4 keeps the action disabled | `ui/src/components/ConfirmDialog.test.tsx` | `wrong last 4 keeps the button disabled, the right ones enable it` | ui | covered |
+| production-safety/2.2 | No typed field; Confirm needs a press; Escape and Cancel never confirm (ADR-0013) | `ui/src/components/ConfirmDialog.test.tsx` | `production: no typed field, Confirm needs an explicit press and sends only the token; production: Escape and Cancel never confirm` | ui | covered |
 | production-safety/2.3 | Read-only refuses Access, 0 AWS calls | `crates/core/src/services/run_tests.rs` | `read_only_context_refused_without_audit_or_aws` | unit | covered |
 | release-packaging/1.1 | CI has 3 OS jobs and the 8 gates | `scripts/ci-gates.test.mjs` | `ci_runs_gate; ci_matrix_has_three_operating_systems` | script | covered |
 | release-packaging/1.2 | Non-allowlisted endpoint fails the build | `scripts/scan-aws-endpoints.test.mjs` | `flags a non-allowlisted endpoint and ignores node_modules` | script | covered |
@@ -141,7 +141,7 @@ Status values: `covered`; `new test (layer X)` (a gap that a later layer closes,
 | sessions/1.3 | Spawn failure terminates the session once | `crates/core/src/services/run_tests.rs` | `spawn_failure_terminates` | unit | covered |
 | sessions/1.4 | Context change during StartSession terminates | `crates/core/src/services/run_tests.rs` | `stale_start_session_terminated` | unit | covered |
 | sessions/2.1 | 4 nodes need confirmation naming account, region, targets | `crates/core/src/services/run_tests.rs` | `four_nodes_need_confirmation` | unit | covered |
-| sessions/2.2 | Production 1 node needs last 4 digits | `crates/core/src/services/run_tests.rs` | `production_needs_last_four_digits` | unit | covered |
+| sessions/2.2 | Production 1 node needs a button confirmation, token works once (ADR-0013) | `crates/core/src/services/run_tests.rs` | `production_needs_one_button_press_and_no_typed_text` | unit | covered |
 | sessions/2.3 | Read-only refuses with 0 audit and 0 AWS calls | `crates/core/src/services/run_tests.rs` | `read_only_context_refused_without_audit_or_aws` | unit | covered |
 | sessions/3.1 | Flood bounded (queue high-water mark; RSS measure is B45) | `crates/exec/tests/host_pty.rs` | `flood_with_a_slow_consumer_stays_bounded` | integration | covered |
 | sessions/3.2 | Stop terminates, kills after 5 s, Ended | `crates/core/src/services/run_tests.rs` | `stop_terminates_then_kills_after_five_seconds` | unit | covered |

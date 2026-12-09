@@ -20,7 +20,7 @@ Not part of CI. Nothing here has been run by an agent. Every automated M3 test r
 - [ ] Plugin missing or too old: preflight blocks the action and no `StartSession` call appears in CloudTrail.
 - [ ] Context switch during `StartSession`: one `TerminateSession` call and no plugin process.
 - [ ] Read-only context pattern: no `StartSession` call in CloudTrail.
-- [ ] Production context: the confirmation asks for the last 4 digits of the account ID. A wrong entry starts nothing.
+- [ ] Production context: the confirmation names account, region and targets and asks for no typed text (ADR-0013). Cancel starts nothing.
 - [ ] Reconnect after a short network drop: record whether the plugin needs the profile credentials (doc 11 section 10, item 4, S1).
 
 ## Tunnels

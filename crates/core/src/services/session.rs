@@ -165,12 +165,8 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock, P: ProcessHost>
             .map(OpenSessions::Started)
     }
 
-    /// Answer a confirmation. Wrong text keeps the request open. A token works once.
-    pub async fn confirm(
-        &self,
-        token: &str,
-        typed_text: Option<&str>,
-    ) -> Result<Vec<RunId>, AppError> {
+    /// Answer a confirmation. The press of the button is the answer. A token works once and expires.
+    pub async fn confirm(&self, token: &str) -> Result<Vec<RunId>, AppError> {
         self.gate.check()?;
         let pending = self
             .lock()
@@ -187,7 +183,7 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock, P: ProcessHost>
             self.lock().pending.remove(token);
             return Err(AppError::confirmation_invalid());
         }
-        pending.requirement.check(typed_text)?;
+        pending.requirement.check()?;
         if self.lock().pending.remove(token).is_none() {
             return Err(AppError::confirmation_invalid());
         }

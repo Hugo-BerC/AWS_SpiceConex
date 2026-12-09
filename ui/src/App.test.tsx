@@ -159,7 +159,7 @@ describe('hostile text is rendered as text', () => {
             operation: 'shell session',
             ports: [],
             matched_pattern: null,
-            requirement: { kind: 'type_last4', count: null, last4: '9012' },
+            requirement: { kind: 'production', count: null },
           },
         },
       },
@@ -276,7 +276,7 @@ describe('demo banner', () => {
 });
 
 describe('confirmation round trip', () => {
-  it('sends only the token and the typed text', async () => {
+  it('sends only the token after an explicit Confirm press', async () => {
     await start();
     await emitBackendEvent('context_changed', ctx({ production: true }));
     const token = 'b'.repeat(32);
@@ -294,7 +294,7 @@ describe('confirmation round trip', () => {
             operation: 'shell session',
             ports: [],
             matched_pattern: 'prod-*',
-            requirement: { kind: 'type_last4', count: null, last4: '9012' },
+            requirement: { kind: 'production', count: null },
           },
         },
       },
@@ -305,15 +305,11 @@ describe('confirmation round trip', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Open 1 session' }));
     const dialog = await screen.findByRole('dialog');
     const confirmButton = within(dialog).getByRole('button', { name: 'Confirm' });
-    expect(confirmButton).toBeDisabled();
-    await userEvent.type(within(dialog).getByRole('textbox'), '0000');
-    expect(confirmButton).toBeDisabled();
-    await userEvent.clear(within(dialog).getByRole('textbox'));
-    await userEvent.type(within(dialog).getByRole('textbox'), '9012');
-    expect(confirmButton).toBeEnabled();
+    expect(within(dialog).queryByRole('textbox')).toBeNull();
+    expect(vi_calls('confirm')).toEqual([]);
     await userEvent.click(confirmButton);
     await screen.findByRole('tablist');
-    expect(vi_calls('confirm')).toEqual([{ confirmation_token: token, typed_text: '9012' }]);
+    expect(vi_calls('confirm')).toEqual([{ confirmation_token: token }]);
   });
 });
 

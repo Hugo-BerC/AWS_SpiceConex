@@ -14,7 +14,7 @@ const base = (over: Partial<ConfirmationRequiredDto['prompt']>): ConfirmationReq
     operation: 'shell session',
     ports: [],
     matched_pattern: null,
-    requirement: { kind: 'button', count: 4, last4: null },
+    requirement: { kind: 'button', count: 4 },
     ...over,
   },
 });
@@ -27,7 +27,7 @@ describe('ConfirmDialog', () => {
           operation: 'tunnel to remote host db.internal:5432',
           ports: [5432, 15432],
           matched_pattern: 'prod-*',
-          requirement: { kind: 'type_last4', count: null, last4: '7777' },
+          requirement: { kind: 'production', count: null },
         })}
         onConfirm={vi.fn()}
         onCancel={vi.fn()}
@@ -46,24 +46,46 @@ describe('ConfirmDialog', () => {
     expect(screen.getByText('a (i-0000000000000001)')).toBeInTheDocument();
   });
 
-  it('wrong last 4 keeps the button disabled, the right ones enable it', async () => {
+  it('production: no typed field, Confirm needs an explicit press and sends only the token', async () => {
     const onConfirm = vi.fn();
     render(
       <ConfirmDialog
-        confirmation={base({ requirement: { kind: 'type_last4', count: null, last4: '7777' } })}
+        confirmation={base({
+          matched_pattern: 'prod-*',
+          requirement: { kind: 'production', count: null },
+        })}
         onConfirm={onConfirm}
         onCancel={vi.fn()}
       />,
     );
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.getByText('PRODUCTION')).toBeInTheDocument();
+    expect(screen.getByTestId('confirm-account')).toHaveTextContent('999988887777');
     const button = screen.getByRole('button', { name: 'Confirm' });
-    const input = screen.getByRole('textbox');
-    await userEvent.type(input, '7778');
-    expect(button).toBeDisabled();
-    await userEvent.clear(input);
-    await userEvent.type(input, '7777');
     expect(button).toBeEnabled();
+    expect(button).not.toHaveFocus();
+    expect(onConfirm).not.toHaveBeenCalled();
     await userEvent.click(button);
-    expect(onConfirm).toHaveBeenCalledWith('c'.repeat(32), '7777');
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(onConfirm).toHaveBeenCalledWith('c'.repeat(32));
+  });
+  it('production: Escape and Cancel never confirm', async () => {
+    const onConfirm = vi.fn();
+    const onCancel = vi.fn();
+    render(
+      <ConfirmDialog
+        confirmation={base({
+          matched_pattern: 'prod-*',
+          requirement: { kind: 'production', count: null },
+        })}
+        onConfirm={onConfirm}
+        onCancel={onCancel}
+      />,
+    );
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onCancel).toHaveBeenCalledTimes(2);
+    expect(onConfirm).not.toHaveBeenCalled();
   });
 
   it('more than 3 nodes: a button naming the count, no typing', async () => {
@@ -73,7 +95,7 @@ describe('ConfirmDialog', () => {
     const button = screen.getByRole('button', { name: 'Open 4 targets' });
     expect(button).toBeEnabled();
     await userEvent.click(button);
-    expect(onConfirm).toHaveBeenCalledWith('c'.repeat(32), null);
+    expect(onConfirm).toHaveBeenCalledWith('c'.repeat(32));
   });
 
   it('cancel calls onCancel only', async () => {

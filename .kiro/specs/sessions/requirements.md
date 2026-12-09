@@ -24,7 +24,7 @@ Acceptance criteria:
 
 **2.1** With 4 nodes, `open_session` returns `ConfirmationRequired` naming account, region and 4 targets, and starts 0 sessions until `confirm` (test).
 
-**2.2** In a production context with 1 node the confirmation requires the last 4 digits of the account ID (test with right and wrong input).
+**2.2** In a production context with 1 node a confirmation naming account, region, principal and target is required, answered by a button press with no typed text (ADR-0013; test that nothing starts before confirm and the token works once).
 
 **2.3** A read-only context refuses `open_session` with 0 audit and 0 AWS calls (test).
 

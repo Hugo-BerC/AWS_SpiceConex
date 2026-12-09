@@ -2,6 +2,7 @@
 
 export type ConfirmationRequirementDto = { 
 /**
- * `button` or `type_last4`. Read-only contexts never get a prompt: the command fails.
+ * `button` (counted, more than 3 nodes) or `production`. Both are answered by a button press.
+ * Read-only contexts never get a prompt: the command fails.
  */
-kind: string, count: number | null, last4: string | null, };
+kind: string, count: number | null, };
