@@ -270,8 +270,10 @@ export const scenarios = {
     );
   },
 
-  async e2e_production_context_requires_typed_last_4_digits(env) {
-    const { page } = env;
+  // Production: the dialog names the context and needs an explicit Confirm press. Cancel starts
+  // nothing. There is no typed field (ADR-0013).
+  async e2e_production_context_requires_button_confirmation(env) {
+    const { page, host } = env;
     await selectDemoContext(env);
     const banner = page.getByRole('alert').filter({ hasText: 'PRODUCTION' });
     await banner.waitFor({ timeout: SHORT });
@@ -282,13 +284,18 @@ export const scenarios = {
     const dialog = page.getByRole('dialog');
     await dialog.waitFor({ timeout: SHORT });
     assert((await dialog.getByTestId('confirm-account').innerText()) === '123456789012', 'dialog shows the full account');
+    assert((await dialog.getByTestId('confirm-region').innerText()).length > 0, 'dialog shows the region');
+    assert(/^arn:/.test(await dialog.getByTestId('confirm-principal').innerText()), 'dialog shows the principal');
+    assert((await dialog.getByTestId('confirm-operation').innerText()) === 'shell session', 'dialog shows the operation');
+    assert(await dialog.getByText(id).first().isVisible(), 'dialog names the target');
+    assert((await dialog.getByRole('textbox').count()) === 0, 'dialog has no typed field');
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await dialog.waitFor({ state: 'detached', timeout: SHORT });
+    assert(host.lastRuns.length === 0, 'Cancel starts nothing');
+    await page.getByRole('button', { name: 'Open 1 session' }).click();
+    await dialog.waitFor({ timeout: SHORT });
     const confirm = dialog.getByRole('button', { name: 'Confirm', exact: true });
-    assert(await confirm.isDisabled(), 'Confirm is disabled before typing');
-    const input = dialog.getByLabel(/Type the last 4 digits/);
-    await input.fill('0000');
-    assert(await confirm.isDisabled(), 'Confirm stays disabled for the wrong digits');
-    await input.fill('9012');
-    assert(await confirm.isEnabled(), 'Confirm is enabled for the right digits');
+    assert(await confirm.isEnabled(), 'Confirm is enabled without typing');
     await confirm.click();
     await dialog.waitFor({ state: 'detached', timeout: SHORT });
     await poll(async () => /SpiceConex demo session/.test(await terminalText(page)), 'production session opened and shows output');
@@ -325,7 +332,6 @@ export const scenarios = {
       const dialog = page.getByRole('dialog');
       await dialog.waitFor({ timeout: SHORT });
       const confirm = dialog.getByRole('button', { name: 'Confirm', exact: true });
-      await dialog.getByLabel(/Type the last 4 digits/).fill('9012');
       const cs = await confirm.evaluate((el) => {
         const c = getComputedStyle(el);
         return { bg: c.backgroundColor, anim: c.animationName, trans: c.transitionDuration, shadow: c.boxShadow };

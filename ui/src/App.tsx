@@ -229,8 +229,8 @@ export default function App() {
         <ConfirmDialog
           confirmation={s.confirmation}
           onCancel={() => dispatch({ type: 'confirmation', confirmation: null })}
-          onConfirm={(token, typed) => {
-            api.confirm(token, typed).then((r) => {
+          onConfirm={(token) => {
+            api.confirm(token).then((r) => {
               dispatch({ type: 'confirmation', confirmation: null });
               applyOpen(r, r.runs[0]?.kind === 'tunnel' ? 'tunnels' : 'sessions');
             }, fail);

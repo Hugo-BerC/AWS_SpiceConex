@@ -22,11 +22,8 @@ export const api = {
   openSession: (nodeIds: string[], reason: string | null) =>
     invoke<OpenResultDto>('open_session', { node_ids: nodeIds, reason }),
   openTunnel: (request: TunnelRequest) => invoke<OpenResultDto>('open_tunnel', { request }),
-  confirm: (confirmationToken: string, typedText: string | null) =>
-    invoke<OpenResultDto>('confirm', {
-      confirmation_token: confirmationToken,
-      typed_text: typedText,
-    }),
+  confirm: (confirmationToken: string) =>
+    invoke<OpenResultDto>('confirm', { confirmation_token: confirmationToken }),
   stop: (runId: string) => invoke<boolean>('stop', { run_id: runId }),
   stopAll: (quit: boolean) => invoke<null>('stop_all', { quit }),
   terminalInput: (runId: string, data: string) =>

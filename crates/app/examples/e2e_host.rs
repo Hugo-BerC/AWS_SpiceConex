@@ -98,10 +98,7 @@ async fn dispatch(state: &AppState, cmd: &str, args: &Value) -> Reply {
         }
         "confirm" => to_value(
             state
-                .confirm(
-                    &arg::<String>(args, "confirmation_token")?,
-                    arg(args, "typed_text")?,
-                )
+                .confirm(&arg::<String>(args, "confirmation_token")?)
                 .await?,
         ),
         "stop" => to_value(state.stop(&arg::<String>(args, "run_id")?).await?),

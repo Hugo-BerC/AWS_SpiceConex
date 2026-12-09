@@ -85,8 +85,8 @@ impl AppState {
     pub async fn open_tunnel(&self, req: TunnelRequest) -> ApiResult<OpenResultDto> {
         each!(self, a => a.open_tunnel(req).await)
     }
-    pub async fn confirm(&self, token: &str, typed: Option<String>) -> ApiResult<OpenResultDto> {
-        each!(self, a => a.confirm(token, typed).await)
+    pub async fn confirm(&self, token: &str) -> ApiResult<OpenResultDto> {
+        each!(self, a => a.confirm(token).await)
     }
     pub async fn stop(&self, run_id: &str) -> ApiResult<bool> {
         each!(self, a => a.stop(run_id).await)

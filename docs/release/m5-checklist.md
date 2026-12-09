@@ -45,7 +45,7 @@ For each OS (Windows, macOS, Linux) and each policy pass that applies:
 - [ ] Open a tunnel to a node port and, if available, to a remote host. State goes Starting then Ready. Connect to the local port from another program and confirm traffic passes. Stop it.
 - [ ] Busy local port: start a listener on the chosen port first. The app refuses before any `StartSession` appears in CloudTrail. Port 0 is refused.
 - [ ] More than 3 nodes: the dialog names the count.
-- [ ] Production: add a pattern that matches the sandbox profile. The PRODUCTION banner shows on every screen. The dialog asks for the last 4 digits of the account ID. A wrong entry keeps Confirm disabled.
+- [ ] Production: add a pattern that matches the sandbox profile. The PRODUCTION banner shows on every screen. The dialog names account, region and targets with no typed field (ADR-0013). Cancel and Escape start nothing; Confirm opens the session.
 - [ ] Read-only pattern: Open and Start are disabled, no `StartSession` in CloudTrail.
 - [ ] Denied action: remove `ssm:StartSession` and try again. The notice shows the denied action. Record the real message and whether the parser used its specific or generic text.
 - [ ] Quit with one session and one tunnel running: the dialog lists both. Cancel keeps the app. Stop all and quit ends both.

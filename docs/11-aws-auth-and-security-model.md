@@ -62,7 +62,7 @@ Classes and gates are defined in ADR-0009. Summary of how they apply:
 
 Read-only default: the MVP contains no Execute operation. Access operations are explicit user actions on named targets. A `read_only` context pattern disables Access and Execute entirely.
 
-Production confirmation for Access (MVP): a dialog rendered from the backend `Context`. It shows account ID, account-pattern name that matched, principal ARN, region, targets (name and ID), operation (shell session or tunnel with ports), and, for a tunnel, the remote host. The user types the last 4 digits of the account ID. Non-production contexts with more than 3 nodes use a button-only confirmation naming the count.
+Production confirmation for Access (MVP): a dialog rendered from the backend `Context`. It shows account ID, account-pattern name that matched, principal ARN, region, targets (name and ID), operation (shell session or tunnel with ports), and, for a tunnel, the remote host. It shows PRODUCTION in text, starts with focus on Cancel, and opens nothing until the user presses Confirm. Escape and Cancel never confirm. No typed text is asked for (ADR-0013, which replaced the typed last 4 digits of the account ID on 2026-12-09). Sign-in proves who the user is, not that they meant this account or region: that residual risk is accepted in ADR-0013. Non-production contexts with more than 3 nodes use a button-only confirmation naming the count.
 
 Session reason: sent as `Reason` (1 to 256 characters per the `StartSession` API). The app prefixes `SpiceConex <version>; ` so the call is recognisable in CloudTrail, then the user's text, truncated to 256. CloudTrail records session API calls made through the SDK (section 7).
 

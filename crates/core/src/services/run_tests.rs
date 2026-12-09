@@ -7,6 +7,7 @@ use super::preflight::PreflightService;
 use super::session::{OpenSessions, SessionService};
 use super::tunnel::{OpenTunnel, TunnelService, READY_DEADLINE};
 use crate::domain::audit::{AuditAction, Outcome};
+use crate::domain::confirm::ConfirmationRequirement;
 use crate::domain::fleet_inputs::SsmInstance;
 use crate::domain::patterns::ContextPatterns;
 use crate::domain::preflight::{ConnectGate, Tool};
@@ -311,11 +312,11 @@ async fn four_nodes_need_confirmation() {
     assert_eq!(prompt.targets.len(), 4);
     assert!(prompt.targets[0].contains("web-0"));
     assert_eq!(r.aws.calls().start_session, 0);
-    let runs = r.sessions.confirm(&token, None).await.unwrap();
+    let runs = r.sessions.confirm(&token).await.unwrap();
     assert_eq!(runs.len(), 4);
     assert_eq!(r.aws.calls().start_session, 4);
     // A token works once.
-    assert!(r.sessions.confirm(&token, None).await.is_err());
+    assert!(r.sessions.confirm(&token).await.is_err());
 }
 
 #[tokio::test]
@@ -328,7 +329,7 @@ async fn three_nodes_start_without_confirmation() {
 }
 
 #[tokio::test]
-async fn production_needs_last_four_digits() {
+async fn production_needs_one_button_press_and_no_typed_text() {
     let r = ready(production(), 1).await;
     let OpenSessions::ConfirmationRequired { token, prompt } =
         r.sessions.open_session(&ids(1), None).await.unwrap()
@@ -337,13 +338,20 @@ async fn production_needs_last_four_digits() {
     };
     assert_eq!(prompt.targets.len(), 1);
     assert_eq!(r.aws.calls().start_session, 0);
-    for wrong in [None, Some("0000"), Some("")] {
-        let e = r.sessions.confirm(&token, wrong).await.unwrap_err();
-        assert_eq!(e.kind, ErrorKind::ConfirmationInvalid);
-    }
+    assert_eq!(prompt.requirement, ConfirmationRequirement::Production);
+    assert_eq!(
+        prompt.principal_arn,
+        "arn:aws:sts::123456789012:assumed-role/Dev/alice"
+    );
+    assert_eq!(prompt.operation, "shell session");
+    // Nothing starts until the button is pressed (confirm is called).
     assert_eq!(r.aws.calls().start_session, 0);
-    let runs = r.sessions.confirm(&token, Some("9012")).await.unwrap();
+    let runs = r.sessions.confirm(&token).await.unwrap();
     assert_eq!(runs.len(), 1);
+    // A token works once.
+    let e = r.sessions.confirm(&token).await.unwrap_err();
+    assert_eq!(e.kind, ErrorKind::ConfirmationInvalid);
+    assert_eq!(r.aws.calls().start_session, 1);
 }
 
 #[tokio::test]
@@ -355,7 +363,7 @@ async fn confirmation_is_void_after_a_context_change() {
         panic!("expected confirmation");
     };
     r.ctx.select_context("dev", "us-west-2").await.unwrap();
-    let e = r.sessions.confirm(&token, Some("9012")).await.unwrap_err();
+    let e = r.sessions.confirm(&token).await.unwrap_err();
     assert_eq!(e.kind, ErrorKind::ConfirmationInvalid);
     assert_eq!(r.aws.calls().start_session, 0);
 }
@@ -369,7 +377,7 @@ async fn confirmation_expires() {
         panic!("expected confirmation");
     };
     r.clock.advance(Duration::minutes(6));
-    let e = r.sessions.confirm(&token, Some("9012")).await.unwrap_err();
+    let e = r.sessions.confirm(&token).await.unwrap_err();
     assert_eq!(e.kind, ErrorKind::ConfirmationInvalid);
 }
 
@@ -778,7 +786,7 @@ async fn tunnel_stop_terminates_then_kills() {
 }
 
 #[tokio::test]
-async fn tunnel_production_needs_last_four() {
+async fn tunnel_production_needs_one_button_press() {
     let r = ready(production(), 1).await;
     let OpenTunnel::ConfirmationRequired { token, prompt } =
         r.tunnels.open_tunnel(spec(Some(8080)), None).await.unwrap()
@@ -787,8 +795,8 @@ async fn tunnel_production_needs_last_four() {
     };
     assert!(prompt.targets[0].contains("local port 8080"));
     assert_eq!(r.aws.calls().start_session, 0);
-    assert!(r.tunnels.confirm(&token, Some("1111")).await.is_err());
-    let s = r.tunnels.confirm(&token, Some("9012")).await.unwrap();
+    assert_eq!(prompt.requirement, ConfirmationRequirement::Production);
+    let s = r.tunnels.confirm(&token).await.unwrap();
     assert_eq!(s.local_port, 8080);
     assert_eq!(r.aws.calls().start_session, 1);
 }
@@ -891,11 +899,11 @@ async fn assert_connect_refused(probe: FakeToolProbe, expect_in_message: &str) {
     let t = r.tunnels.open_tunnel(spec(Some(8080)), None).await;
     assert_eq!(t.unwrap_err().kind, ErrorKind::Unsupported);
     assert_eq!(
-        r.sessions.confirm("t1", None).await.unwrap_err().kind,
+        r.sessions.confirm("t1").await.unwrap_err().kind,
         ErrorKind::Unsupported
     );
     assert_eq!(
-        r.tunnels.confirm("t1", None).await.unwrap_err().kind,
+        r.tunnels.confirm("t1").await.unwrap_err().kind,
         ErrorKind::Unsupported
     );
     assert_eq!(r.sink.snapshot().len(), before_audit);
@@ -1015,22 +1023,14 @@ async fn production_wins_over_count_and_prompt_names_the_match() {
     assert_eq!(prompt.targets.len(), 4);
     assert_eq!(prompt.operation, "shell session");
     assert_eq!(prompt.matched_pattern.as_deref(), Some("123456789012"));
-    // The button alone is not enough in production: the last four digits are required.
-    let e = r.sessions.confirm(&token, None).await.unwrap_err();
-    assert_eq!(e.kind, ErrorKind::ConfirmationInvalid);
+    // Production wins over the count: the requirement is the production one, not the counted one.
+    assert_eq!(prompt.requirement, ConfirmationRequirement::Production);
     assert_eq!(r.aws.calls().start_session, 0);
-    assert_eq!(
-        r.sessions
-            .confirm(&token, Some(" 9012 "))
-            .await
-            .unwrap()
-            .len(),
-        4
-    );
+    assert_eq!(r.sessions.confirm(&token).await.unwrap().len(), 4);
 }
 
 #[tokio::test]
-async fn wrong_digits_start_nothing_for_tunnels_and_sessions() {
+async fn an_unanswered_prompt_starts_nothing_for_tunnels() {
     let r = ready(production(), 1).await;
     let OpenTunnel::ConfirmationRequired { token, prompt } =
         r.tunnels.open_tunnel(spec(Some(8080)), None).await.unwrap()
@@ -1040,10 +1040,8 @@ async fn wrong_digits_start_nothing_for_tunnels_and_sessions() {
     assert_eq!(prompt.operation, "tunnel to node port 5432");
     assert_eq!(prompt.ports, vec![8080, 5432]);
     assert_eq!(prompt.matched_pattern.as_deref(), Some("123456789012"));
-    for wrong in [None, Some("0000"), Some(""), Some("123456789012")] {
-        let e = r.tunnels.confirm(&token, wrong).await.unwrap_err();
-        assert_eq!(e.kind, ErrorKind::ConfirmationInvalid);
-    }
+    // Dropping the prompt (Cancel, Escape) never calls confirm, so nothing starts.
+    drop(token);
     assert_eq!(r.aws.calls().start_session, 0);
     assert_eq!(r.process.spawn_count(), 0);
     assert!(r
@@ -1057,19 +1055,11 @@ async fn unknown_or_stale_token_is_rejected() {
     let r = ready(production(), 1).await;
     for token in ["", "t-999", "../etc"] {
         assert_eq!(
-            r.sessions
-                .confirm(token, Some("9012"))
-                .await
-                .unwrap_err()
-                .kind,
+            r.sessions.confirm(token).await.unwrap_err().kind,
             ErrorKind::ConfirmationInvalid
         );
         assert_eq!(
-            r.tunnels
-                .confirm(token, Some("9012"))
-                .await
-                .unwrap_err()
-                .kind,
+            r.tunnels.confirm(token).await.unwrap_err().kind,
             ErrorKind::ConfirmationInvalid
         );
     }
@@ -1079,7 +1069,7 @@ async fn unknown_or_stale_token_is_rejected() {
         panic!("expected confirmation");
     };
     r.ctx.select_context("dev", "us-west-2").await.unwrap();
-    let e = r.tunnels.confirm(&token, Some("9012")).await.unwrap_err();
+    let e = r.tunnels.confirm(&token).await.unwrap_err();
     assert_eq!(e.kind, ErrorKind::ConfirmationInvalid);
     assert_eq!(r.aws.calls().start_session, 0);
 }

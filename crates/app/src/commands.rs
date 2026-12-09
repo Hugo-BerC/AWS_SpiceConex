@@ -80,12 +80,8 @@ pub async fn open_tunnel(state: S<'_>, request: TunnelRequest) -> R<OpenResultDt
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn confirm(
-    state: S<'_>,
-    confirmation_token: String,
-    typed_text: Option<String>,
-) -> R<OpenResultDto> {
-    state.confirm(&confirmation_token, typed_text).await
+pub async fn confirm(state: S<'_>, confirmation_token: String) -> R<OpenResultDto> {
+    state.confirm(&confirmation_token).await
 }
 
 #[tauri::command(rename_all = "snake_case")]

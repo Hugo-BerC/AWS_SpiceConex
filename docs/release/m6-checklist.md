@@ -5,7 +5,7 @@ Not part of CI. No agent has run any step here. Nothing below is verified until 
 - [x] Backlog B60: fixed for Windows (WebView2, demo mode, `freezePrototype` kept). The real-window items below can run on Windows now. For macOS and Linux complete `docs/release/b60-checklist.md` first. Build steps for a real window are in `CONTRIBUTING.md` (backlog B61, resolved).
 ## Accessibility (layer a)
 - [ ] Real window on Windows (WebView2), macOS (WKWebView) and Linux (WebKitGTK): open a session on a production-marked context. Tab stays inside the confirmation dialog, Escape closes it, focus returns to the button that opened it. Record the OS and result.
-- [ ] Same dialog with the typed last-4 field: focus starts in the field, and Confirm stays disabled until the digits match.
+- [ ] Same dialog: there is no typed field (ADR-0013), focus starts on Cancel, Enter on Cancel does not confirm, and Confirm opens the session only when pressed.
 - [ ] Quit with a running session: the quit dialog traps focus and Escape cancels the quit.
 - [ ] Screen reader pass (NVDA or Narrator on Windows, VoiceOver on macOS, Orca on Linux): the PRODUCTION alert is announced when the context becomes production, dialogs announce their title, and the context fields are read as profile, account, region, principal.
 - [ ] The page behind a dialog is not reachable in the screen reader's browse mode (`aria-modal` support differs by engine).

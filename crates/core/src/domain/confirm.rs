@@ -1,5 +1,5 @@
 //! Class gate for Access operations (ADR-0009, docs/11 section 5).
-//! Production wins over count. More than 3 nodes needs a button confirmation.
+//! Production wins over count. Production and more than 3 nodes both need a button press (ADR-0013).
 use super::context::Context;
 use crate::error::AppError;
 use serde::Serialize;
@@ -13,8 +13,8 @@ pub enum ConfirmationRequirement {
     None,
     /// Button-only confirmation naming the count.
     Button { count: usize },
-    /// Production: the user types the last 4 digits of the account ID.
-    TypeLast4 { last4: String },
+    /// Production: button press on a dialog naming account, region, principal and targets.
+    Production,
     /// Read-only context: the operation is refused.
     Refused,
 }
@@ -25,9 +25,7 @@ impl ConfirmationRequirement {
         if ctx.read_only {
             Self::Refused
         } else if ctx.production {
-            Self::TypeLast4 {
-                last4: last4(&ctx.account_id),
-            }
+            Self::Production
         } else if count > CONFIRM_ABOVE_NODES {
             Self::Button { count }
         } else {
@@ -36,7 +34,7 @@ impl ConfirmationRequirement {
     }
 
     pub fn needs_confirmation(&self) -> bool {
-        matches!(self, Self::Button { .. } | Self::TypeLast4 { .. })
+        matches!(self, Self::Button { .. } | Self::Production)
     }
 
     /// `Err(ReadOnlyContext)` for `Refused`, `Ok` otherwise.
@@ -47,22 +45,13 @@ impl ConfirmationRequirement {
         }
     }
 
-    /// Check what the user supplied. Buttons need no text. Production needs the exact last 4.
-    pub fn check(&self, typed: Option<&str>) -> Result<(), AppError> {
+    /// Check the answer to a confirmation. The press of the button is the answer, so nothing else is read.
+    pub fn check(&self) -> Result<(), AppError> {
         match self {
-            Self::None | Self::Button { .. } => Ok(()),
-            Self::TypeLast4 { last4 } => match typed {
-                Some(t) if t.trim() == last4 => Ok(()),
-                _ => Err(AppError::confirmation_invalid()),
-            },
+            Self::None | Self::Button { .. } | Self::Production => Ok(()),
             Self::Refused => Err(AppError::read_only_context()),
         }
     }
-}
-
-fn last4(account_id: &str) -> String {
-    let n = account_id.chars().count();
-    account_id.chars().skip(n.saturating_sub(4)).collect()
 }
 
 /// What the backend shows in the dialog. Built from the stored `Context`, never from UI input.
@@ -123,25 +112,17 @@ mod tests {
         let r = ConfirmationRequirement::for_access(&ctx(), 4);
         assert_eq!(r, ConfirmationRequirement::Button { count: 4 });
         assert!(r.needs_confirmation());
-        assert!(r.check(None).is_ok());
+        assert!(r.check().is_ok());
     }
 
     #[test]
-    fn production_needs_last4_right_and_wrong() {
+    fn production_needs_a_button_press_and_no_text() {
         let mut c = ctx();
         c.production = true;
         let r = ConfirmationRequirement::for_access(&c, 1);
-        assert_eq!(
-            r,
-            ConfirmationRequirement::TypeLast4 {
-                last4: "9012".to_owned()
-            }
-        );
-        assert!(r.check(Some("9012")).is_ok());
-        assert!(r.check(Some(" 9012 ")).is_ok());
-        assert!(r.check(Some("0000")).is_err());
-        assert!(r.check(Some("")).is_err());
-        assert!(r.check(None).is_err());
+        assert_eq!(r, ConfirmationRequirement::Production);
+        assert!(r.needs_confirmation());
+        assert!(r.check().is_ok());
     }
 
     #[test]
@@ -150,7 +131,7 @@ mod tests {
         c.production = true;
         assert!(matches!(
             ConfirmationRequirement::for_access(&c, 10),
-            ConfirmationRequirement::TypeLast4 { .. }
+            ConfirmationRequirement::Production
         ));
     }
 
@@ -162,7 +143,7 @@ mod tests {
         let r = ConfirmationRequirement::for_access(&c, 1);
         assert_eq!(r, ConfirmationRequirement::Refused);
         assert!(r.ensure_allowed().is_err());
-        assert!(r.check(Some("9012")).is_err());
+        assert!(r.check().is_err());
     }
 
     #[test]
@@ -186,14 +167,12 @@ mod tests {
     }
 
     #[test]
-    fn production_with_one_node_needs_last4_not_none() {
+    fn production_with_one_node_needs_confirmation_not_none() {
         let mut c = ctx();
         c.production = true;
         let r = ConfirmationRequirement::for_access(&c, 1);
+        assert_ne!(r, ConfirmationRequirement::None);
         assert!(r.needs_confirmation());
-        assert!(r.check(Some("9013")).is_err());
-        assert!(r.check(Some("12345")).is_err());
-        assert!(r.check(Some("9012")).is_ok());
     }
 
     #[test]

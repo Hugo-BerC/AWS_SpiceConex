@@ -218,7 +218,7 @@ fn smoke_four_nodes_need_confirmation() {
             prompt.targets.len()
         );
         assert_eq!(m.aws.calls().start_session, 0);
-        assert_eq!(m.rt.sessions.confirm(&token, None).await.unwrap().len(), 4);
+        assert_eq!(m.rt.sessions.confirm(&token).await.unwrap().len(), 4);
         m.rt.sessions.stop_all().await.unwrap();
     });
 }

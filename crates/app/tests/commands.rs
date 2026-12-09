@@ -212,13 +212,13 @@ fn boundary_validation_table_rejects_before_any_aws_call() {
         }
         for token in ["", "short", &"g".repeat(32), &"a".repeat(33)] {
             assert_eq!(
-                kind(f.state.confirm(token, None).await),
+                kind(f.state.confirm(token).await),
                 "ConfirmationInvalid",
                 "{token}"
             );
         }
         assert_eq!(
-            kind(f.state.confirm(&"a".repeat(32), None).await),
+            kind(f.state.confirm(&"a".repeat(32)).await),
             "ConfirmationInvalid"
         );
 
@@ -315,7 +315,7 @@ fn read_only_context_is_refused_with_no_audit_record_and_no_aws_call() {
 }
 
 #[test]
-fn production_needs_the_last_four_digits_and_a_token_works_once() {
+fn production_needs_a_button_press_and_a_token_works_once() {
     common::run(async {
         let f = fixture("cmd-production", &["demo"], &[]);
         let nodes = f.ready().await;
@@ -329,8 +329,9 @@ fn production_needs_the_last_four_digits_and_a_token_works_once() {
             .unwrap();
         assert!(r.runs.is_empty());
         let c = r.confirmation.expect("confirmation");
-        assert_eq!(c.prompt.requirement.kind, "type_last4");
-        assert_eq!(c.prompt.requirement.last4.as_deref(), Some("9012"));
+        assert_eq!(c.prompt.requirement.kind, "production");
+        assert_eq!(c.prompt.principal_arn, ctx.principal_arn);
+        assert_eq!(c.prompt.targets.len(), 1);
         assert_eq!(c.prompt.account_id, "123456789012");
         assert_eq!(c.prompt.region, "us-east-1");
         assert_eq!(c.prompt.operation, "shell session");
@@ -340,30 +341,13 @@ fn production_needs_the_last_four_digits_and_a_token_works_once() {
             "nothing starts before the confirmation"
         );
 
-        for wrong in [
-            None,
-            Some("".to_owned()),
-            Some("0000".to_owned()),
-            Some("123456789012".to_owned()),
-        ] {
-            assert_eq!(
-                kind(f.state.confirm(&c.token, wrong).await),
-                "ConfirmationInvalid"
-            );
-        }
-        assert_eq!(f.aws.calls().start_session, 0, "wrong digits start nothing");
-
-        let ok = f
-            .state
-            .confirm(&c.token, Some("9012".to_owned()))
-            .await
-            .unwrap();
+        let ok = f.state.confirm(&c.token).await.unwrap();
         assert_eq!(ok.runs.len(), 1);
         assert!(ok.runs[0].run_id.starts_with("s-run-"));
         assert!(ok.runs[0].production);
         assert_eq!(f.aws.calls().start_session, 1);
         assert_eq!(
-            kind(f.state.confirm(&c.token, Some("9012".to_owned())).await),
+            kind(f.state.confirm(&c.token).await),
             "ConfirmationInvalid",
             "a token works once"
         );
@@ -376,15 +360,7 @@ fn production_needs_the_last_four_digits_and_a_token_works_once() {
             .unwrap();
         let c = t.confirmation.expect("tunnel confirmation");
         assert!(c.prompt.operation.starts_with("tunnel"));
-        assert_eq!(
-            kind(f.state.confirm(&c.token, Some("1111".to_owned())).await),
-            "ConfirmationInvalid"
-        );
-        let ok = f
-            .state
-            .confirm(&c.token, Some("9012".to_owned()))
-            .await
-            .unwrap();
+        let ok = f.state.confirm(&c.token).await.unwrap();
         assert_eq!(ok.runs[0].kind, "tunnel");
         assert!(ok.runs[0].run_id.starts_with("t-run-"));
         f.state.stop_all().await.unwrap();
@@ -413,7 +389,7 @@ fn more_than_three_nodes_needs_a_button_naming_the_count() {
         assert_eq!(c.prompt.requirement.count, Some(4));
         assert_eq!(c.prompt.targets.len(), 4);
         assert_eq!(f.aws.calls().start_session, 3);
-        let ok = f.state.confirm(&c.token, None).await.unwrap();
+        let ok = f.state.confirm(&c.token).await.unwrap();
         assert_eq!(ok.runs.len(), 4);
         assert_eq!(f.state.running().len(), 7);
         f.state.stop_all().await.unwrap();
@@ -576,7 +552,7 @@ fn canary_secrets_appear_in_no_ui_payload() {
     let nodes = common::run(f.ready());
     let open = common::run(f.state.open_session(vec![nodes[0].clone()], None)).unwrap();
     let c = open.confirmation.clone().unwrap();
-    let started = common::run(f.state.confirm(&c.token, Some("9012".to_owned()))).unwrap();
+    let started = common::run(f.state.confirm(&c.token)).unwrap();
     let data = tick_until(&f, |d| !d.is_empty());
     let leaky = common::leaky_text();
     let errors = vec![
