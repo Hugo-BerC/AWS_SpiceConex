@@ -55,7 +55,7 @@ Registry entry states:
 
 **Stop and quit.** `stop(run_id)` calls `TerminateSession` first, then kills the local process if it has not exited within 5 s. On quit, `app` lists the registry. The user picks stop-all or cancel. On crash, the plugin ends when its PTY or pipes close. A server-side session may remain until the service closes it (not verified, see doc 11 section 10).
 
-**Run Command (post-MVP).** Plan, confirm, execute, monitor, cancel, as in doc 11 section 6. All of it is `RemoteExecService`, a plan store with a 5-minute expiry, and four new commands.
+**Run Command (post-MVP).** Plan, review, execute, monitor, cancel, as in doc 11 section 6 and ADR-0014 (no typed or separate confirmation; the spec lists eight commands, not four). All of it is `RemoteExecService`, a plan store with a 5-minute expiry, and four new commands.
 
 ## 6. UI contract
 

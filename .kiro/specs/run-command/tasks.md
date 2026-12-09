@@ -1,0 +1,128 @@
+# Tasks: Run Command with execute mode (F11, B1, M8)
+Owner agents are defined in `docs/13-agent-and-skill-design.md`. Every task ends with a commit that records the check run. Requirement IDs refer to `requirements.md`. Phases: 1 spec (tasks 1 to 3, this commit), 2 core and fakes (4 to 6), 3 AWS adapter (7 to 9), 4 IPC and UI (10 to 14), 5 docs and checklist (15 to 17), then traceability, review and PR (18 to 21). Implementation starts only after the owner approves phase 1.
+
+- [ ] 1. Spec, ADR-0014 and UI design
+  - Files: .kiro/specs/run-command/, docs/adr/0014-execute-mode-without-typed-confirmation.md, docs/design/run-command-ui.md, docs/design/run-command/mock.html
+  - Owner: spec-writer
+  - Done when: `node .kiro/hooks/scripts/validate-kiro-config.mjs --all` exits 0
+  - _Requirements: 3.1, 3.2, 10.2_
+- [ ] 2. AWS contract and policy fixes from review
+  - Files: docs/aws/m8-run-command.md, policies/run-command-least-privilege.json
+  - Owner: aws-ssm-specialist
+  - Done when: IAM review `docs/reviews/m8-iam-review.md` has no blocking finding
+  - _Requirements: 9.1, 9.5_
+  - Depends on: 1
+- [ ] 3. Owner checkpoint
+  - Files: none
+  - Owner: orchestrator
+  - Done when: the owner approves phase 1 in writing
+  - _Requirements: 11.4_
+  - Depends on: 1, 2
+- [ ] 4. Domain types, validators, document class data, execute-mode state
+  - Files: crates/core/src/domain/remote_exec.rs, crates/core/data/document-classes.toml
+  - Owner: rust-backend
+  - Done when: unit tests with FakeClock for 1.1, 1.2, 2.1, 2.3, 2.5, 2.6, 2.7, 2.10
+  - _Requirements: 1.1, 1.2, 1.5, 2.1, 2.3, 2.5, 2.6, 2.7, 2.10_
+  - Depends on: 3
+- [ ] 5. RemoteExecService: mode, plan store, execute, cancel, find against FakeAws and FakeProcess
+  - Files: crates/core/src/services/remote_exec.rs, crates/core/src/ports.rs (FakeAws methods)
+  - Owner: rust-backend
+  - Done when: service tests for 1.3, 1.4, 1.6, 2.2, 2.4, 2.8, 2.9, 3.2 to 3.9, 5.1 to 5.6, 6.1 to 6.3
+  - _Requirements: 1.3, 1.4, 1.6, 2.2, 2.4, 2.8, 2.9, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 3.8, 3.9, 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 6.1, 6.2, 6.3_
+  - Depends on: 4
+- [ ] 6. Monitor logic, classification table, audit records, redaction and canaries
+  - Files: crates/core/src/services/remote_exec_monitor.rs, crates/core/src/redact.rs tests, crates/store tests
+  - Owner: rust-backend
+  - Done when: tests for 4.1 to 4.8, 7.1 to 7.5 pass; `cargo test -p core -p store`
+  - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 4.8, 7.1, 7.2, 7.3, 7.4, 7.5_
+  - Depends on: 5
+- [ ] 7. AWS adapter: seven operations, write client of 1 attempt, pagination, fixtures
+  - Files: crates/aws/src/run_command.rs, crates/aws/tests/fixtures/
+  - Owner: aws-ssm-specialist
+  - Done when: replay tests for 9.2 and fixtures scan clean; any new dependency or feature named in the PR
+  - _Requirements: 9.2, 9.4, 11.3_
+  - Depends on: 5
+- [ ] 8. Adapter error mapping, one test per contract row
+  - Files: crates/aws/src/errors.rs, crates/aws/tests/
+  - Owner: aws-ssm-specialist
+  - Done when: 14 or more row tests pass
+  - _Requirements: 9.3_
+  - Depends on: 7
+- [ ] 9. Policy equals code test and endpoint scan
+  - Files: crates/aws/tests/policy_equality.rs, scripts allowlist if needed
+  - Owner: aws-ssm-specialist
+  - Done when: set equality test and `scan-aws-endpoints` exit 0
+  - _Requirements: 9.1, 9.4_
+  - Depends on: 7
+- [ ] 10. IPC commands, validation table, generated types, capability diff
+  - Files: crates/app/src/commands/remote_exec.rs, ui/src/generated/, capabilities
+  - Owner: tauri-ipc
+  - Done when: one rejecting test per validation row, 8.1 list test, 8.3 generation check, 8.4 diff test, 8.5 existing tests unchanged
+  - _Requirements: 3.1, 8.1, 8.2, 8.3, 8.4, 8.5_
+  - Depends on: 6, 9
+- [ ] 11. Commands area: mode bar and plan form
+  - Files: ui/src/components/commands/
+  - Owner: desktop-ui
+  - Done when: component tests for 10.1 and 10.7
+  - _Requirements: 10.1, 10.7_
+  - Depends on: 10
+- [ ] 12. Plan review screen (one Execute button, no confirmation step)
+  - Files: ui/src/components/commands/PlanReview.tsx, docs/10-architecture.md section 6 and 7 rows
+  - Owner: desktop-ui
+  - Done when: component tests for 3.1 (UI part), 10.2; docs/10 lists the 8 commands
+  - _Requirements: 3.1, 3.2, 10.2_
+  - Depends on: 11
+- [ ] 13. Monitor, output panel, cancel, find, live announcements
+  - Files: ui/src/components/commands/
+  - Owner: desktop-ui
+  - Done when: component tests for 10.3, 10.4, 4.4 (UI part), 5.2 (text)
+  - _Requirements: 4.4, 5.2, 10.3, 10.4_
+  - Depends on: 12
+- [ ] 14. Themes, contrast, 900 px layout, demo-mode scenario with screenshots
+  - Files: ui/src/themes.css, ui/src/tokens.test.ts, tests/e2e/scenarios.mjs
+  - Owner: desktop-ui
+  - Done when: `tokens.test.ts` passes, e2e `e2e_run_command_demo` passes in a real window with screenshots and no console exception (method of `.agents/tasks/b60/smoke.md`)
+  - _Requirements: 10.5, 10.6_
+  - Depends on: 13
+- [ ] 15. User guide section and troubleshooting
+  - Files: docs/19-user-guide.md, docs/20-troubleshooting.md
+  - Owner: docs-writer
+  - Done when: docs hygiene exits 0
+  - _Requirements: 11.4_
+  - Depends on: 14
+- [ ] 16. docs/07-mvp.md, docs/17-roadmap.md, docs/08-backlog.md, docs/11 section 6.3 note
+  - Files: docs/07-mvp.md, docs/17-roadmap.md, docs/08-backlog.md, docs/11-aws-auth-and-security-model.md
+  - Owner: docs-writer
+  - Done when: docs hygiene exits 0 and no document contradicts ADR-0014
+  - _Requirements: 11.4_
+  - Depends on: 14
+- [ ] 17. Owner checklist for the sandbox run
+  - Files: docs/release/m8-checklist.md
+  - Owner: docs-writer
+  - Done when: file exists and lists every "not verified" item of contract section 11
+  - _Requirements: 9.5, 11.4_
+  - Depends on: 15
+- [ ] 18. Map every acceptance criterion to a named test
+  - Files: docs/reviews/m8-criteria-map.md
+  - Owner: qa-engineer
+  - Done when: every criterion of requirements 1 to 11 has a test name or a command, no blank cell
+  - _Requirements: 1.1, 2.1, 3.1, 4.1, 5.1, 6.1, 7.1, 8.1, 9.1, 10.1, 11.1_
+  - Depends on: 17
+- [ ] 19. Code review and IAM review (author does not approve)
+  - Files: docs/reviews/m8-code-review.md, docs/reviews/m8-iam-review.md
+  - Owner: code-reviewer
+  - Done when: verdict APPROVED, at most 2 rounds, non-blocking findings in docs/08-backlog.md
+  - _Requirements: 9.5, 11.3_
+  - Depends on: 18
+- [ ] 20. Security review (first remote-execution feature)
+  - Files: docs/reviews/m8-security-review.md
+  - Owner: security-reviewer
+  - Done when: verdict APPROVED; the residual risk of ADR-0014 is recorded as an accepted owner decision; every other missing control blocks
+  - _Requirements: 1.4, 3.3, 3.4, 3.5, 3.6, 7.4, 8.4_
+  - Depends on: 19
+- [ ] 21. Full gates, PR and CI on three systems
+  - Files: none
+  - Owner: release-engineer
+  - Done when: the 13 commands of 11.1 exit 0 and `gh pr checks` is green on Windows, macOS and Linux; PR opened, not merged
+  - _Requirements: 11.1, 11.2_
+  - Depends on: 20
