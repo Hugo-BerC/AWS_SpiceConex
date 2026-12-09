@@ -10,11 +10,11 @@ The user turns execute mode on for the current context (off at start, 15 minutes
 | Domain types | `core::domain::remote_exec` | `Plan`, `PlanId`, `PlanTarget`, `ExcludedTarget`, `ExecLimits`, `DocumentClass` (`ArbitraryCode`, `Unknown`; `ReadOnly` and `Mutating` exist in the type, no data row uses them in M8), `DocumentKey` (`Shell`, `PowerShell`), `RunState`, `InvocationState`, `ExecuteMode` (`Off`, `On{until}`), validators and constructors |
 | Document class data | `crates/core/data/document-classes.toml` loaded by `include_str!` | Reviewed allow-list as data: key, document name, class, platform family. Two rows in M8. A test pins the row count and names |
 | Service | `core::services::RemoteExecService` | Execute mode, plan store, execute, monitor state, cancel, find. Only writer of run state |
-| Ports | `core::ports::AwsApi` gets 7 methods (contract section 1): `describe_document`, `get_document`, `send_command`, `list_commands`, `list_command_invocations`, `get_command_invocation`, `cancel_command`. `FakeAws` implements them | Same trait, no new trait (a second implementation exists: fake) |
+| Ports | `core::ports::AwsApi` gets 6 methods (contract section 1): `describe_document`, `send_command`, `list_commands`, `list_command_invocations`, `get_command_invocation`, `cancel_command`. `FakeAws` implements them | Same trait, no new trait (a second implementation exists: fake) |
 | AWS adapter | `crates/aws` | SDK calls, pagination, write client with 1 attempt, error mapping (contract section 9) |
 | IPC | `crates/app` | 8 commands (section 6), boundary validation, DTOs with generated TS types, event `command_state_changed` |
 | UI | `ui/src/components/commands/` | Execute-mode bar, plan form, review, monitor, output panel, cancel |
-| Policy | `policies/run-command-least-privilege.json` | 7 actions, equality test (9.1) |
+| Policy | `policies/run-command-least-privilege.json` | 6 actions, equality test (9.1) |
 | Docs | `docs/19-user-guide.md`, `docs/20-troubleshooting.md`, `docs/release/m8-checklist.md` | Phase 5 |
 
 Audit and redaction reuse `crates/store` and `core::redact`. No new crate and no new dependency are planned. A new `aws-sdk-ssm` operation set needs no extra Cargo feature (operations are part of the crate). To be confirmed in task 7 and named in the PR if wrong.
@@ -31,7 +31,10 @@ Invocation (per node): `Pending | InProgress | Delayed | NotVisibleYet | Success
 
 Transitions are driven only by service code reacting to AWS results and the `Clock`. The UI cannot set a state.
 
-## 4. Execute algorithm (order matters)
+## 4. Plan and execute algorithms (order matters)
+`plan_command(...)`: (1) read-only check, then execute mode on (`ReadOnlyContext`, `ExecuteModeOff`). (2) `GetCallerIdentity`; account differs from the context: `ContextInvalidated`, no plan, no further AWS call (2.11, docs/11 section 6.1 item 3). (3) Validate inputs and targets against the loaded fleet. (4) `DescribeDocument` once. (5) Store the immutable plan and return the display model.
+
+`execute_plan(plan_id)`:
 `execute_plan(plan_id)`:
 1. Look up the plan. Missing, used or expired: `PlanNotFound` or `PlanExpired`. Remove it from the store now (single use, 3.9).
 2. Context generation equals the plan's, else `GenerationChanged` (2.8).
@@ -40,7 +43,7 @@ Transitions are driven only by service code reacting to AWS results and the `Clo
 5. Re-resolve targets: read fleet rows for the plan's IDs (`DescribeInstanceInformation` with the ID list, `DescribeInstances` for platform, same pagination rules as the fleet view). Compare set and platform and ping status with the plan. Any difference: `TargetsChanged` (3.4). The new set is returned in the error detail so the UI can offer a new plan.
 6. Write audit `execute_confirmed` intent. Failure: `AuditUnavailable` (3.5).
 7. `SendCommand` once with the write client (3.6, 3.7). Success: audit `command_sent` (outcome `success`, command ID), run `Sent`. `AppError` of kind `Network` or an `Internal` with no command ID: audit `command_sent` outcome `failure`, `error_kind = OutcomeUnknown`, run `OutcomeUnknown`. Other errors: outcome `failure` with the mapped kind.
-8. Start the poll schedule (3 s). Check generation again when the call returns (3.8).
+8. Start the poll schedule (3 s). One poll is `ListCommands(CommandId)` plus up to 5 `ListCommandInvocations` pages (at most 6 calls, all counted, 4.2). The command `Status` and `StatusDetails` from `ListCommands` feed the `execution_finished` audit status (7.2). Check generation again when the call returns (3.8).
 
 Steps 3 to 6 use the plan's stored values and never read the UI input again. The only inputs of the command are the plan id.
 
@@ -69,7 +72,7 @@ All added to the fixed list of `docs/10` section 6 (which said "four new command
 | `set_execute_mode` | `on`: bool | status. Read-only context: `ReadOnlyContext`. Audit first when turning on | Execute |
 | `plan_command` | `document`: `shell` or `powershell`. `node_ids`: 1 to 50, ID regex, in the loaded fleet. `commands`: 1 to 100 lines, at most 32 KiB, no control characters except tab, LF, CR. `max_concurrency`: integer 1 to 50 (1 to 10 in production), default 5. `max_errors`: integer 0 to target count, default 0. `timeout_seconds`: integer 30 to 2,592,000, default 600 | `PlanDto` display model or error | Inspect (reads only) but needs mode on |
 | `execute_plan` | `plan_id`: UUID text. Nothing else | `run_id` | Execute |
-| `poll_command` | `run_id` of a known run | `RunDto`: command status strings, counters, per-node rows, call counter, next poll seconds | Inspect |
+| `poll_command` | `run_id` of a known run | `RunDto`: command status strings and counters (from `ListCommands`), per-node rows (from `ListCommandInvocations`), call counter, next poll seconds | Inspect |
 | `get_invocation_output` | `run_id`, `node_id` that is a target of the run | text (cut, redacted), truncation flags | Inspect |
 | `cancel_command` | `run_id`, `node_ids` optional 1 to 50, targets of the run | `RunDto` with `CancelRequested` | Execute |
 | `find_command` | `run_id` whose state is `OutcomeUnknown` | `RunDto` (found or not found) | Inspect |
@@ -85,7 +88,9 @@ No command takes a document name, ARN, program, path or AWS operation (8.1). `po
 | Plan | mode off or expired | Yes | `ExecuteModeOff` | info |
 | Plan | document not Active or not `Command`, or unknown key | No | `Unsupported` | warn |
 | Plan | no target left after exclusions | Yes | `Validation` with excluded reasons | info |
+| Plan | account differs from context (STS) | No for that context | `ContextInvalidated`, no plan | warn, audit |
 | Plan | `DescribeDocument` AccessDenied | Yes | `AccessDenied{action}` | warn |
+| Monitor | `ListCommands` `InvalidCommandId` | No | monitor error state | warn |
 | Execute | plan missing, used, expired | Yes (new plan) | `PlanNotFound`, `PlanExpired` | info |
 | Execute | targets or account changed | Yes (new plan) | `TargetsChanged`, `ContextInvalidated` | warn, audit |
 | Execute | audit intent fails | No (fail closed) | `AuditUnavailable`, nothing sent | error |

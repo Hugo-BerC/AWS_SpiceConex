@@ -16,9 +16,22 @@ export const REVIEWED_ACTIONS = new Set([
   'ssm:TerminateSession',
   'ssm:ResumeSession',
   'ssmmessages:OpenDataChannel',
+  'ssm:SendCommand',
+  'ssm:DescribeDocument',
+  'ssm:ListCommands',
+  'ssm:ListCommandInvocations',
+  'ssm:GetCommandInvocation',
+  'ssm:CancelCommand',
 ]);
 /** SAR lists no resource type for these, so `Resource: "*"` is the only form. */
-export const NO_RESOURCE_TYPE = new Set(['ssm:DescribeInstanceInformation', 'ec2:DescribeInstances']);
+export const NO_RESOURCE_TYPE = new Set([
+  'ssm:DescribeInstanceInformation',
+  'ec2:DescribeInstances',
+  'ssm:ListCommands',
+  'ssm:ListCommandInvocations',
+  'ssm:GetCommandInvocation',
+  'ssm:CancelCommand',
+]);
 
 const asArray = (v) => (v === undefined ? [] : [v].flat());
 

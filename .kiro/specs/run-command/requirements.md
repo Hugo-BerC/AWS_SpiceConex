@@ -32,6 +32,7 @@ Acceptance criteria:
 **2.9** The display model contains account ID, region, principal ARN, the production flag and matching pattern name, document name, owner, numeric version and hash, platform types, effect class, every parameter name and value in full, exact targets (ID, name, platform, ping status), excluded targets with reasons, limits as absolute numbers, the delivery-timeout text and the cancel text. A serialisation test asserts each field is present and that no secret type is reachable.
 **2.10** Effect class: `AWS-RunShellScript` and `AWS-RunPowerShellScript` are `ArbitraryCode`. Any document not in the data file is `Unknown` and cannot be planned in M8. The class is never inferred from the document name (test: a name containing `Read` that is not in the data file is `Unknown`).
 
+**2.11** Plan-time account check: `plan_command` calls `GetCallerIdentity` and compares the account ID with the context before any other AWS call. A different account returns `ContextInvalidated`, creates no plan and makes 0 `DescribeDocument` calls (1 FakeAws test: the recorded calls are exactly `GetCallerIdentity`).
 ## Requirement 3: Execute, one button, no confirmation step (owner decision D2)
 - WHEN the user presses Execute on the plan review screen THE SYSTEM SHALL run the stored plan once. The press is the action. No typed text and no separate dialog exist for any context or target count.
 Acceptance criteria:
@@ -49,10 +50,10 @@ Acceptance criteria:
 - WHEN a command is sent THE SYSTEM SHALL poll its status within fixed limits and show AWS state strings as returned.
 Acceptance criteria:
 **4.1** With a FakeClock: the first poll is at 3 s after send, later intervals grow 3, 5, 8, 12, 15 s and stay at 15 s, and no two polls of one command are less than 3 s apart (assertions over 20 polls).
-**4.2** Polling uses `ListCommandInvocations` with `Details` false and `MaxResults` 50, follows `NextToken`, and stops at 5 pages per poll (FakeAws returns a token forever, call count is 5).
+**4.2** One poll is one `ListCommands(CommandId)` call plus `ListCommandInvocations` calls with `Details` false and `MaxResults` 50 that follow `NextToken` and stop at 5 pages (FakeAws returns a token forever: call count per poll is 6, 1 + 5). A poll that ends on the first invocation page costs 2 calls. `InvalidCommandId` from `ListCommands` stops the monitor with an error state (3 tests).
 **4.3** Classification: the table in `docs/aws/m8-run-command.md` section 7.4 is a test table. Every listed terminal `StatusDetails` is terminal, every listed non-terminal and `Cancelling` and any unknown string is non-terminal (one test, at least 14 rows). Matching ignores spaces and case.
-**4.4** The monitor ends when the command and every invocation are terminal. The UI shows "monitoring stopped" and never "timed out" when the user leaves the screen or the app stops polling (UI test). The call counter equals the FakeAws call count (test).
-**4.5** `GetCommandInvocation` is called only by `get_invocation_output(command_id, node_id)` for a node of a command created in this session, 0 calls during polling (test). `StandardOutputContent` is cut at 24,000 characters and `StandardErrorContent` at 8,000, and a truncation notice is shown when the returned length is at the limit (2 tests).
+**4.4** The monitor ends when the command `Status` from `ListCommands` and every invocation are terminal. The UI shows "monitoring stopped" and never "timed out" when the user leaves the screen or the app stops polling (UI test). The call counter equals the FakeAws call count including `ListCommands` (test).
+**4.5** `GetCommandInvocation` is called only by `get_invocation_output(run_id, node_id)` for a node of a run created in this session, 0 calls during polling (test). `StandardOutputContent` is cut at 24,000 characters and `StandardErrorContent` at 8,000, and a truncation notice is shown when the returned length is at the limit (2 tests).
 **4.6** `InvocationDoesNotExist` within 30 s after send maps to the state "not visible yet". After 30 s it maps to an error (2 tests, FakeClock).
 **4.7** `AccessDenied` on a read call shows the denied action, keeps the command ID and keeps the other nodes' data (test).
 **4.8** A context change stops the polling of every command, clears command data from UI state, does not call `CancelCommand`, and the command IDs stay in the audit file (test).
@@ -60,7 +61,7 @@ Acceptance criteria:
 ## Requirement 5: Cancel
 - WHEN the user presses Cancel THE SYSTEM SHALL send a cancel request for a command it started and report it as a request.
 Acceptance criteria:
-**5.1** `cancel_command(command_id, node_ids?)` accepts only a command ID created in this session and node IDs that are targets of that command. Any other ID returns `Validation` with 0 AWS calls (3 tests).
+**5.1** `cancel_command(run_id, node_ids?)` accepts only a `run_id` created in this session and node IDs that are targets of that command. Any other ID returns `Validation` with 0 AWS calls (3 tests).
 **5.2** Cancel sends `CancelCommand` once (1 attempt). The run state becomes `CancelRequested` and stays so until a poll reports a terminal state (test). The UI shows the fixed text "Cancel is a request. AWS gives no guarantee that the command or process stops."
 **5.3** Cancel works when execute mode has expired or is off (test), because it reduces impact. It is refused in a read-only context (1.4). Decision recorded in ADR-0014.
 **5.4** The audit record `cancel_requested` is written before the call and fails closed (test with a failing sink: 0 `CancelCommand` calls).
@@ -70,7 +71,7 @@ Acceptance criteria:
 ## Requirement 6: Find a command after an ambiguous send
 - WHEN the outcome of `SendCommand` is unknown THE SYSTEM SHALL offer a bounded search and never resend by itself.
 Acceptance criteria:
-**6.1** `find_command(plan_id)` is allowed only for a plan whose state is `OutcomeUnknown`. It calls `ListCommands` with `InvokedAfter` (send time minus 60 s) and `DocumentName`, `MaxResults` 50, and at most 5 pages. It matches the `Comment` on the client (3 tests: found on page 1, found on page 5, not found after 5 pages = 5 calls).
+**6.1** `find_command(run_id)` is allowed only for a run whose state is `OutcomeUnknown` (the `run_id` is the plan id). It calls `ListCommands` with `InvokedAfter` (send time minus 60 s) and `DocumentName`, `MaxResults` 50, and at most 5 pages. It matches the `Comment` on the client (3 tests: found on page 1, found on page 5, not found after 5 pages = 5 calls).
 **6.2** A found command continues as a monitored run and writes `command_sent` with the found ID. A not-found result leaves the audit outcome as `OutcomeUnknown` and shows "not found, which does not prove it was not sent" (2 tests).
 **6.3** There is no resend command. A new `plan_command` is required (contract test: the command list has no `resend`).
 
@@ -78,7 +79,7 @@ Acceptance criteria:
 - THE SYSTEM SHALL write the audit records of `docs/11` section 6.5 and redact every free-text path.
 Acceptance criteria:
 **7.1** Actions written: `execute_mode_changed`, `plan_created`, `execute_confirmed`, `command_sent`, `cancel_requested`, `execution_finished` (6 assertions over one full fake flow). `plan_created` holds plan hash, document name and numeric version, target IDs, parameter names and the SHA-256 of the canonical parameters. It holds no parameter value and no script text (assertion on the serialised line).
-**7.2** `execution_finished` is written once per command, with the terminal status string as reported, when the monitor ends in a terminal state (test). It is not written for "monitoring stopped".
+**7.2** `execution_finished` is written once per command, with the terminal command `Status` and `StatusDetails` strings from `ListCommands` as reported, when the monitor ends in a terminal state (test). It is not written for "monitoring stopped".
 **7.3** The audit chain verifies (`verify_audit` returns ok) after the full flow, after an unknown outcome and after a cancel (3 tests).
 **7.4** Canary test: seeded fake values shaped as an access key ID, a secret key pair, a session token and a `TokenValue` placed in the script, a parameter value, `StandardOutputContent`, `StandardErrorContent`, `StatusDetails` and an SDK error message are absent from the audit file, the diagnostic log, UI state dumps, error dialogs and process arguments (6 sinks, 7 carriers). Output shown in the output panel passes `core::redact` first.
 **7.5** Output text, script text and parameter values are never written to disk by the app (a directory scan test after the full flow finds none of the canary or non-canary script markers).
@@ -95,7 +96,7 @@ Acceptance criteria:
 ## Requirement 9: AWS adapter and policy
 - THE SYSTEM SHALL call only the operations in the contract and the policy.
 Acceptance criteria:
-**9.1** A test parses `policies/run-command-least-privilege.json` and the adapter operation list and asserts set equality of the 7 actions (`ssm:SendCommand`, `ssm:DescribeDocument`, `ssm:GetDocument`, `ssm:ListCommands`, `ssm:ListCommandInvocations`, `ssm:GetCommandInvocation`, `ssm:CancelCommand`).
+**9.1** A test parses `policies/run-command-least-privilege.json` and the adapter operation list and asserts set equality of the 6 actions (`ssm:SendCommand`, `ssm:DescribeDocument`, `ssm:ListCommands`, `ssm:ListCommandInvocations`, `ssm:GetCommandInvocation`, `ssm:CancelCommand`).
 **9.2** `SendCommand` and `CancelCommand` use the write client with 1 attempt, 20 s operation timeout. Reads use the read client with 3 attempts (config assertions plus a replay test where a retriable error on `SendCommand` produces 1 request).
 **9.3** The error table of `docs/aws/m8-run-command.md` section 9 has one adapter test per row (at least 14 rows), each asserting `kind` and `recoverable`.
 **9.4** The endpoint scan (`scan-aws-endpoints`) and the secret scan pass with the new fixtures, and fixtures use only synthetic IDs (scan test).

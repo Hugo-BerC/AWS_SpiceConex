@@ -27,8 +27,8 @@ Owner agents are defined in `docs/13-agent-and-skill-design.md`. Every task ends
 - [ ] 5. RemoteExecService: mode, plan store, execute, cancel, find against FakeAws and FakeProcess
   - Files: crates/core/src/services/remote_exec.rs, crates/core/src/ports.rs (FakeAws methods)
   - Owner: rust-backend
-  - Done when: service tests for 1.3, 1.4, 1.6, 2.2, 2.4, 2.8, 2.9, 3.2 to 3.9, 5.1 to 5.6, 6.1 to 6.3
-  - _Requirements: 1.3, 1.4, 1.6, 2.2, 2.4, 2.8, 2.9, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 3.8, 3.9, 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 6.1, 6.2, 6.3_
+  - Done when: service tests for 1.3, 1.4, 1.6, 2.2, 2.4, 2.11, 2.8, 2.9, 3.2 to 3.9, 5.1 to 5.6, 6.1 to 6.3
+  - _Requirements: 1.3, 1.4, 1.6, 2.2, 2.4, 2.11, 2.8, 2.9, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 3.8, 3.9, 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 6.1, 6.2, 6.3_
   - Depends on: 4
 - [ ] 6. Monitor logic, classification table, audit records, redaction and canaries
   - Files: crates/core/src/services/remote_exec_monitor.rs, crates/core/src/redact.rs tests, crates/store tests
@@ -36,7 +36,7 @@ Owner agents are defined in `docs/13-agent-and-skill-design.md`. Every task ends
   - Done when: tests for 4.1 to 4.8, 7.1 to 7.5 pass; `cargo test -p core -p store`
   - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 4.8, 7.1, 7.2, 7.3, 7.4, 7.5_
   - Depends on: 5
-- [ ] 7. AWS adapter: seven operations, write client of 1 attempt, pagination, fixtures
+- [ ] 7. AWS adapter: six operations, write client of 1 attempt, pagination, fixtures
   - Files: crates/aws/src/run_command.rs, crates/aws/tests/fixtures/
   - Owner: aws-ssm-specialist
   - Done when: replay tests for 9.2 and fixtures scan clean; any new dependency or feature named in the PR

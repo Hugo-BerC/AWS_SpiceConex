@@ -27,10 +27,7 @@
     {
       "Sid": "ReadDocumentsForPlan",
       "Effect": "Allow",
-      "Action": [
-        "ssm:DescribeDocument",
-        "ssm:GetDocument"
-      ],
+      "Action": "ssm:DescribeDocument",
       "Resource": [
         "arn:aws:ssm:REGION::document/AWS-RunShellScript",
         "arn:aws:ssm:REGION::document/AWS-RunPowerShellScript"

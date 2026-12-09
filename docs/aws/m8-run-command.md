@@ -7,7 +7,6 @@ Sources: **API-Send** https://docs.aws.amazon.com/systems-manager/latest/APIRefe
 | Port method (proposed) | SDK call | IAM action | Resource types (SAR-SSM) | Condition keys (SAR-SSM) | Access level |
 |---|---|---|---|---|---|
 | `describe_document` | `ssm:DescribeDocument` | `ssm:DescribeDocument` | `document*` | `aws:ResourceTag/${TagKey}`, `ssm:DocumentCategories`, `ssm:DocumentType`, `ssm:resourceTag/${TagKey}` | Read |
-| `get_document` | `ssm:GetDocument` | `ssm:GetDocument` | `document*` | same four | Read |
 | `send_command` | `ssm:SendCommand` | `ssm:SendCommand` | `document*`, `instance`, `managed-instance`, `bucket` (the `*` markers for the last three were rendered inconsistently, so which are required is **not verified**. RC-IAM grants instance by tag and document in separate statements) | `document`: `aws:ResourceTag/${TagKey}`, `ssm:DocumentCategories`, `ssm:DocumentType`, `ssm:resourceTag/${TagKey}`. `instance`: `aws:ResourceTag/${TagKey}`, `ssm:resourceTag/${TagKey}`. `managed-instance`: those two plus `ssm:resourceTag/tag-key`. `bucket`: `aws:ResourceTag/${TagKey}`, `ssm:resourceTag/${TagKey}` | Write |
 | `list_commands` | `ssm:ListCommands` | `ssm:ListCommands` | none listed | none | List |
 | `list_command_invocations` | `ssm:ListCommandInvocations` | `ssm:ListCommandInvocations` | none listed | none | List |
@@ -23,15 +22,15 @@ Calls the policy does not cover and the app does not make in M8: `ssm:UpdateInst
 Fleet reads used to resolve and re-resolve targets (`ssm:DescribeInstanceInformation`, `ec2:DescribeInstances`) are in the fleet policy (`policies/mvp-least-privilege.json`), not repeated here.
 
 ## 2. Set equality, contract and policy
-Contract actions: `ssm:SendCommand`, `ssm:DescribeDocument`, `ssm:GetDocument`, `ssm:ListCommands`, `ssm:ListCommandInvocations`, `ssm:GetCommandInvocation`, `ssm:CancelCommand` (7).
-Policy actions (union of all `Action` values in `policies/run-command-least-privilege.json`): the same 7. Difference both ways is empty. Policy to code equality is re-checked in phase 3 by a test that parses the policy and compares it with the adapter's operation list (`docs/11` section 9, acceptance criterion 13 of `07-mvp.md`).
+Contract actions: `ssm:SendCommand`, `ssm:DescribeDocument`, `ssm:ListCommands`, `ssm:ListCommandInvocations`, `ssm:GetCommandInvocation`, `ssm:CancelCommand` (6).
+Policy actions (union of all `Action` values in `policies/run-command-least-privilege.json`): the same 6. Difference both ways is empty. Policy to code equality is re-checked in phase 3 by a test that parses the policy and compares it with the adapter's operation list (`docs/11` section 9, acceptance criterion 13 of `07-mvp.md`).
 
 Statements in the policy file:
 | Sid | Actions | Resource | Why |
 |---|---|---|---|
 | `SendCommandToTaggedNodes` | `ssm:SendCommand` | instance and managed-instance ARNs, condition `ssm:resourceTag/TAG_KEY` | Limits which nodes can run commands. Tag key is the customer's choice, as in the M3 policies |
 | `SendCommandDocuments` | `ssm:SendCommand` | `AWS-RunShellScript`, `AWS-RunPowerShellScript` | Separate from nodes because the tag key does not exist on the document resource (same pattern as EX in docs/11). Only the two arbitrary-code documents of docs/11 section 6.4 are enabled. Adding an allow-listed document means adding its ARN here and in the app data file |
-| `ReadDocumentsForPlan` | `ssm:DescribeDocument`, `ssm:GetDocument` | same two documents | Plan needs the resolved version, hash, platform types and parameters (section 4) |
+| `ReadDocumentsForPlan` | `ssm:DescribeDocument` | same two documents | Plan needs the resolved version, hash, platform types and parameters (section 4) |
 | `MonitorAndCancelCommands` | `ssm:ListCommands`, `ssm:ListCommandInvocations`, `ssm:GetCommandInvocation`, `ssm:CancelCommand` | `*` | SAR lists no resource type for these four, so they cannot be scoped by ARN or tag |
 
 Residual risk of the last row, to be recorded by the security review: `ssm:CancelCommand` and the three read actions apply to any command in the account and Region, including commands sent by other principals. The app only passes command IDs it created or found through its own `Comment` marker (section 5), but IAM does not enforce that.
@@ -62,13 +61,13 @@ Rules:
 1. The plan sends `DocumentVersion` `$DEFAULT` once to `DescribeDocument`, takes the numeric `DocumentVersion` from the response and uses that number everywhere after. Which of `$DEFAULT` and `$LATEST` the app uses is a spec choice. `$DEFAULT` is recommended because `$LATEST` may be an unreviewed version **(recommendation, not an AWS fact)**.
 2. The document must have `DocumentType` `Command` and `Status` `Active`. Valid values of both are listed in API-GetDoc. Anything else is refused by core (class `Unknown`).
 3. Platform check: `PlatformTypes` is compared with the platform of each target from `DescribeInstanceInformation`. Mismatches go to the excluded list. `SendCommand` also fails with `UnsupportedPlatformType` for the whole call (API-Send), so the pre-check avoids it. The exact strings in `PlatformTypes` are shown by the sample as `Windows` and `Linux`. Other values (for example macOS) are **not verified**.
-4. `GetDocument` is called for the content shown in the plan review (document class `ArbitraryCode` documents show their script parameter, not the document body, so content is needed only for custom documents or for the content hash display). Request: `Name`, `DocumentVersion` numeric, `DocumentFormat` `JSON` (API default). Response `Content` is untrusted text: rendered as text only and cut for display. A maximum document size of 64 KB is stated by the `MaxDocumentSizeExceeded` error of API-Send. Whether `GetDocument` returns the hash is not stated, so the hash comes from `DescribeDocument`.
-5. Two reads, one after the other, can return a different version if someone publishes between them. The adapter always passes the numeric version to `GetDocument` and `SendCommand`, so this cannot change what is sent. A version that no longer exists returns `InvalidDocumentVersion` (API-Desc, API-GetDoc).
+4. `GetDocument` is not called in M8: the review shows the script parameter, not the document body, and the hash comes from `DescribeDocument`. Adding it needs a document-body feature, its own requirement and a policy line.
+5. Two reads, one after the other, can return a different version if someone publishes between them. The adapter always passes the numeric version to `SendCommand`, so this cannot change what is sent. A version that no longer exists returns `InvalidDocumentVersion` (API-Desc).
 6. Both calls use the read client (3 attempts). They are not write calls.
 
 ## 5. Single attempt, clients, timeouts
 - `SendCommand` and `CancelCommand` use a **separate write client**, the one built for `StartSession` in M3 (`docs/aws/m3-start-terminate-session.md` section 5): standard retry with 1 attempt, operation 20 s, attempt 10 s, connect 5 s. No retry at any layer, including credential refresh after dispatch.
-- The read calls (`DescribeDocument`, `GetDocument`, `ListCommands`, `ListCommandInvocations`, `GetCommandInvocation`) use the M2 read client: standard retry, 3 attempts.
+- The read calls (`DescribeDocument`, `ListCommands`, `ListCommandInvocations`, `GetCommandInvocation`) use the M2 read client: standard retry, 3 attempts.
 - `CancelCommand` is single attempt because a repeated cancel is harmless but the app reports the first result rather than hiding an error. Whether a repeat is harmless is **not verified**.
 - Ambiguous outcome for `SendCommand` (timeout, dispatch error after the request left): the command may exist with no known ID. The adapter returns `Network` (the service records the audit outcome as unknown). The service does **not** retry and offers "search for command" (section 6).
 - The context generation is checked after any call returns. A stale result is dropped. A stale `SendCommand` result still gets its audit record (the command exists).
@@ -90,7 +89,7 @@ Request: `CommandId`, `Details` (default false), `Filters` (1 to 5), `InstanceId
 - Poll with `CommandId`, `Details` false, `MaxResults` 50, follow `NextToken` until absent, cap 5 pages per poll. With at most 50 targets this is normally one page. Whether an empty page can carry a token is **not verified**, so the page cap applies.
 - `Details` true returns plugin output and is not used for polling. It is used once, when the user opens a node, only to read the `CommandPlugins[].Name` list (API-GetInv says to use it to find `PluginName`). The output text in that response is cut by the same rules as section 7.3 and rendered as text.
 - Rate: first poll 3 s after send, then 3 s growing to 15 s, never faster than one call per 3 s per command (docs/11 section 6.5). The service API rate limits (transactions per second) for these calls are **not verified**. A throttling error widens the interval to the next step and is shown, never hidden.
-- Stop polling when the command `Status` is terminal (section 7.4) and every invocation is terminal, or when the user leaves the screen. Stopping the poll is reported as "monitoring stopped", not as a timeout (docs/11 section 6.5). A displayed counter shows the number of calls.
+- One poll is one `ListCommands(CommandId)` call (section 7.1, one page, no token follow-up) plus the `ListCommandInvocations` pages above: at most 1 + 5 = 6 calls, all counted by the displayed counter. The command `Status` and `StatusDetails` from `ListCommands` are the source of the `execution_finished` audit status. Stop polling when the command `Status` is terminal (section 7.4) and every invocation is terminal, or when the user leaves the screen. Stopping the poll is reported as "monitoring stopped", not as a timeout (docs/11 section 6.5). A displayed counter shows the number of calls.
 ### 7.3 Output: `GetCommandInvocation`
 Request: `CommandId` (36, required), `InstanceId` (required, node ID pattern), `PluginName` (min length 4, optional).
 - Omit `PluginName` when the document has one step. If the document has more than one step, API-GetInv says it is required, and it is the **step name**, not `aws:RunShellScript`. The step name of `AWS-RunShellScript` and `AWS-RunPowerShellScript` is **not verified**, hence the app omits it for those two documents and reads the names through section 7.2 for any other document.
@@ -141,7 +140,7 @@ Phase 3 records fixtures under `crates/aws/tests/fixtures/` from the sample bodi
 ## 11. Not verified, carried forward
 1. What the service does when `DocumentHash` does not match (error code, or ignored).
 2. Whether the spec drops `Targets` (tag targets) from M8. How IAM evaluates tag-resolved targets is not stated.
-3. Whether `iam:PassRole` is evaluated when no `ServiceRoleArn` is sent. The account segment of AWS-owned document ARNs is empty in the AWS sample for `SendCommand` (RC-IAM). The same form for `DescribeDocument` and `GetDocument` is assumed from the SAR resource type and is **not verified**. The owner's sandbox checklist includes a plan against `AWS-RunShellScript` with this policy.
+3. Whether `iam:PassRole` is evaluated when no `ServiceRoleArn` is sent. The account segment of AWS-owned document ARNs is empty in the AWS sample for `SendCommand` (RC-IAM). The same form for `DescribeDocument` is assumed from the SAR resource type and is **not verified**. The owner's sandbox checklist includes a plan against `AWS-RunShellScript` with this policy.
 4. Step names for `AWS-RunShellScript` and `AWS-RunPowerShellScript` (for `PluginName`), and each document's execution-timeout parameter.
 5. `PlatformTypes` values other than `Windows` and `Linux`.
 6. Exact `Status` and `StatusDetails` strings on the wire, whether `Cancelling` is terminal, the stdout rule when `Status` is not Success or Failed.
