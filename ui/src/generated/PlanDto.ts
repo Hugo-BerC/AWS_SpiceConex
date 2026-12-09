@@ -3,6 +3,7 @@ import type { ExcludedTargetDto } from "./ExcludedTargetDto";
 import type { LimitsDto } from "./LimitsDto";
 import type { ParamDto } from "./ParamDto";
 import type { PlanTargetDto } from "./PlanTargetDto";
+import type { PresetDto } from "./PresetDto";
 
 /**
  * The review model of a stored plan. Every field the review screen shows is here.
@@ -11,4 +12,8 @@ export type PlanDto = { plan_id: string, account_id: string, region: string, pri
 /**
  * `ReadOnly`, `ArbitraryCode`, `Mutating` or `Unknown`.
  */
-effect_class: string, parameters: Array<ParamDto>, targets: Array<PlanTargetDto>, excluded: Array<ExcludedTargetDto>, limits: LimitsDto, comment: string, expires_in_seconds: number, delivery_timeout_text: string, cancel_text: string, cloudtrail_note: string, };
+effect_class: string, parameters: Array<ParamDto>, targets: Array<PlanTargetDto>, excluded: Array<ExcludedTargetDto>, limits: LimitsDto, comment: string, expires_in_seconds: number, delivery_timeout_text: string, cancel_text: string, cloudtrail_note: string, 
+/**
+ * Set for a connectivity check: the preset id, script hash and decoded rows.
+ */
+preset: PresetDto | null, };

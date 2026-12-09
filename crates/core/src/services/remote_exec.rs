@@ -9,6 +9,10 @@ use super::context::{ContextService, Session};
 use super::fleet::FleetService;
 use super::runs::new_token;
 use crate::domain::audit::{AuditAction, ExecAudit, OpClass, Outcome};
+use crate::domain::connectivity::{
+    parse_connectivity_output, rows_from_command, script_sha256, strip_display_controls,
+    ConnectivityResult, ConnectivityRows, PresetPlan, PRESET_ID,
+};
 use crate::domain::context::Context;
 use crate::domain::remote_exec::{
     class_of_document, classify_invocation, classify_target, cut_chars, document_row,
@@ -46,6 +50,33 @@ pub struct PlanInput {
     pub timeout_seconds: Option<u32>,
 }
 
+/// What the connectivity form sends: validated rows and the same limits as `PlanInput`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConnectivityPlanInput {
+    pub node_ids: Vec<String>,
+    pub rows: Vec<(String, u16)>,
+    pub max_concurrency: Option<u32>,
+    pub max_errors: Option<u32>,
+    pub timeout_seconds: Option<u32>,
+}
+
+/// Parsed result of one node of a connectivity run, with the raw text beside it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConnectivityNodeResult {
+    pub node_id: String,
+    pub state: InvocationState,
+    pub status: String,
+    pub status_details: String,
+    pub not_visible_yet: bool,
+    pub tool: Option<String>,
+    pub tool_missing: bool,
+    pub truncated: bool,
+    /// One entry per row, in row order.
+    pub results: Vec<ConnectivityResult>,
+    pub raw_stdout: String,
+    pub raw_stderr: String,
+}
+
 /// One node of a run, for display.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct NodeRow {
@@ -79,6 +110,8 @@ pub struct RunView {
     /// True while the outcome of the send is unknown: the UI offers "search for command".
     pub find_available: bool,
     pub cancel_text: String,
+    /// Preset id of a connectivity run, none for a custom command.
+    pub preset: Option<String>,
 }
 
 /// Output of one node, cut and redacted.
@@ -121,6 +154,8 @@ struct Run {
     finish_audited: bool,
     denied: Option<DeniedAction>,
     notice: Option<String>,
+    /// Preset id and row count of a connectivity run. Only such runs can be asked for results.
+    preset: Option<(&'static str, usize)>,
 }
 
 impl Run {
@@ -144,6 +179,7 @@ impl Run {
             notice: self.notice.clone(),
             find_available: self.state == RunState::OutcomeUnknown,
             cancel_text: CANCEL_TEXT.to_owned(),
+            preset: self.preset.map(|(id, _)| id.to_owned()),
         }
     }
 
@@ -238,6 +274,50 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> RemoteExecService<A
 
     /// Resolve document and targets, store an immutable plan and return the review model.
     pub async fn plan_command(&self, input: &PlanInput) -> Result<PlanView, AppError> {
+        self.plan_inner(input, None).await
+    }
+
+    /// Connectivity preset (ADR-0015): the command text is the fixed script plus one base64 line
+    /// built from the validated rows. Everything else is `plan_command`: the same checks, the
+    /// same stored plan, the same audit records. Linux targets only.
+    pub async fn plan_connectivity(
+        &self,
+        input: &ConnectivityPlanInput,
+    ) -> Result<PlanView, AppError> {
+        let rows = ConnectivityRows::new(&input.rows)?;
+        let commands = rows.command_text()?;
+        // The review decodes the literal text. It must give back the validated rows.
+        let lines: Vec<String> = commands.lines().map(str::to_owned).collect();
+        let same = rows_from_command(&lines).is_some_and(|d| {
+            d.len() == rows.len()
+                && d.iter()
+                    .zip(rows.rows())
+                    .all(|((h, p), r)| h == r.host.as_str() && *p == r.port.get())
+        });
+        if !same {
+            return Err(AppError::internal("The encoded rows do not match the rows"));
+        }
+        let plain = PlanInput {
+            document: DocumentKey::Shell.as_str().to_owned(),
+            node_ids: input.node_ids.clone(),
+            commands,
+            max_concurrency: input.max_concurrency,
+            max_errors: input.max_errors,
+            timeout_seconds: input.timeout_seconds,
+        };
+        let preset = PresetPlan {
+            id: PRESET_ID,
+            script_sha256: script_sha256(),
+            rows,
+        };
+        self.plan_inner(&plain, Some(preset)).await
+    }
+
+    async fn plan_inner(
+        &self,
+        input: &PlanInput,
+        preset: Option<PresetPlan>,
+    ) -> Result<PlanView, AppError> {
         let key = DocumentKey::parse(&input.document)?;
         let lines = validate_commands(&input.commands)?;
         let ids = validate_exec_targets(&input.node_ids)?;
@@ -295,12 +375,23 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> RemoteExecService<A
         }
         let mut targets = Vec::new();
         let mut excluded = Vec::new();
+        // A preset is for one platform family: the plan stores it as the platform list, so the
+        // re-resolution before send applies the same rule.
+        let platform_types = if preset.is_some() {
+            vec!["Linux".to_owned()]
+        } else {
+            doc.platform_types.clone()
+        };
         for node in nodes {
-            match classify_target(node, &doc.platform_types) {
+            match classify_target(node, &platform_types) {
                 Ok(t) => targets.push(t),
                 Err(reason) => excluded.push(ExcludedTarget {
+                    reason: if preset.is_some() && reason == ExcludeReason::PlatformMismatch {
+                        ExcludeReason::PresetPlatform
+                    } else {
+                        reason
+                    },
                     id: node.id.clone(),
-                    reason,
                 }),
             }
         }
@@ -335,12 +426,13 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> RemoteExecService<A
             document_version: doc.version,
             document_hash: doc.hash,
             document_hash_type: doc.hash_type,
-            platform_types: doc.platform_types,
+            platform_types,
             class: row.class,
             parameters: BTreeMap::from([(row.parameter.clone(), lines)]),
             targets,
             excluded,
             limits,
+            preset,
         };
         let mut req =
             AuditRequest::new(AuditAction::PlanCreated, OpClass::Inspect).with_context(&ctx);
@@ -479,6 +571,7 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> RemoteExecService<A
             finish_audited: false,
             denied: None,
             notice: failure.map(|e| e.user_message),
+            preset: plan.preset.as_ref().map(|p| (p.id, p.rows.len())),
         };
         let view = run.view(self.clock.now());
         self.lock().runs.push(run);
@@ -664,6 +757,43 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> RemoteExecService<A
             }
             Err(e) => Err(e),
         }
+    }
+
+    /// Parsed results of one node of a connectivity run of this session. Refuses any other run
+    /// and any node that is not a target, with no AWS call. One `GetCommandInvocation` call.
+    pub async fn get_connectivity_result(
+        &self,
+        run_id: &str,
+        node_id: &str,
+    ) -> Result<ConnectivityNodeResult, AppError> {
+        let id = PlanId::parse(run_id)?;
+        validate_node_id(node_id)?;
+        let rows = {
+            let st = self.lock();
+            let run = st
+                .runs
+                .iter()
+                .find(|r| r.plan_id == id)
+                .ok_or_else(unknown_run)?;
+            run.preset
+                .map(|(_, n)| n)
+                .ok_or_else(|| AppError::validation("The run is not a connectivity check"))?
+        };
+        let out = self.get_invocation_output(run_id, node_id).await?;
+        let parsed = parse_connectivity_output(rows, &out.stdout);
+        Ok(ConnectivityNodeResult {
+            node_id: out.node_id,
+            state: out.state,
+            status: out.status,
+            status_details: out.status_details,
+            not_visible_yet: out.not_visible_yet,
+            tool: parsed.tool,
+            tool_missing: parsed.tool_missing,
+            truncated: parsed.truncated || out.stdout_truncated,
+            results: parsed.results,
+            raw_stdout: strip_display_controls(&out.stdout),
+            raw_stderr: strip_display_controls(&out.stderr),
+        })
     }
 
     // ------------------------------------------------------------ cancel and find
@@ -1097,6 +1227,7 @@ fn reason_code(r: ExcludeReason) -> &'static str {
         ExcludeReason::NotManaged => "not_managed",
         ExcludeReason::NotOnline => "not_online",
         ExcludeReason::PlatformMismatch => "platform_mismatch",
+        ExcludeReason::PresetPlatform => "preset_platform",
     }
 }
 
@@ -1111,6 +1242,7 @@ fn base_audit(plan: &Plan) -> ExecAudit {
         command_status: None,
         command_status_details: None,
         mode: None,
+        preset: plan.preset.as_ref().map(|p| p.id.to_owned()),
     }
 }
 

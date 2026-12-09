@@ -75,9 +75,45 @@ struct ExecState {
     demo_script: bool,
     polls: BTreeMap<String, u32>,
     cancelled: BTreeSet<String>,
+    /// Demo mode: the command text of each command, to script connectivity output.
+    cmd_text: BTreeMap<String, String>,
 }
 
 impl ExecState {
+    /// Demo mode: scripted output of a connectivity command. The node's position among the
+    /// command's targets picks the story: mixed results, all OK, tool missing.
+    fn demo_connectivity_output(&self, command_id: &str, instance_id: &str) -> Option<String> {
+        use crate::domain::connectivity::decode_payload;
+        if !self.demo_script {
+            return None;
+        }
+        let text = self.cmd_text.get(command_id)?;
+        let data = text
+            .lines()
+            .next()?
+            .strip_prefix("DATA='")?
+            .strip_suffix('\'')?;
+        let rows = decode_payload(data)?;
+        let pos = self
+            .cmd_instances
+            .get(command_id)?
+            .iter()
+            .position(|i| i == instance_id)?;
+        if pos % 3 == 2 {
+            return Some("SCX1|TOOL|none\n".to_owned());
+        }
+        let mixed = ["OK", "REFUSED", "TIMEOUT", "UNREACHABLE", "UNKNOWN|x2"];
+        let mut out = "SCX1|TOOL|nc\n".to_owned();
+        for i in 0..rows.len() {
+            let kind = if pos % 3 == 0 {
+                mixed[i % mixed.len()]
+            } else {
+                "OK"
+            };
+            out.push_str(&format!("SCX1|{i}|{kind}\n"));
+        }
+        Some(out)
+    }
     /// Status and details of command_id under the demo script.
     fn scripted(&self, command_id: &str) -> Option<(String, String)> {
         if !self.demo_script {
@@ -515,6 +551,13 @@ impl AwsApi for FakeAws {
         });
         g.cmd_instances
             .insert(info.command_id.clone(), request.instance_ids.clone());
+        if g.demo_script {
+            let text = request
+                .parameters
+                .get("commands")
+                .map_or(String::new(), |l| l.join("\n"));
+            g.cmd_text.insert(info.command_id.clone(), text);
+        }
         Ok(info)
     }
 
@@ -631,10 +674,13 @@ impl AwsApi for FakeAws {
             .cloned()
             .or_else(|| g.scripted(command_id))
             .unwrap_or_else(|| g.status.clone());
+        let stdout = g
+            .demo_connectivity_output(command_id, instance_id)
+            .unwrap_or_else(|| g.stdout.clone());
         Ok(InvocationOutput {
             status,
             status_details: details,
-            stdout: g.stdout.clone(),
+            stdout,
             stderr: g.stderr.clone(),
             response_code: Some(0),
         })

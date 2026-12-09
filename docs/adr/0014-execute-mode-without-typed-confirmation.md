@@ -1,6 +1,7 @@
 # ADR-0014: Execute mode for Run Command, with a plan review and one Execute button, no typed or separate confirmation
 - Status: Proposed (owner decisions D1 and D2, 2026-12-09, accepted when the PR merges). Supersedes in part ADR-0009 (the "typed confirmation" gate of the Execute class) and the confirmation-strength table of `docs/11-aws-auth-and-security-model.md` section 6.3. Replaces point 4 of the Decision of ADR-0013 (it said Execute confirmations stay as written). Depends on ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0013.
 - Date: 2026-12-09
+- Addendum: fixed-script presets (B2 connectivity check) reuse this flow unchanged and follow `docs/adr/0015-fixed-script-presets.md`.
 - Details: `docs/11-aws-auth-and-security-model.md` sections 5 to 8, `docs/aws/m8-run-command.md`, `.kiro/specs/run-command/`, `docs/design/run-command-ui.md`
 
 ## Context

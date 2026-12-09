@@ -16,6 +16,7 @@ const REASON: Record<string, string> = {
   not_managed: 'not managed by SSM',
   not_online: 'not Online',
   platform_mismatch: 'platform does not match the document',
+  preset_platform: 'not selectable: preset is Linux only',
 };
 
 const EFFECT: Record<string, string> = {
@@ -69,6 +70,37 @@ export function PlanReview({ plan, left, busy, readOnly, onExecute, onDiscard }:
         <strong>Effect: </strong>
         {EFFECT[plan.effect_class] ?? EFFECT.Unknown}
       </p>
+      {plan.preset !== null && (
+        <section className="preset-block" aria-label="Connectivity check preset">
+          <h4>Connectivity check</h4>
+          <p>
+            Preset <code>{plan.preset.id}</code>. {plan.preset.fixed_script_text}
+          </p>
+          <p>
+            Script SHA-256 <code>{plan.preset.script_sha256}</code>
+          </p>
+          <p>{plan.preset.effect_text}</p>
+          <table>
+            <caption>Checks (decoded from the data line)</caption>
+            <thead>
+              <tr>
+                <th scope="col">Row</th>
+                <th scope="col">Host</th>
+                <th scope="col">Port</th>
+              </tr>
+            </thead>
+            <tbody>
+              {plan.preset.rows.map((r, i) => (
+                <tr key={i}>
+                  <th scope="row">{i + 1}</th>
+                  <td className="mono">{r.host}</td>
+                  <td className="mono">{r.port}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
       <h4>
         Script (full, text only, {lineCount(scriptText)}{' '}
         {lineCount(scriptText) === 1 ? 'line' : 'lines'})

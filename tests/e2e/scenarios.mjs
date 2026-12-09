@@ -299,6 +299,56 @@ export const scenarios = {
     await second.getByText('Finished: Cancelled').waitFor({ timeout: 45_000 });
     await page.getByRole('button', { name: 'Discard run' }).click();
     await nav(page, 'Fleet');
+  },
+  // Connectivity check in demo mode (spec connectivity-preset 6.6): three nodes, five rows. The fake
+  // backend answers with mixed results for the first node, all OK for the second and "tool missing"
+  // for the third. One Execute press, no dialog, no typed text.
+  async e2e_connectivity_check_demo(env) {
+    const { page } = env;
+    await nav(page, 'Commands');
+    const off = page.getByRole('button', { name: 'Turn on for this context' });
+    if (await off.isVisible()) await off.click();
+    await page.getByText(new RegExp(MODE)).waitFor({ timeout: SHORT });
+    await page.getByRole('radio', { name: 'Connectivity check' }).check();
+    const checked = page.locator('input[aria-label^="Target "]:checked');
+    while ((await checked.count()) > 0) await checked.first().uncheck();
+    const ids = env.ready.slice(0, 3);
+    for (const id of ids) await page.getByLabel(`Target ${id}`).check();
+    const rows = [['db.internal.example', '5432'], ['10.0.0.5', '443'], ['cache.internal.example', '6379'], ['api.internal.example', '8080'], ['10.0.4.12', '22']];
+    for (let i = 1; i < rows.length; i += 1) await page.getByRole('button', { name: 'Add row' }).click();
+    for (const [i, [host, port]] of rows.entries()) {
+      await page.getByLabel(`Host, row ${i + 1}`).fill(host);
+      await page.getByLabel(`Port, row ${i + 1}`).fill(port);
+    }
+    await page.getByRole('button', { name: 'Create plan' }).click();
+    const review = page.getByRole('region', { name: /^Review plan/ });
+    await review.waitFor({ timeout: SHORT });
+    const text = await review.innerText();
+    for (const part of ['connectivity-linux-v1', 'Fixed script. It cannot be edited.', 'AWS-RunShellScript', 'db.internal.example', '10.0.4.12', 'Writes nothing']) assert(text.includes(part), `review shows ${part}`);
+    assert((await review.getByRole('button', { name: /^Execute/ }).count()) === 1, 'exactly one Execute button');
+    assert((await review.locator('input, textarea, select').count()) === 0, 'the review has no input of any kind');
+    await review.getByRole('button', { name: 'Execute on 3 nodes' }).click();
+    assert((await page.getByRole('dialog').count()) === 0, 'no dialog after Execute');
+    const run = page.getByRole('region', { name: /^Run / });
+    await run.waitFor({ timeout: SHORT });
+    await run.getByText('Finished: Success').waitFor({ timeout: 45_000 });
+    const results = run.getByRole('region', { name: 'Connectivity results' });
+    await results.getByRole('table').waitFor({ timeout: SHORT });
+    await page.getByText(/^Results ready:/).waitFor({ state: 'attached', timeout: SHORT });
+    const cells = await results.locator('tbody tr').evaluateAll((trs) => trs.map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent ?? '')));
+    assert(cells.length === 5 && cells.every((r) => r.length === 3), `5 rows of 3 cells (got ${JSON.stringify(cells)})`);
+    const col = (n) => cells.map((r) => r[n].trim().split(' ')[0]);
+    assert(JSON.stringify(col(0)) === JSON.stringify(['OK', 'REFUSED', 'TIMEOUT', 'UNREACHABLE', 'UNKNOWN']), `node 1 mixed (got ${col(0)})`);
+    assert(JSON.stringify(col(1)) === JSON.stringify(['OK', 'OK', 'OK', 'OK', 'OK']), `node 2 all OK (got ${col(1)})`);
+    assert(JSON.stringify(col(2)) === JSON.stringify(Array(5).fill('NO_RESULT')), `node 3 no result (got ${col(2)})`);
+    await results.getByText(/Tool missing: none of nc, ncat or \/dev\/tcp/).waitFor({ timeout: SHORT });
+    const live = await page.getByText(/^Results ready:/).first().innerText();
+    assert(live === 'Results ready: 6 OK, 1 refused, 1 timeout, 1 unreachable, 1 unknown, 5 no result', `live region says the counts (got ${live})`);
+    assert((await results.locator('details[open]').count()) === 0 && (await results.locator('details').count()) === 3, 'raw output is collapsed, one per node');
+    assert((await page.getByRole('status').filter({ hasText: 'DEMO MODE' }).count()) === 1, 'the demo banner stays visible');
+    await page.getByRole('button', { name: 'Discard run' }).click();
+    await page.getByRole('radio', { name: 'Custom command' }).check();
+    await nav(page, 'Fleet');
   },  async e2e_quit_dialog_lists_runs_and_stop_all_ends_them(env) {
     const { page, host } = env;
     const before = host.events.length;

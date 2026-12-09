@@ -11,6 +11,8 @@ import type { ProfileDto } from './generated/ProfileDto';
 import type { RunDto } from './generated/RunDto';
 import type { SettingsDto } from './generated/SettingsDto';
 import { initialForm, type FormValues } from './components/commands/formValues';
+import { initialConnForm, type ConnForm, type PresetChoice } from './components/commands/connModel';
+import type { ConnectivityRowDto } from './generated/ConnectivityRowDto';
 
 export type Tab = 'fleet' | 'sessions' | 'tunnels' | 'commands' | 'preflight' | 'settings';
 
@@ -27,6 +29,12 @@ export interface ExecUi {
   monitoring: boolean;
   /** What the plan form holds. It survives a tab switch, so a long script is not lost. */
   form: FormValues;
+  /** Which form is shown: a custom command or the connectivity check preset. */
+  choice: PresetChoice;
+  /** What the connectivity form holds. */
+  conn: ConnForm;
+  /** The decoded rows of the connectivity plan or run, for the results table. */
+  presetRows: ConnectivityRowDto[] | null;
   /** Why the plan can no longer be executed (expired, targets changed, account changed, ...). */
   outdated: AppErrorDto | null;
 }
@@ -37,6 +45,9 @@ export const initialExec: ExecUi = {
   run: null,
   monitoring: false,
   form: initialForm,
+  choice: 'custom',
+  conn: initialConnForm,
+  presetRows: null,
   outdated: null,
 };
 
@@ -94,6 +105,8 @@ export type Action =
   | { type: 'tab'; tab: Tab }
   | { type: 'active_run'; runId: string | null }
   | { type: 'exec_form'; form: FormValues }
+  | { type: 'exec_choice'; choice: PresetChoice }
+  | { type: 'exec_conn_form'; conn: ConnForm }
   | { type: 'exec_planned'; plan: PlanDto; at: number }
   | { type: 'exec_started'; run: CommandRunDto }
   | { type: 'exec_run'; run: CommandRunDto }
@@ -161,10 +174,21 @@ export function reducer(s: State, a: Action): State {
       return { ...s, activeRun: a.runId };
     case 'exec_form':
       return { ...s, exec: { ...s.exec, form: a.form } };
+    case 'exec_choice':
+      return { ...s, exec: { ...s.exec, choice: a.choice } };
+    case 'exec_conn_form':
+      return { ...s, exec: { ...s.exec, conn: a.conn } };
     case 'exec_planned':
       return {
         ...s,
-        exec: { ...s.exec, screen: 'review', plan: a.plan, planAt: a.at, outdated: null },
+        exec: {
+          ...s.exec,
+          screen: 'review',
+          plan: a.plan,
+          planAt: a.at,
+          presetRows: a.plan.preset?.rows ?? null,
+          outdated: null,
+        },
       };
     case 'exec_started':
       // The plan is used up: the backend removed it before sending.
@@ -190,7 +214,10 @@ export function reducer(s: State, a: Action): State {
     case 'exec_discard':
       return { ...s, exec: { ...s.exec, screen: 'form', plan: null, outdated: null } };
     case 'exec_clear_run':
-      return { ...s, exec: { ...s.exec, screen: 'form', run: null, monitoring: false } };
+      return {
+        ...s,
+        exec: { ...s.exec, screen: 'form', run: null, monitoring: false, presetRows: null },
+      };
   }
 }
 

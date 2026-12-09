@@ -3,13 +3,14 @@
 use super::audit::AuditService;
 use super::context::ContextService;
 use super::fleet::FleetService;
-use super::remote_exec::{PlanInput, RemoteExecService, NOT_FOUND_TEXT};
+use super::remote_exec::{ConnectivityPlanInput, PlanInput, RemoteExecService, NOT_FOUND_TEXT};
 use crate::domain::audit::{verify_chain, AuditAction, AuditRecord, Outcome};
+use crate::domain::connectivity::ConnectivityKind;
 use crate::domain::fleet_inputs::{Ec2Instance, SsmInstance};
 use crate::domain::patterns::ContextPatterns;
 use crate::domain::readiness::PingStatus;
 use crate::domain::remote_exec::{
-    InvocationState, ModeStatus, RunState, INVOCATION_DOES_NOT_EXIST,
+    ExcludeReason, InvocationState, ModeStatus, RunState, INVOCATION_DOES_NOT_EXIST,
 };
 use crate::error::{AppError, ErrorKind};
 use crate::fakes::{
@@ -1232,4 +1233,442 @@ async fn counters_come_from_the_invocation_statuses() {
         (v.completed_count, v.error_count, v.delivery_timed_out_count),
         (1, 0, 1)
     );
+}
+
+// ---------------------------------------------------------------- connectivity preset (B2)
+const CANARY_HOST: &str = "canary-host.example";
+const PRESET_ID_TEXT: &str = "connectivity-linux-v1";
+
+fn crows(n: usize) -> Vec<(String, u16)> {
+    (0..n)
+        .map(|i| (format!("h{i}.example"), 1000 + u16::try_from(i).unwrap()))
+        .collect()
+}
+
+fn cinput(ids: &[usize]) -> ConnectivityPlanInput {
+    ConnectivityPlanInput {
+        node_ids: ids.iter().map(|i| id(*i)).collect(),
+        rows: crows(2),
+        max_concurrency: None,
+        max_errors: None,
+        timeout_seconds: None,
+    }
+}
+
+async fn cplan_and_run(r: &Rig, ids: &[usize]) -> String {
+    let plan = r.svc.plan_connectivity(&cinput(ids)).await.unwrap();
+    r.svc.execute_plan(&plan.plan_id).await.unwrap().run_id
+}
+
+#[tokio::test]
+async fn preset_targets_use_the_run_command_validator() {
+    let r = ready_on().await;
+    let too_many: Vec<usize> = (0..51).collect();
+    let cases: [Vec<usize>; 2] = [vec![], too_many];
+    for ids in cases {
+        let a = r.svc.plan_command(&input(&ids)).await.unwrap_err();
+        let b = r.svc.plan_connectivity(&cinput(&ids)).await.unwrap_err();
+        assert_eq!((a.kind, &a.user_message), (b.kind, &b.user_message));
+    }
+    let mut bad = cinput(&[0]);
+    bad.node_ids = vec!["i-nope".to_owned()];
+    assert_eq!(
+        r.svc.plan_connectivity(&bad).await.unwrap_err().kind,
+        ErrorKind::Validation
+    );
+    // A node that is not in the loaded fleet.
+    let e = r.svc.plan_connectivity(&cinput(&[999])).await.unwrap_err();
+    assert_eq!(e.kind, ErrorKind::Validation);
+    assert!(zero_exec_calls(&r));
+}
+
+#[tokio::test]
+async fn plan_sequence_equals_plan_command_sequence() {
+    let r = ready_on().await;
+    let base = r.aws.call_log().len();
+    r.svc.plan_command(&input(&[0])).await.unwrap();
+    let plain: Vec<_> = r.aws.call_log()[base..].to_vec();
+    let base = r.aws.call_log().len();
+    let v = r.svc.plan_connectivity(&cinput(&[0])).await.unwrap();
+    assert_eq!(r.aws.call_log()[base..], plain[..]);
+    assert_eq!(plain, ["identity", "describe_document"]);
+    let p = v.preset.as_ref().unwrap();
+    assert_eq!(p.id, PRESET_ID_TEXT);
+    assert_eq!(p.script_sha256.len(), 64);
+    assert_eq!(p.rows.len(), 2);
+    assert_eq!(v.document_name, "AWS-RunShellScript");
+    assert_eq!(v.platform_types, ["Linux"]);
+    // The review shows the exact text that is sent, with the data line unmasked.
+    let text = v.parameters[0].values.join("\n");
+    assert!(text.starts_with("DATA='"));
+    assert!(!v.parameters[0].redacted);
+    r.svc.execute_plan(&v.plan_id).await.unwrap();
+    assert_eq!(
+        r.aws.send_requests()[0].parameters["commands"].join("\n"),
+        text
+    );
+}
+
+#[tokio::test]
+async fn preset_execute_mode_off() {
+    let r = ready(false, false).await;
+    let e = r.svc.plan_connectivity(&cinput(&[0])).await.unwrap_err();
+    assert_eq!(e.kind, ErrorKind::ExecuteModeOff);
+    assert!(zero_exec_calls(&r));
+    // Mode expired between plan and execute.
+    r.svc.set_execute_mode(true).await.unwrap();
+    let v = r.svc.plan_connectivity(&cinput(&[0])).await.unwrap();
+    r.svc.set_execute_mode(false).await.unwrap();
+    assert_eq!(
+        r.svc.execute_plan(&v.plan_id).await.unwrap_err().kind,
+        ErrorKind::ExecuteModeOff
+    );
+    assert_eq!(r.aws.exec_calls().send_command, 0);
+}
+
+#[tokio::test]
+async fn preset_read_only_plan() {
+    let r = ready(false, true).await;
+    assert_eq!(
+        r.svc.set_execute_mode(true).await.unwrap_err().kind,
+        ErrorKind::ReadOnlyContext
+    );
+    let e = r.svc.plan_connectivity(&cinput(&[0])).await.unwrap_err();
+    assert_eq!(e.kind, ErrorKind::ReadOnlyContext);
+    assert!(zero_exec_calls(&r));
+}
+
+#[tokio::test]
+async fn preset_read_only_execute() {
+    let r = ready(false, true).await;
+    let e = r
+        .svc
+        .execute_plan("00000000-0000-4000-8000-000000000001")
+        .await
+        .unwrap_err();
+    assert_eq!(e.kind, ErrorKind::ReadOnlyContext);
+    assert_eq!(r.aws.exec_calls().send_command, 0);
+}
+
+#[tokio::test]
+async fn preset_plan_expired() {
+    let r = ready_on().await;
+    let v = r.svc.plan_connectivity(&cinput(&[0])).await.unwrap();
+    r.clock.advance(Duration::seconds(300));
+    assert_eq!(
+        r.svc.execute_plan(&v.plan_id).await.unwrap_err().kind,
+        ErrorKind::PlanExpired
+    );
+    assert_eq!(r.aws.exec_calls().send_command, 0);
+}
+
+#[tokio::test]
+async fn preset_generation_changed() {
+    let r = ready_on().await;
+    let v = r.svc.plan_connectivity(&cinput(&[0])).await.unwrap();
+    r.ctx.select_context("dev", "eu-west-1").await.unwrap();
+    r.svc.set_execute_mode(true).await.unwrap();
+    assert_eq!(
+        r.svc.execute_plan(&v.plan_id).await.unwrap_err().kind,
+        ErrorKind::ContextInvalidated
+    );
+    assert_eq!(r.aws.exec_calls().send_command, 0);
+}
+
+#[tokio::test]
+async fn preset_second_execute_plan_not_found() {
+    let r = ready_on().await;
+    let v = r.svc.plan_connectivity(&cinput(&[0])).await.unwrap();
+    r.svc.execute_plan(&v.plan_id).await.unwrap();
+    assert_eq!(
+        r.svc.execute_plan(&v.plan_id).await.unwrap_err().kind,
+        ErrorKind::PlanNotFound
+    );
+    assert_eq!(r.aws.exec_calls().send_command, 1);
+}
+
+#[tokio::test]
+async fn preset_context_invalidated() {
+    let r = ready_on().await;
+    let v = r.svc.plan_connectivity(&cinput(&[0])).await.unwrap();
+    r.aws.set_identity(Identity {
+        account_id: "999999999999".to_owned(),
+        principal_arn: "arn:aws:sts::999999999999:assumed-role/X/y".to_owned(),
+    });
+    assert_eq!(
+        r.svc.execute_plan(&v.plan_id).await.unwrap_err().kind,
+        ErrorKind::ContextInvalidated
+    );
+    assert_eq!(r.aws.exec_calls().send_command, 0);
+}
+
+#[tokio::test]
+async fn preset_targets_changed() {
+    let r = ready_on().await;
+    let v = r.svc.plan_connectivity(&cinput(&[0, 1])).await.unwrap();
+    let mut nodes = fleet_nodes();
+    nodes[0].ping = PingStatus::ConnectionLost;
+    r.aws.set_ssm_pages(pages(&nodes));
+    assert_eq!(
+        r.svc.execute_plan(&v.plan_id).await.unwrap_err().kind,
+        ErrorKind::TargetsChanged
+    );
+    assert_eq!(r.aws.exec_calls().send_command, 0);
+    // A macOS node excluded at plan time stays excluded: no false "targets changed".
+    let r = ready_on().await;
+    let mut nodes = fleet_nodes();
+    nodes[1].platform = Some("MacOS".to_owned());
+    r.aws.set_ssm_pages(pages(&nodes));
+    r.fleet.load(&r.ctx).await.unwrap();
+    let v = r.svc.plan_connectivity(&cinput(&[0, 1])).await.unwrap();
+    assert_eq!(v.targets.len(), 1);
+    r.svc.execute_plan(&v.plan_id).await.unwrap();
+    assert_eq!(r.aws.exec_calls().send_command, 1);
+}
+
+#[tokio::test]
+async fn preset_audit_unavailable_sends_zero() {
+    let r = ready_on().await;
+    let v = r.svc.plan_connectivity(&cinput(&[0])).await.unwrap();
+    r.sink.set_failing(true);
+    assert_eq!(
+        r.svc.execute_plan(&v.plan_id).await.unwrap_err().kind,
+        ErrorKind::AuditUnavailable
+    );
+    assert_eq!(r.aws.exec_calls().send_command, 0);
+}
+
+#[tokio::test]
+async fn preset_ambiguous_send_not_retried() {
+    let r = ready_on().await;
+    r.aws.set_exec_error(
+        ExecOp::SendCommand,
+        Some(AppError::network("timeout talking to ssm")),
+    );
+    let v = r.svc.plan_connectivity(&cinput(&[0])).await.unwrap();
+    let run = r.svc.execute_plan(&v.plan_id).await.unwrap();
+    assert_eq!(run.state, RunState::OutcomeUnknown);
+    assert_eq!(r.aws.exec_calls().send_command, 1);
+    r.clock.advance(Duration::seconds(60));
+    r.svc.poll_command(&run.run_id).await.unwrap();
+    assert_eq!(r.aws.exec_calls().send_command, 1);
+}
+
+#[tokio::test]
+async fn preset_excludes_windows_macos_unknown_platform() {
+    let r = ready_on().await;
+    let mut nodes = fleet_nodes();
+    nodes[1].platform = Some("MacOS".to_owned());
+    nodes[2].platform = None;
+    r.aws.set_ssm_pages(pages(&nodes));
+    r.fleet.load(&r.ctx).await.unwrap();
+    let v = r
+        .svc
+        .plan_connectivity(&cinput(&[0, 1, 2, WINDOWS]))
+        .await
+        .unwrap();
+    assert_eq!(v.targets.len(), 1);
+    assert_eq!(v.targets[0].id, id(0));
+    let mut ex: Vec<_> = v
+        .excluded
+        .iter()
+        .map(|e| (e.id.clone(), e.reason))
+        .collect();
+    ex.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut want = vec![
+        (id(1), ExcludeReason::PresetPlatform),
+        (id(2), ExcludeReason::PresetPlatform),
+        (id(WINDOWS), ExcludeReason::PresetPlatform),
+    ];
+    want.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(ex, want);
+}
+
+#[tokio::test]
+async fn preset_refuses_when_no_linux_target() {
+    let r = ready_on().await;
+    let e = r
+        .svc
+        .plan_connectivity(&cinput(&[WINDOWS]))
+        .await
+        .unwrap_err();
+    assert_eq!(e.kind, ErrorKind::Validation);
+    assert!(
+        e.detail_redacted.contains("preset_platform"),
+        "{}",
+        e.detail_redacted
+    );
+    assert_eq!(r.aws.exec_calls().send_command, 0);
+}
+
+#[tokio::test]
+async fn preset_defaults_and_ceiling_and_max_text_accepted() {
+    let r = ready_on().await;
+    let v = r.svc.plan_connectivity(&cinput(&[0])).await.unwrap();
+    assert_eq!(
+        (
+            v.limits.max_concurrency,
+            v.limits.max_errors,
+            v.limits.timeout_seconds
+        ),
+        (5, 0, 600)
+    );
+    // Production ceiling of 10.
+    let p = ready(true, false).await;
+    p.svc.set_execute_mode(true).await.unwrap();
+    let mut inp = cinput(&[0]);
+    inp.max_concurrency = Some(11);
+    assert_eq!(
+        p.svc.plan_connectivity(&inp).await.unwrap_err().kind,
+        ErrorKind::Validation
+    );
+    inp.max_concurrency = Some(10);
+    assert!(p.svc.plan_connectivity(&inp).await.is_ok());
+    // 20 rows of 253 characters.
+    let mut big = cinput(&[0]);
+    big.rows = (0..20).map(|_| ("a".repeat(253), 65535)).collect();
+    assert!(r.svc.plan_connectivity(&big).await.is_ok());
+}
+
+#[tokio::test]
+async fn preset_audit_carries_the_constant_id_and_no_host() {
+    let r = ready_on().await;
+    let mut inp = cinput(&[0]);
+    inp.rows = vec![(CANARY_HOST.to_owned(), 5432)];
+    let plan = r.svc.plan_connectivity(&inp).await.unwrap();
+    let run = r.svc.execute_plan(&plan.plan_id).await.unwrap();
+    r.aws.set_command_status("Success", "Success");
+    r.clock.advance(Duration::seconds(3));
+    r.svc.poll_command(&run.run_id).await.unwrap();
+    for a in [
+        AuditAction::PlanCreated,
+        AuditAction::ExecuteConfirmed,
+        AuditAction::CommandSent,
+        AuditAction::ExecutionFinished,
+    ] {
+        let recs = records(&r, a);
+        assert!(!recs.is_empty(), "{a:?}");
+        for rec in recs {
+            let exec = rec.entry.exec.as_ref().unwrap();
+            assert_eq!(exec.preset.as_deref(), Some(PRESET_ID_TEXT), "{a:?}");
+        }
+    }
+    let all = serde_json::to_string(&r.sink.snapshot()).unwrap();
+    assert!(!all.contains(CANARY_HOST), "no host in the audit file");
+    assert!(
+        !all.contains("DATA="),
+        "no script or data in the audit file"
+    );
+    // A custom command carries no preset field at all.
+    let r2 = ready_on().await;
+    plan_and_run(&r2, &[0]).await;
+    let all2 = serde_json::to_string(&r2.sink.snapshot()).unwrap();
+    assert!(!all2.contains("preset"));
+    assert_eq!(verify_chain(&r.sink.snapshot()), Ok(()));
+}
+
+#[tokio::test]
+async fn non_success_invocation_gives_no_result_with_status_verbatim() {
+    for status in ["Delayed", "Failed", "TimedOut", "DeliveryTimedOut"] {
+        let r = ready_on().await;
+        let run = cplan_and_run(&r, &[0]).await;
+        r.aws.set_command_status(status, status);
+        r.aws.set_output("", "");
+        let out = r.svc.get_connectivity_result(&run, &id(0)).await.unwrap();
+        assert_eq!(out.status, status);
+        assert_eq!(out.results.len(), 2);
+        assert!(
+            out.results
+                .iter()
+                .all(|x| x.kind == ConnectivityKind::NoResult),
+            "{status}"
+        );
+    }
+    // Partial output of a failed run keeps what the node did report.
+    let r = ready_on().await;
+    let run = cplan_and_run(&r, &[0]).await;
+    r.aws.set_command_status("Failed", "Failed");
+    r.aws.set_output("SCX1|TOOL|nc\nSCX1|0|OK\n", "");
+    let out = r.svc.get_connectivity_result(&run, &id(0)).await.unwrap();
+    assert_eq!(out.results[0].kind, ConnectivityKind::Ok);
+    assert_eq!(out.results[1].kind, ConnectivityKind::NoResult);
+}
+
+#[tokio::test]
+async fn result_command_accepts_only_connectivity_runs_of_this_session() {
+    let r = ready_on().await;
+    let preset_run = cplan_and_run(&r, &[0, 1]).await;
+    let plain_run = plan_and_run(&r, &[2]).await;
+    r.aws
+        .set_output("SCX1|TOOL|nc\nSCX1|0|OK\nSCX1|1|REFUSED\n", "");
+    r.aws.set_command_status("Success", "Success");
+    let before = r.aws.exec_calls().get_command_invocation;
+    // 1. Unknown run, 2. a run that is not a connectivity run, 3. a node that is not a target,
+    // 4. a malformed run id: all refused with no AWS call.
+    for (run, node) in [
+        ("00000000-0000-4000-8000-0000000000ff", id(0)),
+        (plain_run.as_str(), id(2)),
+        (preset_run.as_str(), id(5)),
+        ("not-a-run-id", id(0)),
+    ] {
+        let e = r.svc.get_connectivity_result(run, &node).await.unwrap_err();
+        assert_eq!(e.kind, ErrorKind::Validation, "{run} {node}");
+    }
+    assert_eq!(r.aws.exec_calls().get_command_invocation, before);
+    // The accepted case makes exactly one call, and polling makes none.
+    r.clock.advance(Duration::seconds(3));
+    r.svc.poll_command(&preset_run).await.unwrap();
+    assert_eq!(r.aws.exec_calls().get_command_invocation, before);
+    let ok = r
+        .svc
+        .get_connectivity_result(&preset_run, &id(1))
+        .await
+        .unwrap();
+    assert_eq!(r.aws.exec_calls().get_command_invocation, before + 1);
+    assert_eq!(ok.tool.as_deref(), Some("nc"));
+    assert_eq!(
+        ok.results.iter().map(|x| x.kind).collect::<Vec<_>>(),
+        [ConnectivityKind::Ok, ConnectivityKind::Refused]
+    );
+    assert_eq!(ok.state, InvocationState::Success);
+}
+
+#[tokio::test]
+async fn review_rows_equal_rows_decoded_from_the_sent_text() {
+    let r = ready_on().await;
+    let mut inp = cinput(&[0]);
+    inp.rows = vec![
+        ("db.internal.example".to_owned(), 5432),
+        ("::1".to_owned(), 22),
+        ("10.0.0.5".to_owned(), 65535),
+    ];
+    let v = r.svc.plan_connectivity(&inp).await.unwrap();
+    r.svc.execute_plan(&v.plan_id).await.unwrap();
+    let sent = r.aws.send_requests()[0].parameters["commands"].clone();
+    let decoded = crate::domain::connectivity::rows_from_command(&sent).unwrap();
+    assert_eq!(v.preset.unwrap().rows, decoded);
+    assert_eq!(decoded, inp.rows);
+}
+
+#[tokio::test]
+async fn raw_output_loses_escape_and_bidi_controls_and_keeps_the_protocol_lines() {
+    let r = ready_on().await;
+    let run = cplan_and_run(&r, &[0]).await;
+    r.aws.set_command_status("Success", "Success");
+    r.aws.set_output(
+        "SCX1|TOOL|nc\r\nSCX1|0|OK\n\x1b[2J\x1b[31mred\u{202e}evil\u{2066}\nSCX1|1|REFUSED\n",
+        "err\x1b]0;title\x07\u{200f}x",
+    );
+    let out = r.svc.get_connectivity_result(&run, &id(0)).await.unwrap();
+    assert_eq!(out.results[0].kind, ConnectivityKind::Ok);
+    assert_eq!(out.results[1].kind, ConnectivityKind::Refused);
+    for text in [&out.raw_stdout, &out.raw_stderr] {
+        assert!(!text
+            .chars()
+            .any(|c| c.is_control() && c != '\n' && c != '\t'));
+        assert!(
+            !text.contains('\u{202e}') && !text.contains('\u{2066}') && !text.contains('\u{200f}')
+        );
+    }
+    assert!(out.raw_stdout.contains("SCX1|0|OK\n"));
 }

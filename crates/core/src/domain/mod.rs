@@ -1,6 +1,9 @@
 //! Domain types. No I/O, no adapters.
 pub mod audit;
 pub mod confirm;
+pub mod connectivity;
+#[cfg(test)]
+mod connectivity_tests;
 pub mod context;
 pub mod fleet;
 pub mod fleet_inputs;

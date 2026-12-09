@@ -76,6 +76,8 @@ The only backend entry points (MVP). Input validation is enforced in `app` befor
 | `preflight` | none | CLI version, plugin version, findings | Inspect |
 | `get_settings`, `set_settings` | known keys only; unknown keys rejected | settings | Local |
 | `verify_audit` | none | chain status | Local |
+| `plan_connectivity_check` | `node_ids` as `plan_command`; `rows` 1 to 20 of `host` (ASCII name, IPv4 or IPv6 literal, 1 to 253 chars) and `port` (`u16`, 1 to 65535); the Run Command limits. No script, document or parameter field (ADR-0015) | the plan review model with the preset id, script hash and decoded rows | Inspect (plan only; the send is `execute_plan`) |
+| `get_connectivity_result` | `run_id` of a connectivity run of this session, `node_id` a target of it | one result per row (OK, TIMEOUT, REFUSED, UNREACHABLE, NO_RESULT, UNKNOWN), the node status, the raw output as redacted text | Inspect (one `GetCommandInvocation`) |
 
 Events to the UI: `context_changed`, `fleet_loaded`, `run_state_changed`, `terminal_data` (channel), `signin_progress`, `warning`. Event payloads contain no secret type by construction.
 
@@ -123,7 +125,7 @@ Locations come from the OS config and data directories through the `directories`
 | `audit/audit-YYYYMMDD-N.jsonl` | JSON Lines, hash chain | see below | append, flush and fsync per record |
 | `logs/diagnostic.log` | text, levelled | redacted events | size-rotated, 5 files of 5 MiB |
 
-Audit record fields: `seq`, `prev_hash`, `hash`, `ts` (UTC, RFC 3339), `app_version`, `context` (profile, account_id, region, principal_arn), `action`, `class`, `targets`, `session_id` or `command_id`, `local_port`, `remote_host` (tunnels only), `outcome` (`intent`, `success`, `failure`, `cancelled`), `error_kind`. Never stored: credentials, tokens, terminal data, command text, parameter values. Actions: `context_selected`, `sign_in`, `session_start`, `session_end`, `tunnel_start`, `tunnel_ready`, `tunnel_end`, `terminate`, `settings_changed`, `audit_verify`. Post-MVP adds `plan_created`, `execute_confirmed`, `command_sent`, `cancel_requested`, `execution_finished`.
+Audit record fields: `seq`, `prev_hash`, `hash`, `ts` (UTC, RFC 3339), `app_version`, `context` (profile, account_id, region, principal_arn), `action`, `class`, `targets`, `session_id` or `command_id`, `local_port`, `remote_host` (tunnels only), `outcome` (`intent`, `success`, `failure`, `cancelled`), `error_kind`. Never stored: credentials, tokens, terminal data, command text, parameter values. Actions: `context_selected`, `sign_in`, `session_start`, `session_end`, `tunnel_start`, `tunnel_ready`, `tunnel_end`, `terminate`, `settings_changed`, `audit_verify`. Post-MVP adds `plan_created`, `execute_confirmed`, `command_sent`, `cancel_requested`, `execution_finished`. Records of a fixed-script preset also carry the constant preset id in the `exec` block (`preset`, for example `connectivity-linux-v1`), never a host or any user text. Records of a custom command have no such field, so older records keep their hash (owner decision, B2 phase 1).
 
 The audit and diagnostic writers accept structs with allow-listed fields. Free-text fields (error detail, stderr excerpts) pass through `core::redact` first. Rules of redaction are in doc 11 section 8.
 

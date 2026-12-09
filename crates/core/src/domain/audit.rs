@@ -97,6 +97,11 @@ pub struct ExecAudit {
     /// Execute mode after a change: `on`, `off`, `expired` or `context_changed`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<String>,
+    /// Constant id of the fixed-script preset that made the plan (for example
+    /// `connectivity-linux-v1`). Never a host or any user text. Absent for custom commands, so
+    /// records written before this field existed keep their hash.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preset: Option<String>,
 }
 /// Format a timestamp as RFC 3339 UTC. Returns an empty string only if formatting fails.
 pub fn rfc3339(t: OffsetDateTime) -> String {

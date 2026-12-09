@@ -4,6 +4,8 @@ import { invoke } from '@tauri-apps/api/core';
 import type { AppErrorDto } from './generated/AppErrorDto';
 import type { AuditVerifyDto } from './generated/AuditVerifyDto';
 import type { CommandRunDto } from './generated/CommandRunDto';
+import type { ConnectivityPlanRequest } from './generated/ConnectivityPlanRequest';
+import type { ConnectivityResultDto } from './generated/ConnectivityResultDto';
 import type { ContextDto } from './generated/ContextDto';
 import type { FavouriteDto } from './generated/FavouriteDto';
 import type { ExecModeDto } from './generated/ExecModeDto';
@@ -54,6 +56,11 @@ export const api = {
   cancelCommand: (runId: string, nodeIds: string[] | null) =>
     invoke<CommandRunDto>('cancel_command', { run_id: runId, node_ids: nodeIds }),
   findCommand: (runId: string) => invoke<CommandRunDto>('find_command', { run_id: runId }),
+  // Connectivity check preset (ADR-0015). The request has rows of host and port, no script.
+  planConnectivityCheck: (request: ConnectivityPlanRequest) =>
+    invoke<PlanDto>('plan_connectivity_check', { request }),
+  getConnectivityResult: (runId: string, nodeId: string) =>
+    invoke<ConnectivityResultDto>('get_connectivity_result', { run_id: runId, node_id: nodeId }),
 } as const;
 
 /** Normalise whatever `invoke` rejected with into the error display type. */

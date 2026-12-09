@@ -72,7 +72,7 @@ pub struct PlanTargetDto {
 #[ts(export)]
 pub struct ExcludedTargetDto {
     pub id: String,
-    /// `not_managed`, `not_online` or `platform_mismatch`.
+    /// `not_managed`, `not_online`, `platform_mismatch` or `preset_platform` (the preset is Linux only).
     pub reason: String,
 }
 
@@ -111,6 +111,8 @@ pub struct PlanDto {
     pub delivery_timeout_text: String,
     pub cancel_text: String,
     pub cloudtrail_note: String,
+    /// Set for a connectivity check: the preset id, script hash and decoded rows.
+    pub preset: Option<crate::connectivity_dto::PresetDto>,
 }
 
 fn class_name(c: DocumentClass) -> &'static str {
@@ -127,6 +129,7 @@ fn reason_name(r: ExcludeReason) -> &'static str {
         ExcludeReason::NotManaged => "not_managed",
         ExcludeReason::NotOnline => "not_online",
         ExcludeReason::PlatformMismatch => "platform_mismatch",
+        ExcludeReason::PresetPlatform => "preset_platform",
     }
 }
 
@@ -185,13 +188,17 @@ impl From<&PlanView> for PlanDto {
             delivery_timeout_text: p.delivery_timeout_text.clone(),
             cancel_text: p.cancel_text.clone(),
             cloudtrail_note: p.cloudtrail_note.clone(),
+            preset: p
+                .preset
+                .as_ref()
+                .map(crate::connectivity_dto::PresetDto::from),
         }
     }
 }
 
 /// Normalised chip of an invocation: `ok`, `running`, `failed`, `cancelled` or `unknown`.
 /// The AWS strings are always shown next to it.
-fn chip(s: &InvocationState) -> &'static str {
+pub(crate) fn chip(s: &InvocationState) -> &'static str {
     match s {
         InvocationState::Success => "ok",
         InvocationState::Pending
@@ -270,6 +277,8 @@ pub struct CommandRunDto {
     pub notice: Option<String>,
     pub find_available: bool,
     pub cancel_text: String,
+    /// Preset id of a connectivity run (for example connectivity-linux-v1), none otherwise.
+    pub preset: Option<String>,
 }
 
 impl From<&RunView> for CommandRunDto {
@@ -299,6 +308,7 @@ impl From<&RunView> for CommandRunDto {
             notice: r.notice.as_deref().map(redact),
             find_available: r.find_available,
             cancel_text: r.cancel_text.clone(),
+            preset: r.preset.clone(),
         }
     }
 }

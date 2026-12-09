@@ -1,6 +1,7 @@
 //! Tauri handlers: thin wrappers over `AppState` (docs/10 section 6). Each handler forwards to
 //! the method of the same name, emits the event that goes with it and returns display data.
 //! The list is closed: `command_names::COMMAND_NAMES` and `tests/ipc_allowlist.rs` keep it so.
+use crate::connectivity_dto::{ConnectivityPlanRequest, ConnectivityResultDto};
 use crate::dto::{
     AppErrorDto, AuditVerifyDto, ContextDto, FavouriteDto, FleetDto, OpenResultDto, PreflightDto,
     ProfileDto, SettingsDto, SettingsInput, SigninProgressEvent, TunnelRequest,
@@ -180,4 +181,18 @@ pub async fn cancel_command(
 #[tauri::command(rename_all = "snake_case")]
 pub async fn find_command(state: S<'_>, run_id: String) -> R<CommandRunDto> {
     state.find_command(&run_id).await
+}
+/// The rows are validated here and again by the domain. There is no field for script text.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn plan_connectivity_check(state: S<'_>, request: ConnectivityPlanRequest) -> R<PlanDto> {
+    state.plan_connectivity_check(request).await
+}
+/// Parsed results of one node of a connectivity run of this session.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn get_connectivity_result(
+    state: S<'_>,
+    run_id: String,
+    node_id: String,
+) -> R<ConnectivityResultDto> {
+    state.get_connectivity_result(&run_id, &node_id).await
 }

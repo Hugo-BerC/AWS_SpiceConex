@@ -2,6 +2,6 @@
 
 export type ExcludedTargetDto = { id: string, 
 /**
- * `not_managed`, `not_online` or `platform_mismatch`.
+ * `not_managed`, `not_online`, `platform_mismatch` or `preset_platform` (the preset is Linux only).
  */
 reason: string, };

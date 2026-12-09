@@ -123,6 +123,12 @@ fn redact_exec(e: ExecAudit) -> ExecAudit {
         command_status: e.command_status.as_deref().map(redact),
         command_status_details: e.command_status_details.as_deref().map(redact),
         mode: e.mode,
+        // Only a registered constant id can be written, so no user text can enter this field.
+        preset: e.preset.filter(|p| {
+            crate::domain::connectivity::PRESETS
+                .iter()
+                .any(|x| x.id == p)
+        }),
     }
 }
 fn unavailable(e: AppError) -> AppError {

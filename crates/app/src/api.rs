@@ -4,6 +4,7 @@
 //! `tests/commands.rs` call them directly with the demo runtime, so the tests exercise the same
 //! functions the UI reaches.
 use crate::compose::Runtime;
+use crate::connectivity_dto::{ConnectivityPlanRequest, ConnectivityResultDto};
 use crate::dto::{
     base64, AppErrorDto, AuditVerifyDto, ConfirmationPromptDto, ConfirmationRequiredDto,
     ContextDto, FavouriteDto, FleetDto, OpenResultDto, PreflightDto, ProfileDto, RunDto,
@@ -11,6 +12,7 @@ use crate::dto::{
 };
 use crate::exec_dto::{CommandRunDto, ExecModeDto, OutputDto, PlanDto, PlanRequest};
 use spice_core::domain::audit::{AuditAction, OpClass, Outcome};
+use spice_core::domain::connectivity::ConnectivityRows;
 use spice_core::domain::remote_exec::{
     validate_commands, validate_exec_targets, DocumentKey, PlanId, MAX_CONCURRENCY, MAX_TARGETS,
     MAX_TIMEOUT_SECONDS, MIN_TIMEOUT_SECONDS,
@@ -25,7 +27,7 @@ use spice_core::ports::{
     AuditSink, AwsApi, Clock, CredentialSource, PortProbe, ProcessHost, ToolProbe,
 };
 use spice_core::services::audit::AuditRequest;
-use spice_core::services::remote_exec::PlanInput;
+use spice_core::services::remote_exec::{ConnectivityPlanInput, PlanInput};
 use spice_core::services::session::{OpenSessions, MAX_INPUT_BYTES, MAX_TERMINAL_DIMENSION};
 use spice_core::services::tunnel::OpenTunnel;
 use std::sync::{Mutex, MutexGuard};
@@ -66,6 +68,26 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 fn bad(text: &str) -> AppErrorDto {
     AppError::validation(text).into()
+}
+
+/// Limits of a Run Command plan, shared by the custom form and the presets.
+fn check_limit_fields(
+    max_concurrency: Option<u32>,
+    max_errors: Option<u32>,
+    timeout_seconds: Option<u32>,
+) -> ApiResult<()> {
+    if max_concurrency.is_some_and(|n| !(1..=MAX_CONCURRENCY).contains(&n)) {
+        return Err(bad("Concurrency must be between 1 and 50"));
+    }
+    if max_errors.is_some_and(|n| usize::try_from(n).map_or(true, |n| n > MAX_TARGETS)) {
+        return Err(bad("Max errors cannot exceed the number of targets"));
+    }
+    if timeout_seconds.is_some_and(|n| !(MIN_TIMEOUT_SECONDS..=MAX_TIMEOUT_SECONDS).contains(&n)) {
+        return Err(bad(
+            "Delivery timeout must be between 30 and 2592000 seconds",
+        ));
+    }
+    Ok(())
 }
 
 fn has_control(s: &str) -> bool {
@@ -442,26 +464,7 @@ where
         DocumentKey::parse(&req.document)?;
         validate_exec_targets(&req.node_ids)?;
         validate_commands(&req.commands)?;
-        if req
-            .max_concurrency
-            .is_some_and(|n| !(1..=MAX_CONCURRENCY).contains(&n))
-        {
-            return Err(bad("Concurrency must be between 1 and 50"));
-        }
-        if req
-            .max_errors
-            .is_some_and(|n| usize::try_from(n).map_or(true, |n| n > MAX_TARGETS))
-        {
-            return Err(bad("Max errors cannot exceed the number of targets"));
-        }
-        if req
-            .timeout_seconds
-            .is_some_and(|n| !(MIN_TIMEOUT_SECONDS..=MAX_TIMEOUT_SECONDS).contains(&n))
-        {
-            return Err(bad(
-                "Delivery timeout must be between 30 and 2592000 seconds",
-            ));
-        }
+        check_limit_fields(req.max_concurrency, req.max_errors, req.timeout_seconds)?;
         let input = PlanInput {
             document: req.document,
             node_ids: req.node_ids,
@@ -472,6 +475,47 @@ where
         };
         Ok(PlanDto::from(
             &self.rt.remote_exec.plan_command(&input).await?,
+        ))
+    }
+
+    /// Resolve and store a connectivity check plan (ADR-0015). The request carries rows of host
+    /// and port and nothing else: no script, document or parameter. The rows are checked here and
+    /// again by the domain constructor, which builds the command from the fixed script.
+    pub async fn plan_connectivity_check(
+        &self,
+        req: ConnectivityPlanRequest,
+    ) -> ApiResult<PlanDto> {
+        validate_exec_targets(&req.node_ids)?;
+        let rows: Vec<(String, u16)> = req.rows.into_iter().map(|r| (r.host, r.port)).collect();
+        ConnectivityRows::new(&rows)?;
+        check_limit_fields(req.max_concurrency, req.max_errors, req.timeout_seconds)?;
+        let input = ConnectivityPlanInput {
+            node_ids: req.node_ids,
+            rows,
+            max_concurrency: req.max_concurrency,
+            max_errors: req.max_errors,
+            timeout_seconds: req.timeout_seconds,
+        };
+        Ok(PlanDto::from(
+            &self.rt.remote_exec.plan_connectivity(&input).await?,
+        ))
+    }
+
+    /// Parsed results of one node of a connectivity run of this session. One
+    /// `GetCommandInvocation` call. Any other run or node is refused before any AWS call.
+    pub async fn get_connectivity_result(
+        &self,
+        run_id: &str,
+        node_id: &str,
+    ) -> ApiResult<ConnectivityResultDto> {
+        PlanId::parse(run_id)?;
+        validate_node_id(node_id)?;
+        Ok(ConnectivityResultDto::from(
+            &self
+                .rt
+                .remote_exec
+                .get_connectivity_result(run_id, node_id)
+                .await?,
         ))
     }
 
