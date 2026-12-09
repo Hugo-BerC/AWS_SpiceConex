@@ -382,6 +382,9 @@ describe('monitor and cancel (4.4, 5.2, 10.3, 10.4)', () => {
     });
     expect(calls('poll_command')).toEqual([[{ run_id: PLAN_ID }]]);
     expect(await screen.findByText('Finished: Success')).toBeInTheDocument();
+    expect(
+      screen.getByText(/Targets 2, completed 2, errors 0, delivery timed out 0/),
+    ).toBeInTheDocument();
     expect(document.querySelector('[aria-live="polite"]')).toHaveTextContent('finished');
     await act(async () => {
       await vi.advanceTimersByTimeAsync(20_000);

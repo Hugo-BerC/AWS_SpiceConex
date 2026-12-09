@@ -1033,6 +1033,22 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> RemoteExecService<A
                 }
             }
             run.nodes = nodes;
+            // The counters come from the invocation statuses, so the final poll shows the end state.
+            let count = |f: fn(&InvocationState) -> bool| {
+                u32::try_from(run.nodes.iter().filter(|n| f(&n.state)).count()).unwrap_or(u32::MAX)
+            };
+            run.counts[1] = count(|s| matches!(s, InvocationState::Success));
+            run.counts[2] = count(|s| {
+                matches!(
+                    s,
+                    InvocationState::Failed
+                        | InvocationState::TimedOut
+                        | InvocationState::Cancelled
+                        | InvocationState::Undeliverable
+                        | InvocationState::Terminated
+                )
+            });
+            run.counts[3] = count(|s| matches!(s, InvocationState::DeliveryTimedOut));
         }
         let cmd_done = is_command_terminal(&run.command_status, &run.command_details);
         let nodes_done = run.nodes.iter().all(|n| n.state.is_terminal());

@@ -80,6 +80,8 @@ try {
   await run.getByText('Finished: Success').waitFor({ timeout: 60000 });
   await run.getByRole('button', { name: `Open output of ${ready[0]}` }).click();
   await page.getByRole('region', { name: `Output of ${ready[0]}` }).waitFor({ timeout: 10000 });
+  await run.getByText(/Targets 2, completed 2, errors 0, delivery timed out 0/).waitFor({ timeout: 5000 });
+  await run.getByRole('heading').first().scrollIntoViewIfNeeded();
   await shot('monitor-finished-output');
   await run.getByRole('button', { name: 'Discard run' }).click();
 

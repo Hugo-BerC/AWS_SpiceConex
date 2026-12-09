@@ -1192,3 +1192,44 @@ async fn canary_secrets_reach_no_sink() {
     }
     assert!(out.stdout.contains("[REDACTED]"));
 }
+
+#[tokio::test]
+async fn counters_come_from_the_invocation_statuses() {
+    let r = ready_on().await;
+    let run = plan_and_run(&r, &[0, 1]).await;
+    r.aws.set_command_status("Success", "Success");
+    r.clock.advance(Duration::seconds(3));
+    let v = r.svc.poll_command(&run).await.unwrap();
+    assert_eq!(
+        (
+            v.target_count,
+            v.completed_count,
+            v.error_count,
+            v.delivery_timed_out_count
+        ),
+        (2, 2, 0, 0)
+    );
+    let r = ready_on().await;
+    let run = plan_and_run(&r, &[0, 1]).await;
+    r.aws.set_command_status("Failed", "Failed");
+    r.aws.set_node_status(&id(0), "Success", "Success");
+    r.aws.set_node_status(&id(1), "Failed", "Failed");
+    r.clock.advance(Duration::seconds(3));
+    let v = r.svc.poll_command(&run).await.unwrap();
+    assert_eq!(
+        (v.completed_count, v.error_count, v.delivery_timed_out_count),
+        (1, 1, 0)
+    );
+    let r = ready_on().await;
+    let run = plan_and_run(&r, &[0, 1]).await;
+    r.aws.set_command_status("Failed", "Delivery Timed Out");
+    r.aws.set_node_status(&id(0), "Success", "Success");
+    r.aws
+        .set_node_status(&id(1), "Failed", "Delivery Timed Out");
+    r.clock.advance(Duration::seconds(3));
+    let v = r.svc.poll_command(&run).await.unwrap();
+    assert_eq!(
+        (v.completed_count, v.error_count, v.delivery_timed_out_count),
+        (1, 0, 1)
+    );
+}
