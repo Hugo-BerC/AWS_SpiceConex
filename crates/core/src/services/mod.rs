@@ -3,10 +3,13 @@ pub mod audit;
 pub mod context;
 pub mod fleet;
 pub mod preflight;
+pub mod remote_exec;
 pub mod runs;
 pub mod session;
 pub mod tunnel;
 
+#[cfg(all(test, feature = "fakes"))]
+mod remote_exec_tests;
 #[cfg(all(test, feature = "fakes"))]
 mod run_tests;
 #[cfg(all(test, feature = "fakes"))]

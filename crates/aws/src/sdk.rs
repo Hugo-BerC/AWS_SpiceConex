@@ -13,7 +13,10 @@ use core::domain::readiness::PingStatus;
 use core::domain::tunnel::TunnelDocument;
 use core::domain::validate::validate_node_id;
 use core::error::{AppError, ErrorKind};
-use core::ports::{AwsApi, Identity, Scope, SsmPage, StartSessionRequest, StartedSession};
+use core::ports::{
+    AwsApi, CommandInfo, CommandsPage, DocumentInfo, Identity, InvocationOutput, InvocationsPage,
+    ListCommandsRequest, Scope, SendCommandRequest, SsmPage, StartSessionRequest, StartedSession,
+};
 use core::secret::Secret;
 use std::collections::BTreeMap;
 use std::time::{Duration, SystemTime};
@@ -107,7 +110,58 @@ fn ping(status: Option<&aws_sdk_ssm::types::PingStatus>) -> PingStatus {
     }
 }
 
+fn not_yet() -> AppError {
+    AppError::unsupported("Run Command is not available in this build yet")
+}
+
 impl AwsApi for SdkAws {
+    // Run Command (M8 phase 3 implements these). Until then the real backend refuses the
+    // operations, so nothing in the app can reach AWS through them.
+    async fn describe_document(
+        &self,
+        _s: &Scope<'_>,
+        _name: &str,
+    ) -> Result<DocumentInfo, AppError> {
+        Err(not_yet())
+    }
+    async fn send_command(
+        &self,
+        _s: &Scope<'_>,
+        _r: &SendCommandRequest,
+    ) -> Result<CommandInfo, AppError> {
+        Err(not_yet())
+    }
+    async fn list_commands(
+        &self,
+        _s: &Scope<'_>,
+        _r: &ListCommandsRequest,
+    ) -> Result<CommandsPage, AppError> {
+        Err(not_yet())
+    }
+    async fn list_command_invocations(
+        &self,
+        _s: &Scope<'_>,
+        _command_id: &str,
+        _page_token: Option<&str>,
+    ) -> Result<InvocationsPage, AppError> {
+        Err(not_yet())
+    }
+    async fn get_command_invocation(
+        &self,
+        _s: &Scope<'_>,
+        _command_id: &str,
+        _instance_id: &str,
+    ) -> Result<InvocationOutput, AppError> {
+        Err(not_yet())
+    }
+    async fn cancel_command(
+        &self,
+        _s: &Scope<'_>,
+        _command_id: &str,
+        _instance_ids: Option<&[String]>,
+    ) -> Result<(), AppError> {
+        Err(not_yet())
+    }
     async fn start_session(
         &self,
         scope: &Scope<'_>,

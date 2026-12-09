@@ -17,6 +17,12 @@ pub enum AuditAction {
     Terminate,
     SettingsChanged,
     AuditVerify,
+    ExecuteModeChanged,
+    PlanCreated,
+    ExecuteConfirmed,
+    CommandSent,
+    CancelRequested,
+    ExecutionFinished,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -24,6 +30,7 @@ pub enum AuditAction {
 pub enum OpClass {
     Inspect,
     Access,
+    Execute,
     Local,
 }
 
@@ -61,8 +68,36 @@ pub struct AuditEntry {
     pub local_port: Option<u16>,
     /// Remote host of a tunnel to a remote host (tunnels only).
     pub remote_host: Option<String>,
+    /// Run Command fields (plan hash, document, parameter names, status strings). Never script
+    /// text, parameter values or output. Absent for every other action.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exec: Option<ExecAudit>,
 }
 
+/// Allow-listed Run Command detail of an audit entry (docs/11 section 6.5).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExecAudit {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan_hash: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub document_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub document_version: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parameter_names: Vec<String>,
+    /// SHA-256 (hex) of the canonical parameters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parameters_sha256: Option<String>,
+    /// Command `Status` as reported by AWS.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command_status: Option<String>,
+    /// Command `StatusDetails` as reported by AWS.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command_status_details: Option<String>,
+    /// Execute mode after a change: `on`, `off`, `expired` or `context_changed`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<String>,
+}
 /// Format a timestamp as RFC 3339 UTC. Returns an empty string only if formatting fails.
 pub fn rfc3339(t: OffsetDateTime) -> String {
     t.format(&Rfc3339).unwrap_or_default()
@@ -142,6 +177,7 @@ mod tests {
             error_kind: None,
             local_port: None,
             remote_host: None,
+            exec: None,
         }
     }
 

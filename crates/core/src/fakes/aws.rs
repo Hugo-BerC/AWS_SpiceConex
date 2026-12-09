@@ -2,8 +2,12 @@ use super::lock;
 use crate::domain::context::GenerationGate;
 use crate::domain::fleet_inputs::{Ec2Instance, SsmInstance};
 use crate::domain::readiness::PingStatus;
-use crate::error::AppError;
-use crate::ports::{AwsApi, Identity, Scope, SsmPage, StartSessionRequest, StartedSession};
+use crate::error::{AppError, ErrorKind};
+use crate::ports::{
+    AwsApi, CommandInfo, CommandsPage, DocumentInfo, Identity, InvocationInfo, InvocationOutput,
+    InvocationsPage, ListCommandsRequest, Scope, SendCommandRequest, SsmPage, StartSessionRequest,
+    StartedSession,
+};
 use crate::secret::Secret;
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -20,6 +24,68 @@ pub struct CallCounts {
     pub ec2: usize,
     pub start_session: usize,
     pub terminate_session: usize,
+}
+
+/// Run Command operations of `FakeAws`, for error injection and counting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExecOp {
+    DescribeDocument,
+    SendCommand,
+    ListCommands,
+    ListInvocations,
+    GetInvocation,
+    CancelCommand,
+}
+
+/// Number of Run Command calls per operation.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ExecCallCounts {
+    pub describe_document: usize,
+    pub send_command: usize,
+    pub list_commands: usize,
+    pub list_command_invocations: usize,
+    pub get_command_invocation: usize,
+    pub cancel_command: usize,
+}
+
+/// Scripted Run Command state of `FakeAws`.
+#[derive(Default)]
+struct ExecState {
+    documents: BTreeMap<String, DocumentInfo>,
+    errors: BTreeMap<u8, AppError>,
+    counts: ExecCallCounts,
+    send_requests: Vec<SendCommandRequest>,
+    cancel_requests: Vec<(String, Option<Vec<String>>)>,
+    commands: Vec<CommandInfo>,
+    cmd_instances: BTreeMap<String, Vec<String>>,
+    /// Status and details of every command and, unless overridden, of every node.
+    status: (String, String),
+    node_status: BTreeMap<String, (String, String)>,
+    /// Pages served for `ListCommands` without a command ID (find). Token is the next index.
+    find_pages: Vec<Vec<CommandInfo>>,
+    /// Every list call without a command ID returns an empty page and a token, forever.
+    endless: bool,
+    /// Every `ListCommandInvocations` page carries a token, forever.
+    endless_invocations: bool,
+    stdout: String,
+    stderr: String,
+    advance_on_send: Option<GenerationGate>,
+}
+
+fn doc(name: &str, platform: &str) -> DocumentInfo {
+    DocumentInfo {
+        name: name.to_owned(),
+        version: "7".to_owned(),
+        hash: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef".to_owned(),
+        hash_type: "Sha256".to_owned(),
+        document_type: "Command".to_owned(),
+        owner: "Amazon".to_owned(),
+        status: "Active".to_owned(),
+        platform_types: vec![platform.to_owned()],
+        parameter_names: ["commands", "workingDirectory", "executionTimeout"]
+            .map(str::to_owned)
+            .to_vec(),
+    }
 }
 
 /// Token text inside the fake `StartSession` response. Tests grep for it.
@@ -45,6 +111,9 @@ pub struct FakeAws {
     identity_calls: AtomicUsize,
     ssm_calls: AtomicUsize,
     ec2_calls: AtomicUsize,
+    exec: Mutex<ExecState>,
+    ssm_override: Mutex<Option<Vec<Vec<SsmInstance>>>>,
+    log: Mutex<Vec<&'static str>>,
 }
 
 impl FakeAws {
@@ -68,6 +137,22 @@ impl FakeAws {
             identity_calls: AtomicUsize::new(0),
             ssm_calls: AtomicUsize::new(0),
             ec2_calls: AtomicUsize::new(0),
+            exec: Mutex::new(ExecState {
+                documents: BTreeMap::from([
+                    (
+                        "AWS-RunShellScript".to_owned(),
+                        doc("AWS-RunShellScript", "Linux"),
+                    ),
+                    (
+                        "AWS-RunPowerShellScript".to_owned(),
+                        doc("AWS-RunPowerShellScript", "Windows"),
+                    ),
+                ]),
+                status: ("Pending".to_owned(), "Pending".to_owned()),
+                ..ExecState::default()
+            }),
+            log: Mutex::new(Vec::new()),
+            ssm_override: Mutex::new(None),
         }
     }
 
@@ -121,6 +206,85 @@ impl FakeAws {
         aws.ec2_instances = ec2;
         aws
     }
+    /// Replace the managed-node pages from now on (a node changes state between two reads).
+    pub fn set_ssm_pages(&self, pages: Vec<Vec<SsmInstance>>) {
+        *lock(&self.ssm_override) = Some(pages);
+    }
+
+    /// Calls to the Run Command operations.
+    pub fn exec_calls(&self) -> ExecCallCounts {
+        lock(&self.exec).counts
+    }
+
+    /// Every call, in order, by operation name (`identity`, `describe_document`, `send_command`, ...).
+    pub fn call_log(&self) -> Vec<&'static str> {
+        lock(&self.log).clone()
+    }
+
+    pub fn set_document(&self, info: DocumentInfo) {
+        lock(&self.exec).documents.insert(info.name.clone(), info);
+    }
+
+    /// Make one Run Command operation fail with `err`; `None` clears it.
+    pub fn set_exec_error(&self, op: ExecOp, err: Option<AppError>) {
+        let mut g = lock(&self.exec);
+        match err {
+            Some(e) => g.errors.insert(op as u8, e),
+            None => g.errors.remove(&(op as u8)),
+        };
+    }
+
+    /// Status and details of every command and every node without its own override.
+    pub fn set_command_status(&self, status: &str, details: &str) {
+        lock(&self.exec).status = (status.to_owned(), details.to_owned());
+    }
+
+    pub fn set_node_status(&self, instance_id: &str, status: &str, details: &str) {
+        lock(&self.exec).node_status.insert(
+            instance_id.to_owned(),
+            (status.to_owned(), details.to_owned()),
+        );
+    }
+
+    pub fn set_find_pages(&self, pages: Vec<Vec<CommandInfo>>) {
+        lock(&self.exec).find_pages = pages;
+    }
+
+    pub fn set_endless_pages(&self, endless: bool) {
+        lock(&self.exec).endless = endless;
+    }
+
+    pub fn set_endless_invocations(&self, endless: bool) {
+        lock(&self.exec).endless_invocations = endless;
+    }
+
+    pub fn set_output(&self, stdout: &str, stderr: &str) {
+        let mut g = lock(&self.exec);
+        g.stdout = stdout.to_owned();
+        g.stderr = stderr.to_owned();
+    }
+
+    /// Advance this gate while the next `send_command` is in flight.
+    pub fn advance_generation_on_send(&self, gate: GenerationGate) {
+        lock(&self.exec).advance_on_send = Some(gate);
+    }
+
+    pub fn send_requests(&self) -> Vec<SendCommandRequest> {
+        lock(&self.exec).send_requests.clone()
+    }
+
+    pub fn cancel_requests(&self) -> Vec<(String, Option<Vec<String>>)> {
+        lock(&self.exec).cancel_requests.clone()
+    }
+
+    fn note(&self, op: &'static str) {
+        lock(&self.log).push(op);
+    }
+
+    fn exec_error(&self, op: ExecOp) -> Option<AppError> {
+        lock(&self.exec).errors.get(&(op as u8)).cloned()
+    }
+
     pub fn calls(&self) -> CallCounts {
         CallCounts {
             identity: self.identity_calls.load(Ordering::SeqCst),
@@ -173,6 +337,7 @@ impl FakeAws {
 
 impl AwsApi for FakeAws {
     async fn caller_identity(&self, _scope: &Scope<'_>) -> Result<Identity, AppError> {
+        self.note("identity");
         self.identity_calls.fetch_add(1, Ordering::SeqCst);
         if let Some(e) = lock(&self.identity_error).clone() {
             return Err(e);
@@ -187,6 +352,7 @@ impl AwsApi for FakeAws {
         _scope: &Scope<'_>,
         page_token: Option<&str>,
     ) -> Result<SsmPage, AppError> {
+        self.note("ssm");
         self.ssm_calls.fetch_add(1, Ordering::SeqCst);
         if self.deny_ssm {
             return Err(AppError::access_denied(
@@ -200,8 +366,11 @@ impl AwsApi for FakeAws {
                 .parse()
                 .map_err(|_| AppError::validation("bad page token"))?,
         };
-        let items = self.ssm_pages.get(idx).cloned().unwrap_or_default();
-        let next_token = (idx + 1 < self.ssm_pages.len()).then(|| (idx + 1).to_string());
+        let pages = lock(&self.ssm_override)
+            .clone()
+            .unwrap_or_else(|| self.ssm_pages.clone());
+        let items = pages.get(idx).cloned().unwrap_or_default();
+        let next_token = (idx + 1 < pages.len()).then(|| (idx + 1).to_string());
         Ok(SsmPage { items, next_token })
     }
 
@@ -210,6 +379,7 @@ impl AwsApi for FakeAws {
         _scope: &Scope<'_>,
         instance_ids: &[String],
     ) -> Result<Vec<Ec2Instance>, AppError> {
+        self.note("ec2");
         self.ec2_calls.fetch_add(1, Ordering::SeqCst);
         if self.deny_ec2 {
             return Err(AppError::access_denied(
@@ -229,6 +399,7 @@ impl AwsApi for FakeAws {
         _scope: &Scope<'_>,
         request: &StartSessionRequest,
     ) -> Result<StartedSession, AppError> {
+        self.note("start_session");
         let n = self.start_calls.fetch_add(1, Ordering::SeqCst) + 1;
         lock(&self.start_requests).push(request.clone());
         while self.hold_start.load(Ordering::SeqCst) {
@@ -254,9 +425,203 @@ impl AwsApi for FakeAws {
         _scope: &Scope<'_>,
         session_id: &str,
     ) -> Result<(), AppError> {
+        self.note("terminate_session");
         self.terminate_calls.fetch_add(1, Ordering::SeqCst);
         lock(&self.terminated).push(session_id.to_owned());
         match lock(&self.terminate_error).clone() {
+            Some(e) => Err(e),
+            None => Ok(()),
+        }
+    }
+    async fn describe_document(
+        &self,
+        _scope: &Scope<'_>,
+        name: &str,
+    ) -> Result<DocumentInfo, AppError> {
+        self.note("describe_document");
+        lock(&self.exec).counts.describe_document += 1;
+        if let Some(e) = self.exec_error(ExecOp::DescribeDocument) {
+            return Err(e);
+        }
+        lock(&self.exec)
+            .documents
+            .get(name)
+            .cloned()
+            .ok_or_else(|| AppError::unsupported("The document is not available"))
+    }
+
+    async fn send_command(
+        &self,
+        _scope: &Scope<'_>,
+        request: &SendCommandRequest,
+    ) -> Result<CommandInfo, AppError> {
+        self.note("send_command");
+        let gate = {
+            let mut g = lock(&self.exec);
+            g.counts.send_command += 1;
+            g.send_requests.push(request.clone());
+            g.advance_on_send.take()
+        };
+        // Let a concurrent caller run before this call answers (double-press test).
+        YieldOnce(false).await;
+        if let Some(gate) = gate {
+            gate.advance();
+        }
+        if let Some(e) = self.exec_error(ExecOp::SendCommand) {
+            return Err(e);
+        }
+        let mut g = lock(&self.exec);
+        let n = g.send_requests.len();
+        let info = CommandInfo {
+            command_id: format!("00000000-0000-4000-8000-{n:012}"),
+            status: "Pending".to_owned(),
+            status_details: "Pending".to_owned(),
+            comment: request.comment.clone(),
+            target_count: 0,
+            completed_count: 0,
+            error_count: 0,
+            delivery_timed_out_count: 0,
+        };
+        g.commands.push(CommandInfo {
+            target_count: u32::try_from(request.instance_ids.len()).unwrap_or(u32::MAX),
+            ..info.clone()
+        });
+        g.cmd_instances
+            .insert(info.command_id.clone(), request.instance_ids.clone());
+        Ok(info)
+    }
+
+    async fn list_commands(
+        &self,
+        _scope: &Scope<'_>,
+        request: &ListCommandsRequest,
+    ) -> Result<CommandsPage, AppError> {
+        self.note("list_commands");
+        lock(&self.exec).counts.list_commands += 1;
+        if let Some(e) = self.exec_error(ExecOp::ListCommands) {
+            return Err(e);
+        }
+        let g = lock(&self.exec);
+        if let Some(id) = &request.command_id {
+            let Some(c) = g.commands.iter().find(|c| &c.command_id == id) else {
+                return Err(AppError::new(
+                    ErrorKind::Validation,
+                    "Unknown command ID",
+                    "InvalidCommandId",
+                    true,
+                ));
+            };
+            let (status, details) = g.status.clone();
+            return Ok(CommandsPage {
+                items: vec![CommandInfo {
+                    status,
+                    status_details: details,
+                    ..c.clone()
+                }],
+                next_token: None,
+            });
+        }
+        let idx: usize = request
+            .next_token
+            .as_deref()
+            .map_or(Ok(0), str::parse)
+            .map_err(|_| AppError::validation("bad page token"))?;
+        if !g.find_pages.is_empty() {
+            let items = g.find_pages.get(idx).cloned().unwrap_or_default();
+            let next_token = (idx + 1 < g.find_pages.len()).then(|| (idx + 1).to_string());
+            return Ok(CommandsPage { items, next_token });
+        }
+        if g.endless {
+            return Ok(CommandsPage {
+                items: Vec::new(),
+                next_token: Some((idx + 1).to_string()),
+            });
+        }
+        Ok(CommandsPage {
+            items: g.commands.clone(),
+            next_token: None,
+        })
+    }
+
+    async fn list_command_invocations(
+        &self,
+        _scope: &Scope<'_>,
+        command_id: &str,
+        page_token: Option<&str>,
+    ) -> Result<InvocationsPage, AppError> {
+        self.note("list_command_invocations");
+        lock(&self.exec).counts.list_command_invocations += 1;
+        if let Some(e) = self.exec_error(ExecOp::ListInvocations) {
+            return Err(e);
+        }
+        let g = lock(&self.exec);
+        let idx: usize = page_token.map_or(Ok(0), str::parse).unwrap_or(0);
+        let items = if idx == 0 {
+            g.cmd_instances
+                .get(command_id)
+                .cloned()
+                .unwrap_or_default()
+                .into_iter()
+                .map(|id| {
+                    let (status, details) = g
+                        .node_status
+                        .get(&id)
+                        .cloned()
+                        .unwrap_or_else(|| g.status.clone());
+                    InvocationInfo {
+                        instance_id: id,
+                        status,
+                        status_details: details,
+                    }
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let next_token = g.endless_invocations.then(|| (idx + 1).to_string());
+        Ok(InvocationsPage { items, next_token })
+    }
+
+    async fn get_command_invocation(
+        &self,
+        _scope: &Scope<'_>,
+        _command_id: &str,
+        instance_id: &str,
+    ) -> Result<InvocationOutput, AppError> {
+        self.note("get_command_invocation");
+        lock(&self.exec).counts.get_command_invocation += 1;
+        if let Some(e) = self.exec_error(ExecOp::GetInvocation) {
+            return Err(e);
+        }
+        let g = lock(&self.exec);
+        let (status, details) = g
+            .node_status
+            .get(instance_id)
+            .cloned()
+            .unwrap_or_else(|| g.status.clone());
+        Ok(InvocationOutput {
+            status,
+            status_details: details,
+            stdout: g.stdout.clone(),
+            stderr: g.stderr.clone(),
+            response_code: Some(0),
+        })
+    }
+
+    async fn cancel_command(
+        &self,
+        _scope: &Scope<'_>,
+        command_id: &str,
+        instance_ids: Option<&[String]>,
+    ) -> Result<(), AppError> {
+        self.note("cancel_command");
+        {
+            let mut g = lock(&self.exec);
+            g.counts.cancel_command += 1;
+            g.cancel_requests
+                .push((command_id.to_owned(), instance_ids.map(<[String]>::to_vec)));
+        }
+        match self.exec_error(ExecOp::CancelCommand) {
             Some(e) => Err(e),
             None => Ok(()),
         }

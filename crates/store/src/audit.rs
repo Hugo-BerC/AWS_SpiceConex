@@ -280,6 +280,7 @@ mod tests {
             error_kind: None,
             local_port: None,
             remote_host: None,
+            exec: None,
         }
     }
 
