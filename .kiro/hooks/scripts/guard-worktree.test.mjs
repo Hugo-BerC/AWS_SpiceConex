@@ -103,3 +103,49 @@ test('is idempotent and fast', () => {
   assert.equal(a.stderr, b.stderr);
   assert.ok(Date.now() - t < 5000);
 });
+
+const call = (id, args, cwd = wt) => ({ hook_event_name: 'PreToolUse', cwd, tool_name: 'tool_call', tool_input: { tool_id: id, arguments: args } });
+test('inspects deferred tools called through tool_call', () => {
+  blocked(call('tool::fs_append', { path: path.join(main, 'README.md'), text: 'x' }), 'fs_append abs');
+  blocked(call('tool::delete_file', { path: 'docs/a.md' }, main), 'delete_file relative');
+  blocked(call('tool::execute_pwsh', { command: 'Set-Content a.md hi' }, main), 'nested shell');
+  allowed(call('tool::fs_append', { path: path.join(wt, 'a.md'), text: 'x' }), 'fs_append worktree');
+  allowed(call('tool::delete_file', { path: path.join(taskDir, 'a.md') }), 'delete_file tasks');
+});
+test('blocks bare names, pipelines, .NET and wrapper shells from the main cwd', () => {
+  blocked(sh('"x" | Set-Content README', main), 'pipeline Set-Content');
+  blocked(sh('Get-Date | Out-File notes', main), 'pipeline Out-File');
+  blocked(sh('[IO.File]::WriteAllText("a","x")', main), 'IO.File bare');
+  blocked(sh('pwsh -c "ni foo"', main), 'pwsh -c');
+  blocked(sh('cmd /c "echo hi > foo"', main), 'cmd /c');
+  blocked(sh('Set-Content -Path $env:GUARDX\\a.md -Value hi', main), 'env var path');
+});
+test('fails closed on unreadable or empty input while a marker is active', () => {
+  fs.writeFileSync(marker, wt + '\n');
+  for (const input of ['', 'not json', '{}']) {
+    const r = spawnSync(process.execPath, [SCRIPT], { input, env: { ...process.env, SPICECONEX_GUARD_ROOT: main }, encoding: 'utf8' });
+    assert.equal(r.status, 2, `input ${JSON.stringify(input)}: ${r.stderr}`);
+  }
+  const r = spawnSync(process.execPath, [SCRIPT], { input: '', env: { ...process.env, SPICECONEX_GUARD_ROOT: main }, encoding: 'utf8' });
+  fs.rmSync(marker, { force: true });
+  const r2 = spawnSync(process.execPath, [SCRIPT], { input: 'not json', env: { ...process.env, SPICECONEX_GUARD_ROOT: main }, encoding: 'utf8' });
+  assert.equal(r2.status, 0, 'no marker: allow');
+  assert.equal(r.status, 2);
+});
+test('resolves junctions and the extended-length prefix', () => {
+  const jn = path.join(wt, 'jn');
+  fs.rmSync(jn, { recursive: true, force: true });
+  fs.symlinkSync(path.join(main, 'docs'), jn, 'junction');
+  try {
+    blocked(write(path.join(jn, 'a.md')), 'junction write');
+    blocked(write(path.join(jn, 'new', 'a.md')), 'junction nonexistent child');
+    blocked(sh(`Set-Content -Path "${path.join(jn, 'a.md')}" -Value hi`), 'junction shell');
+  } finally {
+    fs.rmSync(jn, { recursive: true, force: true });
+  }
+  if (process.platform === 'win32') {
+    blocked(write('\\\\?\\' + path.join(main, 'docs', 'a.md')), 'extended prefix tool');
+    blocked(sh(`Set-Content -Path "\\\\?\\${path.join(main, 'docs', 'a.md')}" -Value hi`), 'extended prefix shell');
+    allowed(write('\\\\?\\' + path.join(wt, 'a.md')), 'extended prefix worktree');
+  }
+});

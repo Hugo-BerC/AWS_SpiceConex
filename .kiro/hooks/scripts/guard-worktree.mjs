@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, readStdin, trace, norm } from './lib.mjs';
 
-const MARKER_MAX_AGE_MS = 48 * 60 * 60 * 1000;
+const MARKER_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 const CASE_FOLD = process.platform === 'win32' || process.platform === 'darwin';
 
 function mainRoot() {
@@ -22,8 +22,24 @@ function mainRoot() {
   const i = n.toLowerCase().indexOf('/.worktrees/');
   return path.resolve(i >= 0 ? n.slice(0, i) : ROOT);
 }
+// Resolve junctions and symlinks on the deepest existing ancestor, and drop the \\?\ prefix.
+function real(p) {
+  let r = path.resolve(String(p).replace(/^\\\\[?.]\\/, ''));
+  const rest = [];
+  for (;;) {
+    try {
+      const base = fs.realpathSync.native(r).replace(/^\\\\[?.]\\/, '');
+      return rest.length ? path.join(base, ...rest.reverse()) : base;
+    } catch {
+      const up = path.dirname(r);
+      if (up === r) return path.resolve(r);
+      rest.push(path.basename(r));
+      r = up;
+    }
+  }
+}
 const key = (p) => {
-  const n = norm(path.resolve(p)).replace(/\/+$/, '');
+  const n = norm(real(p)).replace(/\/+$/, '');
   return CASE_FOLD ? n.toLowerCase() : n;
 };
 
@@ -88,7 +104,7 @@ function pathLike(t) {
 
 function shellTargets(command, cwd0, main) {
   const hits = [];
-  const segs = command.split(/\r?\n|;|&&|\|\|/);
+  const segs = command.split(/\r?\n|;|&&|\|\||\|/);
   let cwd = cwd0;
   const mainRe = new RegExp(
     norm(main).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?:/[^\\s"\'`;|&<>()]*)?',
@@ -104,7 +120,7 @@ function shellTargets(command, cwd0, main) {
       if (GIT_WRITE.test(git[2])) hits.push(git[1] ? path.resolve(cwd, git[1].replace(/^["']|["']$/g, '')) : cwd);
       continue;
     }
-    const n = norm(seg);
+    const n = norm(seg).replace(/\/\/[?.]\//g, '');
     const abs = n.match(mainRe) || [];
     const writes = WRITE_VERBS.test(seg);
     if (!writes) continue;
@@ -113,7 +129,12 @@ function shellTargets(command, cwd0, main) {
     const toks = tokens(seg);
     const first = toks[0] ? toks[0].toLowerCase() : '';
     const rel = toks.slice(1).filter((t) => !t.startsWith('-') && !path.isAbsolute(t) && !/^[A-Za-z]:/.test(t));
-    for (const t of rel) if (pathLike(t)) hits.push(path.resolve(cwd, t));
+    // While the working directory is the forbidden area, every non-flag token after the verb is a candidate target.
+    const cwdForbidden = forbidden(cwd, main);
+    for (const t of rel) {
+      if (cwdForbidden || pathLike(t)) hits.push(path.resolve(cwd, t));
+      if (cwdForbidden && /^[$%]/.test(t)) hits.push(cwd);
+    }
     // Redirect target: `> file` or `>> file`.
     for (const m of seg.matchAll(/>>?\s*["']?([^\s"'&|]+)/g)) if (!/^&?\d$/.test(m[1])) hits.push(path.resolve(cwd, m[1]));
     // First positional argument of a write cmdlet or utility without a dot or slash (e.g. `Set-Content foo x`).
@@ -127,9 +148,19 @@ function main() {
   const markers = activeMarkers(root);
   if (markers.length === 0) { trace('guard-worktree', { decision: 'allow', why: 'no active marker' }); return 0; }
   const ev = readStdin();
-  const tool = String(ev.tool_name || '');
-  const input = ev.tool_input || {};
+  let tool = String(ev.tool_name || '');
+  if (!tool) {
+    // Fail closed while a marker is active: unreadable or empty input is not a free pass.
+    process.stderr.write('Blocked by guard-worktree: hook input unreadable or missing tool_name while a workflow is active.\n');
+    return 2;
+  }
+  let input = ev.tool_input || {};
   const cwd = path.resolve(String(input.cwd || input.working_directory || ev.cwd || process.cwd()));
+  // Deferred tools (fs_append, delete_file, ...) arrive as tool_call with the real name and arguments nested.
+  if (tool === 'tool_call') {
+    tool = String(input.tool_id || '').replace(/^tool::/i, '');
+    input = input.arguments && typeof input.arguments === 'object' ? input.arguments : {};
+  }
   let targets = [];
   const command = typeof input.command === 'string' ? input.command : typeof input.cmd === 'string' ? input.cmd : '';
   if (SHELL_TOOL.test(tool) || (command && !WRITE_TOOL.test(tool))) {
