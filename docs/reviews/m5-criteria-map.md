@@ -292,3 +292,59 @@ Added 2026-12-09 in M8 phase 5. Same format and same checker as sections 1 and 2
 ### 4.1 Gaps in part or in full
 
 Four criteria have no automated test (rows locked by manual checklist). Six more are covered in part: 9.2 (attempt counts are tested, the 20 s timeout is not), 8.4 (strict CSP and capability tests, no diff against main), 10.4 (names and live regions tested, no accessibility engine), 10.5 (token contrast tested, no 900 px assertion for the review), 11.1 (the CI gate list is tested, not the results) and 11.2 (the matrix is tested, the green runs are checked with gh). Each is in docs/release/m8-checklist.md, section Criteria without an automated test.
+
+## 5. Connectivity preset spec (B2, .kiro/specs/connectivity-preset/requirements.md)
+Planned tests are named in section 9 of the spec design. Rows stay 
+ew test with - until implementation (task 16 resolves them).
+| key | criterion | test file | test names | level | status |
+|---|---|---|---|---|---|
+| connectivity-preset/1.1 | A host is accepted when it is an ASCII hostname (labels of letters, digits, _ and -, separated by ., ... | - | - | planned | new test (layer A) |
+| connectivity-preset/1.2 | A host of 0 or 254 characters is rejected. | - | - | planned | new test (layer A) |
+| connectivity-preset/1.3 | A port is accepted from 1 to 65535 as an integer (u16, never a string, in the IPC type). | - | - | planned | new test (layer A) |
+| connectivity-preset/1.4 | Rows: 1 to 20 are accepted, 0 and 21 are rejected, with 0 AWS calls (3 tests). | - | - | planned | new test (layer A) |
+| connectivity-preset/1.5 | The domain constructor ConnectivityRows::new applies rules 1.1 to 1.4 itself: a test calls it with the 40... | - | - | planned | new test (layer A) |
+| connectivity-preset/1.6 | Targets follow Run Command criteria 2.3 of .kiro/specs/run-command/requirements.md: 1 to 50 IDs, matching... | - | - | planned | new test (layer A) |
+| connectivity-preset/2.1 | The payload is the rows as host<space>port<LF> lines, encoded with standard base64 with padding and no li... | - | - | planned | new test (layer A) |
+| connectivity-preset/2.2 | The encoded text matches ^[A-Za-z0-9+/]*={0,2}$, and its length is at most 6,936 characters for 20 rows o... | - | - | planned | new test (layer A) |
+| connectivity-preset/2.3 | The script is one constant of the crate (include_str! of a reviewed file) with exactly one data line of t... | - | - | planned | new test (layer A) |
+| connectivity-preset/2.4 | The SHA-256 of the constant is pinned in a test. | - | - | planned | new test (layer A) |
+| connectivity-preset/2.5 | The script has at most 80 lines and at most 8 KiB, so it is inside the Run Command limits of 100 lines and ... | - | - | planned | new test (layer A) |
+| connectivity-preset/2.6 | A static test over the constant fails on the tokens eval, source, backtick, $( applied to the data va... | - | - | planned | new test (layer A) |
+| connectivity-preset/2.7 | Seeded injection attempts: at least 30 hostile strings (; id, $(id),  id , // true, && id, a ... | - | - | planned | new test (layer A) |
+| connectivity-preset/2.8 | A Linux-only test runs the real script with bash and a stub PATH that holds fake nc, base64 passthr... | - | - | planned | new test (layer A) |
+| connectivity-preset/3.1 | The script prints as its first line SCX1/TOOL/<tool> where <tool> is nc, ncat, devtcp or none, ... | - | - | planned | new test (layer A) |
+| connectivity-preset/3.2 | Tool choice order is nc, then ncat, then bash /dev/tcp (which also needs timeout and base64). | - | - | planned | new test (layer A) |
+| connectivity-preset/3.3 | Each row has a connect limit of 5 seconds, rows run one after another, so the worst case is 100 seconds plu... | - | - | planned | new test (layer A) |
+| connectivity-preset/3.4 | Classification uses only the tool's exit status and a closed list of message fragments, with LC_ALL=C. | - | - | planned | new test (layer A) |
+| connectivity-preset/3.5 | The script always exits 0 when it ran to the end, so a Run Command invocation status other than Success m... | - | - | planned | new test (layer A) |
+| connectivity-preset/3.6 | The script changes nothing on the node: no file is written (test: the stub-run directory is read-only and t... | - | - | planned | new test (layer A) |
+| connectivity-preset/3.7 | Real message texts of nc, ncat and bash on real distributions are not verified in this spec. | - | - | manual | blocked by manual checklist (m8-checklist.md: Connectivity preset: real node tools) |
+| connectivity-preset/4.1 | parse_connectivity_output(rows, output) returns exactly one result per row, in row order, each with a kin... | - | - | planned | new test (layer A) |
+| connectivity-preset/4.2 | The grammar of 3.1 is closed. | - | - | planned | new test (layer A) |
+| connectivity-preset/4.3 | An index that is not a decimal integer, is negative or is at or above the row count is ignored. | - | - | planned | new test (layer A) |
+| connectivity-preset/4.4 | A row with no line gives NO_RESULT. | - | - | planned | new test (layer A) |
+| connectivity-preset/4.5 | SCX1/TOOL/none gives the run state tool_missing: every row is NO_RESULT with the text "tool missing",... | - | - | planned | new test (layer A) |
+| connectivity-preset/4.6 | A node invocation whose status is not Success (including Delayed, NotVisibleYet, Failed, TimedOut... | - | - | planned | new test (layer A) |
+| connectivity-preset/4.7 | Output cut at 24,000 characters (the Run Command limit, criterion 4.5 of that spec) shows the truncation no... | - | - | planned | new test (layer A) |
+| connectivity-preset/4.8 | The raw output is shown as text only. | - | - | planned | new test (layer A) |
+| connectivity-preset/4.9 | parse_connectivity_output never panics and always returns rows.len() results: a property test over 1,00... | - | - | planned | new test (layer A) |
+| connectivity-preset/4.10 | The fixed UI texts say what a result proves: OK is "TCP connect succeeded from the node at that time". | - | - | planned | new test (layer A) |
+| connectivity-preset/5.1 | The new command plan_connectivity_check(node_ids, rows, limits) returns the same plan display model as p... | - | - | planned | new test (layer A) |
+| connectivity-preset/5.2 | plan_connectivity_check has no parameter named commands, script, document or parameters. | - | - | planned | new test (layer A) |
+| connectivity-preset/5.3 | The controls of Run Command apply to the preset, each proven by one test that runs the preset through the s... | - | - | planned | new test (layer A) |
+| connectivity-preset/5.4 | execute_plan is unchanged and takes only plan_id. | - | - | planned | new test (layer A) |
+| connectivity-preset/5.5 | Targets whose platform is not Linux (Windows, macOS, unknown) are excluded with the new reason code ... | - | - | planned | new test (layer A) |
+| connectivity-preset/5.6 | The plan limits and defaults are those of Run Command criterion 2.6 (MaxConcurrency 5, MaxErrors 0, Ti... | - | - | planned | new test (layer A) |
+| connectivity-preset/5.7 | No new AWS call or permission: the AwsApi method list equals the Run Command list of 6 plus the earlier o... | - | - | planned | new test (layer A) |
+| connectivity-preset/5.8 | Audit: plan_created, execute_confirmed, command_sent and execution_finished are written as for Run ... | - | - | planned | new test (layer A) |
+| connectivity-preset/5.9 | get_connectivity_result(run_id, node_id) accepts a run_id of a connectivity run created in this session... | - | - | planned | new test (layer A) |
+| connectivity-preset/6.1 | The Commands area has a two-option choice "Custom command" and "Connectivity check". | - | - | planned | new test (layer A) |
+| connectivity-preset/6.2 | The form and the review contain no field that edits the script. | - | - | planned | new test (layer A) |
+| connectivity-preset/6.3 | The results table has one row per check row and one column per node. | - | - | planned | new test (layer A) |
+| connectivity-preset/6.4 | The mock .kiro/specs/connectivity-preset/mock.html exists, is one static file with no network, no externa... | - | - | planned | new test (layer A) |
+| connectivity-preset/6.5 | Accessibility follows docs/design/run-command-ui.md section 9: the results table has <th scope> headers... | - | - | planned | new test (layer A) |
+| connectivity-preset/6.6 | Demo mode returns scripted outputs from FakeAws for 3 nodes and 5 rows: one node with OK, REFUSED, T... | - | - | planned | new test (layer A) |
+| connectivity-preset/6.7 | docs/19-user-guide.md has a section "Connectivity check" and docs/20-troubleshooting.md has entries for... | - | - | planned | new test (layer A) |
+| connectivity-preset/7.1 | docs/adr/0015-fixed-script-presets.md exists with status, context, options, decision and consequences, an... | - | - | planned | new test (layer A) |
+| connectivity-preset/7.2 | The ADR rule is testable: a preset registry test asserts every preset has a pinned script hash, a data-line... | - | - | planned | new test (layer A) |
+

@@ -79,3 +79,9 @@ These criteria of `.kiro/specs/run-command/requirements.md` have no unit test th
 | Date | Item | Result | Notes |
 |---|---|---|---|
 | | Sandbox run | | |
+## Connectivity preset: real node tools (B2)
+Owner items for `.kiro/specs/connectivity-preset/` criterion 3.7. Not run by any agent. Use the sandbox rules above and the same permission set (the preset needs no extra permission).
+- On one Linux node per tool (OpenBSD `nc`, `ncat` from nmap, and a node with neither but with bash `/dev/tcp`), run a connectivity check with 5 rows: an open port, a closed port on a reachable host, a filtered port (security group drops), an unroutable address and a name that does not resolve.
+- Record, per tool, the kind the app showed for each row and the raw output. Any row shown as `UNKNOWN` is a message fragment to add to the script's list (new script version, new pinned hash).
+- Run once on a node without `nc`, `ncat` and bash `/dev/tcp` and confirm the node shows "tool missing" and every row is `NO_RESULT`.
+- Confirm that no file was written on the node by the check.

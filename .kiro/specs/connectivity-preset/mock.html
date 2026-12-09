@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en" class="t-light">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>SpiceConex connectivity check mock (static, no network)</title>
+<style>
+/* Token values copied from ui/src/tokens.css and ui/src/themes.css. Mock only. */
+html.t-light{--bg:#f4f5f7;--surface:#fff;--surface-2:#eceef2;--border:#d3d8e0;--border-strong:#767f8d;--text:#1a1e25;--muted:#4b5463;--accent:#1d5fbf;--accent-fg:#fff;--accent-soft:#e3edfb;--ok:#16702f;--ok-soft:#e1f3e6;--warn:#7f5200;--warn-soft:#fbefd3;--bad:#b0231a;--bad-soft:#fde6e3;--prod:#8f1d1d;--prod-fg:#fff;--term-bg:#12151a;--term-fg:#d7dce4;--glow:none}
+html.t-dark{--bg:#0f1216;--surface:#171b21;--surface-2:#202630;--border:#2f3744;--border-strong:#6b7a90;--text:#e4e8ee;--muted:#a2acba;--accent:#7db0ff;--accent-fg:#0b1220;--accent-soft:#1c2c47;--ok:#56c878;--ok-soft:#14301f;--warn:#e6b84a;--warn-soft:#352a0e;--bad:#ff8a80;--bad-soft:#3d1a18;--prod:#b42318;--prod-fg:#fff;--term-bg:#0b0d10;--term-fg:#d7dce4;--glow:none}
+html.t-grid,html.t-glow{--bg:#0c1018;--surface:#121823;--surface-2:#19212f;--border:#263247;--border-strong:#6a7fa3;--text:#dce3ef;--muted:#9fadc4;--accent:#7a9cff;--accent-fg:#0a1020;--accent-soft:#1b2a52;--ok:#7fd0a0;--ok-soft:#12261d;--warn:#f0b94d;--warn-soft:#2e2410;--bad:#ff7d68;--bad-soft:#3a1914;--prod:#b3202e;--prod-fg:#fff;--term-bg:#05080e;--term-fg:#d9e2f2;--glow:none}
+html.t-glow{--glow:0 0 8px rgb(122 156 255/.35)}
+html.prod.t-grid,html.prod.t-glow{--accent:#dce3ef;--accent-fg:#0c1018}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:13px/1.45 'Segoe UI',system-ui,sans-serif}
+.switch{display:flex;gap:8px;padding:8px 16px;background:var(--surface-2);border-bottom:1px solid var(--border);flex-wrap:wrap;align-items:center}
+button{font:inherit;min-height:32px;padding:0 12px;border:1px solid var(--border-strong);background:var(--surface);color:var(--text);border-radius:4px;cursor:pointer}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;box-shadow:var(--glow)}
+button.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+html.prod button.exec{background:var(--prod);color:var(--prod-fg);border-color:var(--prod)}
+button[aria-pressed=true]{outline:2px solid var(--accent)}
+button:disabled{opacity:.6;cursor:not-allowed}
+.banner{display:none;background:var(--prod);color:var(--prod-fg);padding:6px 16px;font-weight:700}
+html.prod .banner{display:block;box-shadow:inset 0 -3px 0 #ff6b6b}
+.ctx{display:flex;gap:24px;padding:8px 16px;background:var(--surface);border-bottom:1px solid var(--border)}
+.ctx dt{color:var(--muted);font-size:11px;text-transform:uppercase}.ctx dd{margin:0;font-family:Consolas,monospace}
+main{padding:16px;max-width:1100px;display:grid;gap:24px}
+section{background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:16px;border-left:4px solid var(--accent)}
+html.prod section.review{border-left-color:var(--prod)}
+h2{margin:0 0 8px;font-size:15px}h3{margin:12px 0 4px;font-size:13px;color:var(--muted);text-transform:uppercase}
+.chip{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;border:1px solid currentColor}
+.chip.ok{color:var(--ok);background:var(--ok-soft)}.chip.warn{color:var(--warn);background:var(--warn-soft)}.chip.bad{color:var(--bad);background:var(--bad-soft)}.chip.run{color:var(--accent);background:var(--accent-soft)}
+.prodtag{display:none;background:var(--prod);color:var(--prod-fg);padding:1px 8px;border-radius:3px;font-weight:700;margin-left:8px}
+html.prod .prodtag{display:inline-block}
+pre{margin:0;padding:8px;background:var(--term-bg);color:var(--term-fg);font:12.5px Consolas,monospace;white-space:pre-wrap;border-radius:4px;max-height:140px;overflow:auto}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--border)}th{color:var(--muted);font-size:11px;text-transform:uppercase}
+.row{display:flex;gap:8px;justify-content:space-between;align-items:center;margin-top:12px;flex-wrap:wrap}
+.note{color:var(--muted)}.warnbox{background:var(--warn-soft);color:var(--text);border:1px solid var(--warn);padding:6px 8px;border-radius:4px}
+label{display:block;margin:6px 0 2px}input,textarea,select{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--border-strong);border-radius:4px;padding:4px 8px}
+.limits{display:flex;gap:16px;flex-wrap:wrap}
+@media (max-width:900px){.ctx{flex-wrap:wrap;gap:8px}}
+.chip.neu{color:var(--muted);background:var(--surface-2)}
+.rows{display:grid;gap:6px}.rows div{display:flex;gap:8px;align-items:end;flex-wrap:wrap}
+td.cell{white-space:nowrap}caption{text-align:left;color:var(--muted);padding:4px 0}
+details{margin-top:8px}summary{cursor:pointer}
+.fixed{display:inline-block;border:1px solid var(--border-strong);padding:1px 8px;border-radius:3px;margin-bottom:6px}
+@media (max-width:900px){main{padding:8px}.ctx{flex-wrap:wrap;gap:8px 16px}}
+</style>
+</head>
+<body>
+<div class="switch" role="group" aria-label="Mock controls">
+  <strong>Mock:</strong>
+  <button data-t="t-light" aria-pressed="true">Standard light</button>
+  <button data-t="t-dark" aria-pressed="false">Standard dark</button>
+  <button data-t="t-grid" aria-pressed="false">Grid</button>
+  <button data-t="t-glow" aria-pressed="false">Grid Glow</button>
+  <button id="prodbtn" aria-pressed="false">Production context</button>
+</div>
+<div class="banner" role="status">PRODUCTION: account 123456789012, eu-west-1</div>
+<dl class="ctx" aria-label="Context">
+  <div><dt>Profile</dt><dd>ops-sso</dd></div><div><dt>Account</dt><dd>123456789012</dd></div>
+  <div><dt>Region</dt><dd>eu-west-1</dd></div><div><dt>Principal</dt><dd>assumed-role/Ops/alice</dd></div>
+</dl>
+<main>
+<section aria-labelledby="h-mode">
+  <h2 id="h-mode">Execute mode <span class="prodtag">PRODUCTION</span></h2>
+  <p><span class="chip ok">ON, 12:41 left</span> <span class="note">(production: 4:12 left). Off at every start and context change.</span></p>
+  <div class="row"><span class="note">Commands can run as root or SYSTEM on nodes.</span><button>Turn off</button></div>
+</section>
+
+<section aria-labelledby="h-form">
+  <h2 id="h-form">1. Connectivity check: form</h2>
+  <div role="radiogroup" aria-label="Command type"><button aria-pressed="false">Custom command</button> <button aria-pressed="true">Connectivity check</button></div>
+  <h3>Nodes (Linux, Online)</h3>
+  <label><input type="checkbox" checked> web-01 <code>i-0abc1234567890def</code> Linux Online</label>
+  <label><input type="checkbox" checked> web-02 <code>i-0def1234567890abc</code> Linux Online</label>
+  <label><input type="checkbox" disabled> win-01 <code>i-0123456789abcdef0</code> Windows. Not selectable: this check is Linux only.</label>
+  <h3>Checks (1 to 20 rows)</h3>
+  <div class="rows">
+    <div><span><label for="h1">Host</label><input id="h1" value="db.internal.example" size="28"></span><span><label for="p1">Port</label><input id="p1" value="5432" size="6"></span><button>Remove row</button></div>
+    <div><span><label for="h2">Host</label><input id="h2" value="10.0.4.12" size="28"></span><span><label for="p2">Port</label><input id="p2" value="443" size="6"></span><button>Remove row</button></div>
+    <div><span><label for="h3">Host</label><input id="h3" value="api.example; id" size="28" aria-invalid="true" aria-describedby="e3"></span><span><label for="p3">Port</label><input id="p3" value="80" size="6"></span><button>Remove row</button><span id="e3" class="chip bad">Row 3: host has a character that is not allowed</span></div>
+  </div>
+  <div class="row"><span><button>Add row</button> <span class="note">3 of 20 rows. Hosts are letters, digits, dot, dash, underscore or an IP address.</span></span></div>
+  <h3>Limits</h3>
+  <div class="limits"><span><label for="c">Concurrency</label><input id="c" value="5" size="4"></span><span><label for="e">Errors</label><input id="e" value="0" size="4"></span><span><label for="t">Delivery timeout (s)</label><input id="t" value="600" size="6"></span></div>
+  <p class="note">Delivery timeout: the command does not start if not delivered within this time.</p>
+  <div class="row"><span class="note">There is no script field. The script is fixed.</span><button class="primary" type="submit">Create plan</button></div>
+</section>
+
+<section class="review" aria-labelledby="h-review">
+  <h2 id="h-review">2. Plan review <span class="prodtag">PRODUCTION</span></h2>
+  <p>PLAN 7f3a91c2, expires in 4:41. Account 123456789012, region eu-west-1.</p>
+  <span class="fixed">Fixed script. It cannot be edited.</span> <span class="note">Preset connectivity-linux-v1, SHA-256 <code>3b1f0c9e...d27a</code> (example value)</span>
+  <pre aria-label="Fixed script, read only">#!/bin/bash
+# SpiceConex connectivity check v1. Fixed text.
+DATA='ZGIuaW50ZXJuYWwuZXhhbXBsZSA1NDMyCjEwLjAuNC4xMiA0NDMK'
+export LC_ALL=C
+... (the rest of the fixed script, shown in full in the app)</pre>
+  <h3>Checks as decoded from the data line</h3>
+  <table><caption>2 checks</caption><thead><tr><th scope="col">#</th><th scope="col">Host</th><th scope="col">Port</th></tr></thead>
+  <tbody><tr><td>1</td><td>db.internal.example</td><td>5432</td></tr><tr><td>2</td><td>10.0.4.12</td><td>443</td></tr></tbody></table>
+  <h3>Targets (2) and excluded (1)</h3>
+  <table><thead><tr><th scope="col">Name</th><th scope="col">ID</th><th scope="col">Platform</th><th scope="col">Ping</th></tr></thead>
+  <tbody><tr><td>web-01</td><td>i-0abc1234567890def</td><td>Linux</td><td>Online</td></tr><tr><td>web-02</td><td>i-0def1234567890abc</td><td>Linux</td><td>Online</td></tr>
+  <tr><td>win-01</td><td>i-0123456789abcdef0</td><td>Windows</td><td>excluded: PresetPlatform (Linux only)</td></tr></tbody></table>
+  <p class="note">Effect: opens outbound TCP connections from 2 nodes to the listed hosts and ports. Writes nothing. Concurrency 5, errors 0 (stops after the first error beyond 0), delivery timeout 600 s. Cancel is a request. AWS gives no guarantee that the command or process stops.</p>
+  <div class="row"><span class="note">One press runs the plan. There is no second confirmation.</span><button class="primary exec">Execute on 2 nodes</button></div>
+</section>
+
+<section aria-labelledby="h-res">
+  <h2 id="h-res">3. Results</h2>
+  <table><caption>Connectivity results, reported by the node</caption>
+  <thead><tr><th scope="col">Check</th><th scope="col">web-01 <span class="chip ok">Success</span></th><th scope="col">web-02 <span class="chip ok">Success</span></th><th scope="col">web-03 <span class="chip ok">Success</span> <span class="chip warn">tool missing</span></th></tr></thead>
+  <tbody>
+  <tr><th scope="row">db.internal.example:5432</th><td class="cell"><span class="chip ok">OK</span></td><td class="cell"><span class="chip warn">REFUSED</span></td><td class="cell"><span class="chip neu">NO_RESULT</span></td></tr>
+  <tr><th scope="row">10.0.4.12:443</th><td class="cell"><span class="chip warn">TIMEOUT</span></td><td class="cell"><span class="chip ok">OK</span></td><td class="cell"><span class="chip neu">NO_RESULT</span></td></tr>
+  <tr><th scope="row">cache.internal.example:6379</th><td class="cell"><span class="chip bad">UNREACHABLE</span></td><td class="cell"><span class="chip ok">OK</span></td><td class="cell"><span class="chip neu">NO_RESULT</span></td></tr>
+  <tr><th scope="row">192.0.2.55:22</th><td class="cell"><span class="chip neu">UNKNOWN</span></td><td class="cell"><span class="chip ok">OK</span></td><td class="cell"><span class="chip neu">NO_RESULT</span></td></tr>
+  </tbody></table>
+  <p class="note">OK means a TCP connect succeeded from the node at that time. Nothing here says the service behind the port works.</p>
+  <p class="warnbox">web-03: tool missing. None of nc, ncat or /dev/tcp (with timeout and base64) is usable on this node. No check was run and no result is guessed.</p>
+  <details><summary>Raw output, web-01 (text)</summary><pre>SCX1|TOOL|nc
+SCX1|0|OK
+SCX1|1|TIMEOUT
+SCX1|2|UNREACHABLE|dns
+SCX1|3|UNKNOWN|x2</pre></details>
+  <p class="note" role="status">Results ready: 4 OK, 1 refused, 1 timeout, 1 unreachable, 1 unknown, 4 without result. API calls: 12.</p>
+</section>
+</main>
+<script>
+const root=document.documentElement;
+/* Open with #t-glow,prod to preselect a theme and the production context (used for screenshots). */
+location.hash.slice(1).split(',').forEach(c=>{if(c==='prod'){root.classList.add('prod');document.getElementById('prodbtn').setAttribute('aria-pressed','true');}else if(c.startsWith('t-')){['t-light','t-dark','t-grid','t-glow'].forEach(x=>root.classList.remove(x));root.classList.add(c);document.querySelectorAll('[data-t]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.t===c)));}});
+document.querySelectorAll('[data-t]').forEach(b=>b.addEventListener('click',()=>{
+  ['t-light','t-dark','t-grid','t-glow'].forEach(c=>root.classList.remove(c));root.classList.add(b.dataset.t);
+  document.querySelectorAll('[data-t]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));}));
+document.getElementById('prodbtn').addEventListener('click',e=>{const on=root.classList.toggle('prod');e.target.setAttribute('aria-pressed',String(on));});
+</script>
+</body>
+</html>

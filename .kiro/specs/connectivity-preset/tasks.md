@@ -1,0 +1,105 @@
+# Tasks: Connectivity check preset (backlog B2)
+
+Owner agents are defined in `docs/13-agent-and-skill-design.md`. Every task ends with a commit that records the check run. Requirement IDs refer to `requirements.md`. Phase 1 is the spec, ADR-0015 and the mock (task 1, this commit). Implementation (tasks 3 to 16) starts only after the owner approves phase 1 (task 2).
+
+- [ ] 1. Spec, ADR-0015 and UI mock
+  - Files: .kiro/specs/connectivity-preset/, docs/adr/0015-fixed-script-presets.md, docs/adr/0014-execute-mode-without-typed-confirmation.md (header link), docs/reviews/m5-criteria-map.md (section 5), docs/release/m8-checklist.md (owner section)
+  - Owner: architect
+  - Done when: `node .kiro/hooks/scripts/validate-kiro-config.mjs --all` exits 0 and `node scripts/check-criteria-map.mjs` exits 0
+  - _Requirements: 6.4, 7.1_
+- [ ] 2. Owner checkpoint
+  - Files: none
+  - Owner: orchestrator
+  - Done when: the owner approves phase 1 in writing
+  - _Requirements: 7.1_
+  - Depends on: 1
+- [ ] 3. Domain: validators, encoder, command builder
+  - Files: crates/core/src/domain/connectivity.rs, crates/core/data/connectivity-linux-v1.sh, crates/core/src/domain/connectivity_tests.rs
+  - Owner: rust-backend
+  - Done when: `cargo test -p core --features fakes connectivity` passes the planned tests for 1.1, 1.2, 1.4, 1.5, 2.1 to 2.7
+  - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7_
+  - Depends on: 2
+- [ ] 4. Parser and result texts
+  - Files: crates/core/src/domain/connectivity.rs, crates/core/src/domain/connectivity_tests.rs
+  - Owner: rust-backend
+  - Done when: `cargo test -p core --features fakes connectivity` passes the planned tests for 4.1 to 4.5, 4.7, 4.9, 4.10
+  - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.5, 4.7, 4.9, 4.10_
+  - Depends on: 3
+- [ ] 5. Script run tests with stub tools
+  - Files: crates/app/tests/connectivity_script.rs, fixtures under crates/app/tests/fixtures/connectivity/
+  - Owner: rust-backend
+  - Done when: the Linux CI job runs the 6 script tests and the other operating systems print the explicit skip line
+  - _Requirements: 2.8, 3.1, 3.2, 3.3, 3.4, 3.5, 3.6_
+  - Depends on: 3
+- [ ] 6. Service: preset plan and results over the Run Command path
+  - Files: crates/core/src/services/remote_exec.rs, crates/core/src/services/remote_exec_tests.rs, FakeAws scripted outputs
+  - Owner: rust-backend
+  - Done when: `cargo test --workspace` passes the planned tests for 1.6, 4.6, 5.1, 5.3, 5.5, 5.6
+  - _Requirements: 1.6, 4.6, 5.1, 5.3, 5.5, 5.6_
+  - Depends on: 3, 4
+- [ ] 7. IPC commands and generated types
+  - Files: crates/app/src/commands, crates/app/tests/connectivity_commands.rs, ui/src/generated/
+  - Owner: rust-backend
+  - Done when: planned tests for 1.3, 1.4, 4.8, 5.2, 5.4, 5.8, 5.9 pass and the IPC allowlist and capabilities tests pass with the 2 new names
+  - _Requirements: 1.3, 1.4, 4.8, 5.2, 5.4, 5.8, 5.9_
+  - Depends on: 6
+- [ ] 8. No new AWS call or permission
+  - Files: scripts/connectivity-spec.test.mjs, crates/core/src/domain/connectivity_tests.rs
+  - Owner: aws-ssm-specialist
+  - Done when: `node --test scripts/connectivity-spec.test.mjs` passes the policy hash test, and `node scripts/check-policies.mjs` and `node scripts/scan-aws-endpoints.mjs` exit 0 with no allowlist change
+  - _Requirements: 5.7_
+  - Depends on: 6
+- [ ] 9. UI: preset form, review additions, results table
+  - Files: ui/src/components/commands/Connectivity*.tsx, ui/src/components/commands/Connectivity.test.tsx, ui/src/state.ts
+  - Owner: desktop-ui
+  - Done when: `npm test` in ui/ passes the planned tests for 2.4, 4.8, 5.4, 6.1, 6.2, 6.3, 6.5 and `npm run lint` and `npm run typecheck` exit 0
+  - _Requirements: 6.1, 6.2, 6.3, 6.5_
+  - Depends on: 7
+- [ ] 10. Demo mode and e2e
+  - Files: crates/core/src/fakes (scripted outputs), tests/e2e/
+  - Owner: desktop-ui
+  - Done when: the demo e2e of 6.6 passes and the no-network gate passes
+  - _Requirements: 6.6_
+  - Depends on: 9
+- [ ] 11. Mock check
+  - Files: scripts/connectivity-mock.test.mjs
+  - Owner: architect
+  - Done when: `node --test scripts/connectivity-mock.test.mjs` passes
+  - _Requirements: 6.4_
+  - Depends on: 1
+- [ ] 12. User guide, troubleshooting, backlog
+  - Files: docs/19-user-guide.md, docs/20-troubleshooting.md, docs/08-backlog.md, docs/10-architecture.md
+  - Owner: architect
+  - Done when: `node scripts/scan-docs-hygiene.mjs` exits 0 and `node --test scripts/connectivity-spec.test.mjs` passes the docs test
+  - _Requirements: 6.7_
+  - Depends on: 9
+- [ ] 13. ADR registry rule test
+  - Files: crates/core/src/domain/connectivity_tests.rs, scripts/connectivity-spec.test.mjs
+  - Owner: rust-backend
+  - Done when: the preset registry test and the ADR link test pass
+  - _Requirements: 7.1, 7.2_
+  - Depends on: 3
+- [ ] 14. Owner checklist for real node tools
+  - Files: docs/release/m8-checklist.md
+  - Owner: architect
+  - Done when: the section "Connectivity preset: real node tools" lists 4 steps and the criteria map points 3.7 at it
+  - _Requirements: 3.7_
+  - Depends on: 5
+- [ ] 15. Real window demo smoke
+  - Files: tests/smoke/, docs/design/connectivity-preset/ (screenshots)
+  - Owner: desktop-ui
+  - Done when: the smoke shows a check with mixed results, 0 uncaught console exceptions, screenshots saved, and the app process stopped
+  - _Requirements: 6.6, 6.4_
+  - Depends on: 10
+- [ ] 16. Map every acceptance criterion to a named test
+  - Files: docs/reviews/m5-criteria-map.md (section 5)
+  - Owner: qa-engineer
+  - Done when: `node scripts/check-criteria-map.mjs --final` exits 0 with every connectivity-preset row resolved
+  - _Requirements: 1.6, 7.2_
+  - Depends on: 3, 4, 5, 6, 7, 8, 9, 10, 12, 13
+- [ ] 17. Security review and code review (separate agents, not the author)
+  - Files: docs/reviews/b2-phase2-security.md, docs/reviews/b2-phase2-code.md
+  - Owner: security-reviewer
+  - Done when: verdict APPROVED in both reports. Focus: no user text in shell code, injection tests inert, no new AWS call, ADR-0014 controls intact
+  - _Requirements: 2.7, 2.8, 5.7_
+  - Depends on: 16
