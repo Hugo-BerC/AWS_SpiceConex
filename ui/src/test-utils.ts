@@ -120,6 +120,7 @@ export const planDto = (over: Partial<PlanDto> = {}): PlanDto => ({
   delivery_timeout_text: 'The command does not start if not delivered within this time.',
   cancel_text: 'Cancel is a request. AWS gives no guarantee that the command or process stops.',
   cloudtrail_note: 'The script is sent to AWS and may be visible in CloudTrail request data.',
+  preset: null,
   ...over,
 });
 
@@ -161,6 +162,7 @@ export const cmdRun = (over: Partial<CommandRunDto> = {}): CommandRunDto => ({
   notice: null,
   find_available: false,
   cancel_text: 'Cancel is a request. AWS gives no guarantee that the command or process stops.',
+  preset: null,
   ...over,
 });
 

@@ -161,3 +161,33 @@ You need the published policy `policies/run-command-least-privilege.json` (repla
 **What is recorded.** The audit log (section 10) gets `execute_mode_changed`, `plan_created`, `execute_confirmed` (the Execute press, written before the call), `command_sent`, `cancel_requested` and `execution_finished`. It holds the account, region, node IDs, document and version, parameter names, a SHA-256 of the parameters and the command ID. It holds no script text, no parameter value and no output. AWS CloudTrail records the API request itself. What CloudTrail stores for the request parameters is not verified, so assume the script text can appear there.
 
 **Limits of the safety net.** The only human check between a plan and a command is your reading of the review and one click. Check the PRODUCTION label, the account ID and the node list before you press Execute. Monitor and cancel permissions cannot be limited to your own commands by IAM, so a principal with the policy can read and cancel any command in the account and Region.
+
+## 15. Connectivity check
+
+The connectivity check answers one question: can a managed Linux node open a TCP connection to a host and port. It runs on the node, so it sees the node's firewall, routes and DNS. It is a preset of Run Command (section 14): the same execute mode, the same review screen, the same single **Execute** button, the same audit records (ADR-0014, ADR-0015). No new AWS permission is needed. The document is `AWS-RunShellScript`, covered by `policies/run-command-least-privilege.json`.
+
+**Steps.**
+1. Turn on execute mode (section 14, steps 1 and 2). Open **Commands** and choose **Connectivity check** under **What to run**.
+2. Tick 1 to 50 nodes. Only Online Linux nodes can be ticked. A Windows or macOS node, or a node without a platform, is shown disabled with the reason "preset is Linux only".
+3. Enter 1 to 20 checks. Each check is a **Host** and a **Port**. A host is a name made of letters, digits, dot, dash and underscore, an IPv4 address or an IPv6 address. A name with non-ASCII letters must be entered in its punycode form (`xn--...`). A port is a whole number from 1 to 65535. Errors are shown next to the field. The limits are those of Run Command.
+4. Press **Create plan**. The review shows the preset name and version (`connectivity-linux-v1`), the SHA-256 of the fixed script, the script itself as read-only text, and the rows decoded from the command text that will be sent. The text "Fixed script. It cannot be edited." is shown, because you cannot change it. The review has no confirmation field.
+5. Press **Execute on N nodes**. The run screen shows each node's status as AWS returns it. When a node finishes, the results table fills in: one row per check, one column per node, one word per cell.
+
+**Results.** Every cell is one of these words, never only a colour. The table says "reported by the node", because the node reports them.
+
+| Word | Meaning |
+|---|---|
+| OK | TCP connect succeeded from the node at that time |
+| TIMEOUT | No answer within 5 seconds (filtered, dropped or slow) |
+| REFUSED | The target answered with a reset: nothing listening, or a firewall that rejects |
+| UNREACHABLE | No route, network not reachable, or the name did not resolve (detail `dns`) |
+| NO_RESULT | The node reported nothing for this check |
+| UNKNOWN | The node reported something the app could not classify. The raw output is below the table, as text |
+
+If the node has none of `nc`, `ncat` or bash with `/dev/tcp` (plus `timeout` and `base64`), the column shows "tool missing" and every cell is NO_RESULT. The app does not guess. **Raw output** under the table is collapsed by default and is plain text.
+
+**What the check does not tell you.** It does not say that a service is healthy, secure or allowed. It says what one TCP connect attempt did from that node at that moment. The messages of `nc`, `ncat` and bash were classified from recorded examples, not from a live node, so a message the app does not know is shown as UNKNOWN.
+
+**Privacy.** The hosts and ports are sent to the node as a base64 text. Base64 is an encoding and gives no confidentiality: the hosts and ports can be read in the Systems Manager command history and in CloudTrail request data, and on the node in the agent's files. The app's audit log records only that a connectivity check was planned and run (the preset id `connectivity-linux-v1`, the node IDs, the command ID and a SHA-256 of the parameters). It records no host and no port.
+
+**Cost of a check.** Each check waits at most 5 seconds and checks run one after another on a node, so 20 checks can take up to 100 seconds per node. Raise the delivery timeout only if the command does not start in time.

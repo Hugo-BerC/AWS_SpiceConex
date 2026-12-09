@@ -3,6 +3,7 @@
 //! the macro forwards every method to the variant in use (no feature flags inside services).
 use crate::api::{Api, ApiResult, Tick};
 use crate::compose::SystemClock;
+use crate::connectivity_dto::{ConnectivityPlanRequest, ConnectivityResultDto};
 use crate::dto::{
     AuditVerifyDto, ContextDto, FavouriteDto, FleetDto, OpenResultDto, PreflightDto, ProfileDto,
     RunDto, SettingsDto, SettingsInput, TunnelRequest,
@@ -162,6 +163,19 @@ impl AppState {
 
     pub async fn find_command(&self, run_id: &str) -> ApiResult<CommandRunDto> {
         each!(self, a => a.find_command(run_id).await)
+    }
+    pub async fn plan_connectivity_check(
+        &self,
+        req: ConnectivityPlanRequest,
+    ) -> ApiResult<PlanDto> {
+        each!(self, a => a.plan_connectivity_check(req).await)
+    }
+    pub async fn get_connectivity_result(
+        &self,
+        run_id: &str,
+        node_id: &str,
+    ) -> ApiResult<ConnectivityResultDto> {
+        each!(self, a => a.get_connectivity_result(run_id, node_id).await)
     }
 
     pub async fn tick(&self) -> Tick {

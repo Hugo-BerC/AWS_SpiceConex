@@ -151,6 +151,17 @@ async fn dispatch(state: &AppState, cmd: &str, args: &Value) -> Reply {
                 .await?,
         ),
         "find_command" => to_value(state.find_command(&arg::<String>(args, "run_id")?).await?),
+        "plan_connectivity_check" => {
+            to_value(state.plan_connectivity_check(arg(args, "request")?).await?)
+        }
+        "get_connectivity_result" => to_value(
+            state
+                .get_connectivity_result(
+                    &arg::<String>(args, "run_id")?,
+                    &arg::<String>(args, "node_id")?,
+                )
+                .await?,
+        ),
         _ => Err(bad("Unknown command")),
     }
 }

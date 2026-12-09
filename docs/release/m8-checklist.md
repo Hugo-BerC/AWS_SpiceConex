@@ -85,3 +85,7 @@ Owner items for `.kiro/specs/connectivity-preset/` criterion 3.7. Not run by any
 - Record, per tool, the kind the app showed for each row and the raw output. Any row shown as `UNKNOWN` is a message fragment to add to the script's list (new script version, new pinned hash).
 - Run once on a node without `nc`, `ncat` and bash `/dev/tcp` and confirm the node shows "tool missing" and every row is `NO_RESULT`.
 - Confirm that no file was written on the node by the check.
+- Shell: run the check on a node where `AWS-RunShellScript` runs the text under `dash` (Debian or Ubuntu `/bin/sh`) and on one where it runs under bash. The script is POSIX `sh` and must print the same lines under both.
+- `ncat`: confirm that `ncat -z -w 5 -- <host> <port>` is accepted by the installed `ncat` (the flag set is not verified) and that refused, timed out and no-route messages are classified as the user guide table says.
+- `/dev/tcp`: confirm that the probe `bash -c 'exec 3<>"/dev/tcp/$1/$2"' _ 127.0.0.1 no_such_service` fails with a resolver error and no connection on a bash that has network redirections, and prints "No such file or directory" on a bash built without them (the node then shows "tool missing").
+- Confirm that the hosts and ports of a check are visible in the Systems Manager command history (the app says so in the user guide).

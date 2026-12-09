@@ -3,6 +3,7 @@
 //!
 //! There is no confirmation type here. The review screen and the single Execute press are the
 //! only gate (owner decision D2); every other control of docs/11 section 6 stays.
+use super::connectivity::PresetPlan;
 use super::context::{Context, Generation};
 use super::node::Node;
 use super::readiness::Readiness;
@@ -273,6 +274,8 @@ pub enum ExcludeReason {
     NotManaged,
     NotOnline,
     PlatformMismatch,
+    /// A preset targets one platform family and the node is of another.
+    PresetPlatform,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -383,6 +386,8 @@ pub struct Plan {
     pub targets: Vec<PlanTarget>,
     pub excluded: Vec<ExcludedTarget>,
     pub limits: ExecLimits,
+    /// Set when the plan was made by a fixed-script preset (ADR-0015).
+    pub preset: Option<PresetPlan>,
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -458,7 +463,14 @@ impl Plan {
             .parameters
             .iter()
             .map(|(name, values)| {
-                let shown: Vec<String> = values.iter().map(|v| redact(v)).collect();
+                // A preset command is built by the app from the fixed script and one base64
+                // line. The redactor would mask that line as a secret shape, and the review must
+                // show what is sent, so the text of a preset plan is shown as it is.
+                let shown: Vec<String> = if self.preset.is_some() {
+                    values.clone()
+                } else {
+                    values.iter().map(|v| redact(v)).collect()
+                };
                 ParamView {
                     name: name.clone(),
                     redacted: &shown != values,
@@ -496,8 +508,27 @@ impl Plan {
             delivery_timeout_text: DELIVERY_TIMEOUT_TEXT.to_owned(),
             cancel_text: CANCEL_TEXT.to_owned(),
             cloudtrail_note: CLOUDTRAIL_NOTE.to_owned(),
+            preset: self.preset.as_ref().map(|p| PresetView {
+                id: p.id.to_owned(),
+                script_sha256: p.script_sha256.clone(),
+                // Decoded from the literal command text, not from the validated rows: the review
+                // shows what the node will decode.
+                rows: self
+                    .parameters
+                    .get("commands")
+                    .and_then(|c| super::connectivity::rows_from_command(c))
+                    .unwrap_or_default(),
+            }),
         }
     }
+}
+
+/// Preset fields of the review: id, pinned script hash and the decoded rows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PresetView {
+    pub id: String,
+    pub script_sha256: String,
+    pub rows: Vec<(String, u16)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -533,6 +564,7 @@ pub struct PlanView {
     pub delivery_timeout_text: String,
     pub cancel_text: String,
     pub cloudtrail_note: String,
+    pub preset: Option<PresetView>,
 }
 
 // ---------------------------------------------------------------- execute mode

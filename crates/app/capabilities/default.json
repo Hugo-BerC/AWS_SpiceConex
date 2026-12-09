@@ -29,7 +29,9 @@
     "allow-poll-command",
     "allow-get-invocation-output",
     "allow-cancel-command",
-    "allow-find-command"
+    "allow-find-command",
+    "allow-plan-connectivity-check",
+    "allow-get-connectivity-result"
   ]
 }
 

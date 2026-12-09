@@ -1,6 +1,6 @@
 //! The UI can call exactly the closed list of commands (docs/10 section 6) and nothing else:
 //! the handler registration, the handler functions, the app manifest and the capability file all
-//! name the same 26 commands, the capability grants no shell, fs, http, opener or process
+//! name the same 28 commands, the capability grants no shell, fs, http, opener or process
 //! permission, and the CSP and window settings are the strict ones from ADR-0007.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use app::command_names::COMMAND_NAMES;
@@ -8,7 +8,7 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-const EXPECTED: [&str; 26] = [
+const EXPECTED: [&str; 28] = [
     "list_profiles",
     "select_context",
     "sign_in",
@@ -35,6 +35,8 @@ const EXPECTED: [&str; 26] = [
     "get_invocation_output",
     "cancel_command",
     "find_command",
+    "plan_connectivity_check",
+    "get_connectivity_result",
 ];
 
 fn path(rel: &str) -> PathBuf {

@@ -128,7 +128,9 @@ describe('plan form', () => {
     await open();
     expect(screen.queryByLabelText(/tag/i)).toBeNull();
     expect(screen.queryByText(/%/)).toBeNull();
-    expect(screen.getAllByRole('radio')).toHaveLength(2);
+    // The two document radios of the plan form. The preset choice sits outside the form.
+    const form = screen.getByRole('form', { name: 'Plan form' });
+    expect(within(form).getAllByRole('radio')).toHaveLength(2);
   });
 
   it('a node that is not Online is shown disabled with the reason', async () => {
@@ -344,6 +346,7 @@ describe('monitor and cancel (4.4, 5.2, 10.3, 10.4)', () => {
         production={false}
         readOnly
         monitoring={false}
+        presetRows={null}
         onRun={vi.fn()}
         onMonitoring={vi.fn()}
         onBack={vi.fn()}

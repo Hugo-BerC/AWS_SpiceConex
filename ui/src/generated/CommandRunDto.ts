@@ -6,4 +6,8 @@ import type { NodeRowDto } from "./NodeRowDto";
  * One Run Command run. The id is the plan id. States are the app's own words, the status
  * strings are AWS's, verbatim and redacted.
  */
-export type CommandRunDto = { run_id: string, state: string, command_id: string | null, document_name: string, comment: string, command_status: string, command_status_details: string, target_count: number, completed_count: number, error_count: number, delivery_timed_out_count: number, nodes: Array<NodeRowDto>, calls: number, next_poll_seconds: number, denied_action: DeniedActionDto | null, notice: string | null, find_available: boolean, cancel_text: string, };
+export type CommandRunDto = { run_id: string, state: string, command_id: string | null, document_name: string, comment: string, command_status: string, command_status_details: string, target_count: number, completed_count: number, error_count: number, delivery_timed_out_count: number, nodes: Array<NodeRowDto>, calls: number, next_poll_seconds: number, denied_action: DeniedActionDto | null, notice: string | null, find_available: boolean, cancel_text: string, 
+/**
+ * Preset id of a connectivity run (for example connectivity-linux-v1), none otherwise.
+ */
+preset: string | null, };

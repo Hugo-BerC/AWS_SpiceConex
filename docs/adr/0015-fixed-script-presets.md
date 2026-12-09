@@ -1,5 +1,5 @@
 # ADR-0015: Run Command presets use a fixed script and one encoded data parameter
-- Status: Proposed (accepted when the owner approves phase 1 of B2 and the PR merges). Extends ADR-0014 (Run Command without a confirmation step) and ADR-0009. Depends on ADR-0006, ADR-0007, ADR-0010.
+- Status: Accepted (owner approved phase 1 of B2 on 2026-12-09, including the audit field below; in force when the PR merges). Extends ADR-0014 (Run Command without a confirmation step) and ADR-0009. Depends on ADR-0006, ADR-0007, ADR-0010.
 - Date: 2026-12-09
 - Details: `.kiro/specs/connectivity-preset/`, `docs/08-backlog.md` B2
 ## Context
@@ -28,3 +28,10 @@ A preset is allowed only when all of these hold. They are tested (`.kiro/specs/c
 - Each new preset costs a script, a pinned hash, a parser and fixtures. That is intended friction.
 - Affected: `.kiro/specs/connectivity-preset/`, `docs/10-architecture.md` section 6 (two commands added in phase 2), `docs/19-user-guide.md`, `docs/20-troubleshooting.md`.
 - **Revisit triggers.** A preset that needs a value that cannot be expressed in the closed character set; a node tool whose behaviour makes the classification table unmaintainable; the owner choosing a per-installation custom document (option 4) after a policy review.
+## Addendum from implementation (phase 2)
+- **Audit.** Plan and run records of a preset carry the constant preset id in the `exec` block (`preset`). The writer accepts only an id from the preset registry, so no user text can enter the field. The schema change is additive and skipped when empty, so earlier records keep their hash. The owner approved it.
+- **Base64 is not confidentiality.** The rows are encoded to keep them inert in shell code, not to hide them. They are visible in Systems Manager command history, CloudTrail request data and on the node. The user guide says so. The audit file holds no host and no port.
+- **Host rule.** Labels of letters, digits, `_` and `-` separated by `.` with no empty label and no label that starts or ends with `-`, or an IPv6 literal that `std::net::Ipv6Addr` parses. The script checks a looser subset of the same characters as a second line of defence.
+- **Output.** The raw output is shown without control characters (other than line feed and tab) and without Unicode bidirectional controls, as text children only.
+- **Review.** The review decodes the rows from the command text itself and a test requires that they equal the validated rows.
+- **Shell.** The script is POSIX `sh` and also runs under dash. Bash is used only through `bash -c` for the `/dev/tcp` path, after `command -v bash`.

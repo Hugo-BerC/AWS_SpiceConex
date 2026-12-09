@@ -5,6 +5,7 @@ pub mod api;
 pub mod command_names;
 pub mod commands;
 pub mod compose;
+pub mod connectivity_dto;
 pub mod demo;
 pub mod dto;
 pub mod exec_dto;

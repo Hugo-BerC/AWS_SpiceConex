@@ -68,6 +68,13 @@ The plan screen names the denied action, for example `ssm:DescribeDocument` or `
 - Not visible yet: AWS can take a few seconds to show an invocation. After 30 s the app reports an error.
 - Monitoring stopped: the app stopped polling. The command can still be running. The text never says "timed out" for this case. Open the run again from the list while the app is running, or check the console.
 - A cancel shows "Cancel not confirmed": the request failed. The state is unchanged and monitoring goes on. A confirmed cancel is still only a request.
-## Still stuck
+## Connectivity check: tool missing
+The node column says "tool missing" and every cell is NO_RESULT. The script found none of `nc`, `ncat` or bash with `/dev/tcp` (which also needs `timeout`), or `base64` is missing. Install `nc` (OpenBSD netcat or nmap `ncat`) and `base64` on the node, or use a node that has them. The app does not install anything and does not guess a result. Also check that the node runs Linux: other platforms are excluded from the plan.
+## Connectivity check: UNKNOWN
+The node reported a line the app did not recognise, or the script's own check refused a row (detail `bad_row`). Open **Raw output** for the node and read the message. The text is classified from a short list of known messages of `nc`, `ncat` and bash. A message that is not on the list is shown as UNKNOWN with the exit status as detail (`x1`, `x3`). Report the message in the owner checklist (`release/m8-checklist.md`, "Connectivity preset: real node tools") so it can be added in a new script version.
+## Connectivity check: NO_RESULT
+The node reported nothing for that check. Common causes: the node column says "tool missing"; the invocation did not finish (the status shows Failed, TimedOut, Delayed or DeliveryTimedOut, shown as AWS returns it); the output was cut at 24,000 characters; the node is still running (wait for the run to finish). The rows that the node did report before it stopped are still shown.
+## Connectivity check: TIMEOUT or REFUSED and the node firewall
+TIMEOUT means no answer within 5 seconds: a security group, network ACL or host firewall drops the packets, the route is missing, or the target is slow. REFUSED means the target answered with a reset: the host is reachable but nothing listens on that port, or a firewall rejects instead of dropping. UNREACHABLE means no route or a name that did not resolve. The check runs from the node, so also look at the node's own firewall (`iptables`, `nftables`, `firewalld`), its route table and its DNS. The labels are a best effort from the message of the tool, and the app never claims more than the label.## Still stuck
 
 Check the audit log (`19-user-guide.md` section 10) for the outcome and error kind. Do not paste credentials, tokens or real account IDs into an issue. Use `123456789012`-style values.

@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { api, toAppError } from '../../api';
 import type { AppErrorDto } from '../../generated/AppErrorDto';
 import type { CommandRunDto } from '../../generated/CommandRunDto';
+import type { ConnectivityRowDto } from '../../generated/ConnectivityRowDto';
 import type { OutputDto } from '../../generated/OutputDto';
 import { DeniedNotice } from '../DeniedNotice';
 import { StateChip } from '../StateChip';
 import { chipKind, shortId } from './format';
+import { ConnectivityResults } from './ConnectivityResults';
 import { OutputPanel } from './OutputPanel';
 
 interface Props {
@@ -13,6 +15,8 @@ interface Props {
   production: boolean;
   readOnly: boolean;
   monitoring: boolean;
+  /** Decoded rows of a connectivity run, for the results table. */
+  presetRows: ConnectivityRowDto[] | null;
   onRun: (r: CommandRunDto) => void;
   onMonitoring: (on: boolean) => void;
   onBack: () => void;
@@ -247,6 +251,9 @@ export function Monitor(p: Props) {
             </tbody>
           </table>
         </div>
+      )}
+      {run.preset !== null && (
+        <ConnectivityResults run={run} rows={p.presetRows} announce={p.announce} />
       )}
       <div className="form-actions between">
         <span className="actions">

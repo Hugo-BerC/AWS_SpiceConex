@@ -1257,3 +1257,63 @@ td {
     grid-column: 1 / -1;
   }
 }
+
+/* Connectivity check preset (spec connectivity-preset 6): existing tokens only. */
+.preset-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.conn-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.conn-rows li {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+  padding: 6px 0;
+}
+
+.conn-rows li > p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.conn-results table,
+.preset-block table {
+  width: 100%;
+}
+
+.conn-results caption,
+.preset-block caption {
+  padding: 4px 0;
+  text-align: left;
+}
+
+.conn-legend {
+  margin: 8px 0;
+}
+
+.conn-legend div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.conn-legend dt {
+  min-width: 110px;
+  font-weight: 600;
+}
+
+.conn-legend dd {
+  margin: 0;
+}
