@@ -65,6 +65,13 @@ struct Lab {
 }
 
 fn lab(name: &str) -> Option<Lab> {
+    // The script targets Linux nodes. An MSYS `sh` on Windows does not keep PATH to the stubs
+    // (it adds its own /usr/bin), so the "no tool" cases are not hermetic there. Linux and macOS
+    // CI run these tests for real.
+    if cfg!(windows) {
+        eprintln!("skipped: needs a POSIX host ({name})");
+        return None;
+    }
     let Some(sh) = find_sh() else {
         eprintln!("skipped: needs bash ({name})");
         return None;
@@ -471,7 +478,7 @@ fn hostile_rows_start_no_ncat_or_devtcp_tool() {
 /// dash is installed (Debian and Ubuntu runners have one). Otherwise this prints a skip line.
 #[test]
 fn script_runs_under_dash_when_available() {
-    let dash = ["dash", "/bin/dash", "/usr/bin/dash"]
+    let dash = ["/bin/dash", "/usr/bin/dash"]
         .into_iter()
         .map(PathBuf::from)
         .find(|c| {
