@@ -6,7 +6,7 @@
 // Usage: node tests/e2e/run.mjs [--strict-style] [--host-wrapper no-network] [--only <scenario>]
 // Browser: msedge on Windows (as spike S2), WebKit elsewhere.
 import { createRequire } from 'node:module';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,17 +43,74 @@ function cspHeader() {
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.woff2': 'font/woff2', '.ico': 'image/x-icon' };
 
-async function newEnv(browser, name, settingsToml) {
+/** Start-up budget of an environment: first render and start-up calls. */
+const STARTUP_MS = 30000;
+
+/**
+ * B66: resolve every font the UI asks for once, before any scenario clock runs. On a cold Windows
+ * runner the first lookup of a font family blocks the renderer's main thread inside layout
+ * (FontDataService::MatchFamilyName, one 13 s layout in CI run 48144199299), so timers, animation
+ * frames and React renders stop and a scenario wait times out. The font stacks are read from the
+ * built CSS, never copied. The call returns when layout with every stack and weight has finished.
+ */
+async function warmFonts(browser, deadline) {
+  const began = Date.now();
+  const css = readdirSync(join(dist, 'assets'))
+    .filter((f) => f.endsWith('.css'))
+    .map((f) => readFileSync(join(dist, 'assets', f), 'utf8'))
+    .join('\n');
+  const families = [...new Set([...css.matchAll(/font-family:\s*([^;}]+)/g)].map((m) => m[1].trim()))];
+  const weights = [...new Set(['400', ...[...css.matchAll(/font-weight:\s*(\d{3})/g)].map((m) => m[1])])];
+  const context = await browser.newContext();
+  try {
+    const page = await context.newPage();
+    // A blank page with the UI's own stylesheet, so var(--font-ui) and var(--font-mono) resolve.
+    // No script of the UI runs and nothing is fetched.
+    await page.setContent(`<style>${css.replaceAll('</style', '')}</style><body></body>`);
+    const work = page.evaluate(
+      ({ families, weights }) =>
+        new Promise((resolve) => {
+          const text = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join('');
+          for (const family of families)
+            for (const weight of weights)
+              for (const style of ['normal', 'italic']) {
+                const span = document.createElement('span');
+                span.style.fontFamily = family;
+                span.style.fontWeight = weight;
+                span.style.fontStyle = style;
+                span.textContent = text;
+                document.body.append(span);
+              }
+          // Forces style and layout, which is where the font lookups happen.
+          const width = document.body.getBoundingClientRect().width;
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve(`${document.body.childElementCount} runs, width ${Math.round(width)}`)));
+        }),
+      { families, weights },
+    );
+    let timer;
+    const late = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`font warm-up did not finish within the ${STARTUP_MS} ms start-up budget`)), Math.max(1, deadline - Date.now()));
+    });
+    const result = await Promise.race([work, late]).finally(() => clearTimeout(timer));
+    out(`fonts warmed in ${Date.now() - began} ms (${result}; families ${families.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
+async function newEnv(browser, name, settingsToml, startBy) {
   const dataDir = mkdtempSync(join(tmpdir(), `spiceconex-e2e-${name}-`));
   if (settingsToml !== undefined) {
     mkdirSync(join(dataDir, 'demo'), { recursive: true });
     writeFileSync(join(dataDir, 'demo', 'settings.toml'), settingsToml);
   }
+  const began = Date.now();
   const host = new Host(hostArgv({ root, binary: hostBinary(root), dataDir, wrapper }));
   await host.ready;
+  const hostMs = Date.now() - began;
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
-  const env = { name, dataDir, host, page, context, consoleErrors: [], foreignRequests: [], failures: [], appRequests: 0, expectAudit: [] };
+  const env = { name, dataDir, host, page, context, consoleErrors: [], foreignRequests: [], failures: [], appRequests: 0, expectAudit: [], calls: [], navigations: [], t0: Date.now() };
   const csp = cspHeader();
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
@@ -84,23 +141,88 @@ async function newEnv(browser, name, settingsToml) {
     if (m.type() === 'error') env.consoleErrors.push(m.text().slice(0, 200));
   });
   page.on('pageerror', (e) => env.consoleErrors.push(String(e.message).slice(0, 200)));
-  await page.exposeFunction('__e2eInvoke', (cmd, args) => new Promise((resolve) => host.call(cmd, args).then(resolve)));
+  page.on('crash', () => env.consoleErrors.push('page crashed'));
+  // B66: main-frame documents committed (1 expected). A second one would replace the page under the driver.
+  page.on('framenavigated', (f) => {
+    if (f === page.mainFrame()) env.navigations.push(`${Date.now() - env.t0}:${f.url().slice(0, 60)}`);
+  });
+  // B66: timeline of every backend call (start and end, ms since the environment began), printed on failure.
+  await page.exposeFunction('__e2eInvoke', (cmd, args) => {
+    const call = { cmd, start: Date.now() - env.t0, end: null };
+    env.calls.push(call);
+    return new Promise((resolve) =>
+      host.call(cmd, args).then((r) => {
+        call.end = Date.now() - env.t0;
+        resolve(r);
+      }),
+    );
+  });
+  // B66: a Playwright trace (no sources) is kept only when a scenario fails.
+  await context.tracing.start({ screenshots: true, snapshots: true, sources: false });
   // B60: the real window freezes Object.prototype before any page script runs. Do the same here, so a
   // bundled dependency that assigns an inherited read-only property (toString, valueOf) fails in CI.
   if (tauriSecurity.freezePrototype === true) await page.addInitScript(FREEZE_PROTOTYPE);
   await page.addInitScript(shimSource('__e2eInvoke'));
   host.sink = (event, payload) => page.evaluate(([e, p]) => window.__e2eEmit(e, p), [event, payload]);
+  const pageMs = Date.now() - env.t0;
   await page.goto(`${ORIGIN}/`);
+  const gotoMs = Date.now() - env.t0;
+  // One 30 s start-up budget covers the first render and the start-up calls (and, for the first
+  // environment, the font warm-up before it).
+  const deadline = startBy ?? Date.now() + STARTUP_MS;
   try {
-    await page.getByRole('navigation', { name: 'Screens' }).waitFor({ timeout: 30000 });
+    await page.getByRole('navigation', { name: 'Screens' }).waitFor({ timeout: Math.max(1, deadline - Date.now()) });
+    const navMs = Date.now() - env.t0;
+    await startupAnswered(env, deadline);
+    // B66: start-up phases, printed on every run so a slow runner shows where the time went.
+    out(`env ${name} ready: host ${hostMs} ms, then page ${pageMs}, loaded ${gotoMs}, navigation ${navMs}, start-up calls ${Date.now() - env.t0} ms (${env.calls.map((c) => `${c.cmd}@${c.start}-${c.end}`).join(' ')}) documents ${env.navigations.join(',')}`);
   } catch (e) {
     // B60: a blank page is the symptom of a start-up exception. Say which one.
+    const calls = env.calls.map((c) => `${c.cmd}@${c.start}-${c.end ?? 'pending'}`).join(' ') || 'none';
     await closeEnv(env);
-    throw new Error(`UI did not render (frozen prototype: ${tauriSecurity.freezePrototype === true}). Console: ${env.consoleErrors.join(' | ') || 'none'}`, { cause: e });
+    throw new Error(`UI did not start (frozen prototype: ${tauriSecurity.freezePrototype === true}): ${e instanceof Error ? e.message : String(e)}. Calls: ${calls}. Console: ${env.consoleErrors.join(' | ') || 'none'}`, { cause: e });
   }
   return env;
 }
+/** The commands the UI sends once at start (App.tsx). Its settings decide the demo banner. */
+const STARTUP_CALLS = ['list_profiles', 'get_settings', 'preflight'];
+/** B66: the UI is ready only once every start-up call reached the host and the host replied. */
+async function startupAnswered(env, deadline) {
+  const done = () => STARTUP_CALLS.every((cmd) => env.calls.some((c) => c.cmd === cmd && c.end !== null));
+  while (!done()) {
+    if (Date.now() > deadline) {
+      const missing = STARTUP_CALLS.filter((cmd) => !env.calls.some((c) => c.cmd === cmd));
+      throw new Error(`start-up calls not answered within 30000 ms (never received from the page: ${missing.join(', ') || 'none'})`);
+    }
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
 
+/** B66: what a CI failure needs to be explained: timeline of backend calls, host events, console, trace. */
+async function diagnose(env, name) {
+  const age = Date.now() - env.t0;
+  out(`  diag env=${env.name} age=${age} ms calls=${env.calls.map((c) => `${c.cmd}@${c.start}-${c.end ?? 'pending'}`).join(' ')}`);
+  out(`  diag host events=${env.host.events.map((e) => e.event).slice(-12).join(',')} foreign requests=${env.foreignRequests.length} navigations=${env.navigations.join(',')} exited=${env.host.child.exitCode}`);
+  out(`  diag console errors (${env.consoleErrors.length}): ${env.consoleErrors.join(' | ') || 'none'}`);
+  // A hung page would also hang this evaluate, so it gets its own 5 s limit.
+  const hung = new Promise((r) => setTimeout(() => r('unavailable: page did not answer within 5000 ms'), 5000));
+  const probe = env.page
+    .evaluate(() =>
+      JSON.stringify({
+        url: location.pathname,
+        nav: document.querySelectorAll('nav[aria-label="Screens"] button').length,
+        rootChildren: document.getElementById('root')?.childElementCount ?? null,
+        status: [...document.querySelectorAll('[role="status"]')].map((n) => n.textContent?.slice(0, 40)),
+        alerts: [...document.querySelectorAll('[role="alert"]')].map((n) => n.textContent?.slice(0, 120)),
+        now: Math.round(performance.now()),
+        loadEnd: Math.round(performance.getEntriesByType('navigation')[0]?.loadEventEnd ?? -1),
+      }),
+    )
+    .catch((e) => `unavailable: ${e.message}`);
+  const perf = await Promise.race([probe, hung]);
+  out(`  diag page ${String(perf).slice(0, 600)}`);
+  await env.context.tracing.stop({ path: join(root, 'tests', 'e2e', 'out', `trace-${name}.zip`) }).catch(() => {});
+}
 async function closeEnv(env) {
   await env.context.close();
   await env.host.close();
@@ -114,11 +236,14 @@ async function step(env, name, fn) {
   try {
     await fn(env);
     out(`PASS ${name} (${Date.now() - start} ms)`);
+    // B66: a slow pass is the early sign of the flake. Show the backend calls made during the step.
+    if (Date.now() - start > 5000) out(`  slow step calls=${env.calls.filter((c) => c.start >= start - env.t0).map((c) => `${c.cmd}@${c.start}-${c.end ?? 'pending'}`).join(' ') || 'none'}`);
     return true;
   } catch (e) {
     failed = true;
     out(`FAIL ${name}: ${e instanceof Error ? e.message : String(e)}`);
     mkdirSync(join(root, 'tests', 'e2e', 'out'), { recursive: true });
+    await diagnose(env, name);
     await env.page.screenshot({ path: join(root, 'tests', 'e2e', 'out', `${name}.png`) }).catch(() => {});
     return false;
   }
@@ -136,7 +261,10 @@ async function main() {
   out(`e2e browser=${process.platform === 'win32' ? 'msedge' : 'webkit'} csp=${strict ? 'strict style-src' : 'tauri.conf.json'} host=${wrapper ?? 'direct'}`);
   const envs = [];
   try {
-    const a = await newEnv(browser, 'a');
+    // The first environment's start-up budget also covers the font warm-up (B66).
+    const startBy = Date.now() + STARTUP_MS;
+    await warmFonts(browser, startBy);
+    const a = await newEnv(browser, 'a', undefined, startBy);
     envs.push(a);
     if (strict) {
       // B49 probe: the same flow with `style-src 'self'` only. Records what breaks, never fails the run.
