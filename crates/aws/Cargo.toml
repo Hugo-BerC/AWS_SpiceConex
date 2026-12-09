@@ -25,3 +25,4 @@ workspace = true
 aws-smithy-http-client = { version = "1.5.3", default-features = false, features = ["test-util"] }
 http = "1.6.0"
 tokio = { version = "1.54.1", features = ["macros", "rt"] }
+time = "0.3"

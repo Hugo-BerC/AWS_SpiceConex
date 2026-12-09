@@ -61,11 +61,11 @@ impl SdkAws {
 
     /// Build the SDK configuration for one call. Credentials come from the scope, so a refresh is
     /// used at once and no client outlives its credentials.
-    fn sdk_config(&self, scope: &Scope<'_>) -> SdkConfig {
+    pub(crate) fn sdk_config(&self, scope: &Scope<'_>) -> SdkConfig {
         self.sdk_config_with_attempts(scope, MAX_ATTEMPTS)
     }
     /// Same as `sdk_config` with an explicit attempt budget. Session calls use one attempt.
-    fn sdk_config_with_attempts(&self, scope: &Scope<'_>, attempts: u32) -> SdkConfig {
+    pub(crate) fn sdk_config_with_attempts(&self, scope: &Scope<'_>, attempts: u32) -> SdkConfig {
         let c = scope.credentials;
         let expiry = c.expiration.map(SystemTime::from);
         let creds = SdkCredentials::new(
@@ -110,57 +110,49 @@ fn ping(status: Option<&aws_sdk_ssm::types::PingStatus>) -> PingStatus {
     }
 }
 
-fn not_yet() -> AppError {
-    AppError::unsupported("Run Command is not available in this build yet")
-}
-
 impl AwsApi for SdkAws {
-    // Run Command (M8 phase 3 implements these). Until then the real backend refuses the
-    // operations, so nothing in the app can reach AWS through them.
-    async fn describe_document(
-        &self,
-        _s: &Scope<'_>,
-        _name: &str,
-    ) -> Result<DocumentInfo, AppError> {
-        Err(not_yet())
+    async fn describe_document(&self, s: &Scope<'_>, name: &str) -> Result<DocumentInfo, AppError> {
+        self.do_describe_document(s, name).await
     }
     async fn send_command(
         &self,
-        _s: &Scope<'_>,
-        _r: &SendCommandRequest,
+        s: &Scope<'_>,
+        r: &SendCommandRequest,
     ) -> Result<CommandInfo, AppError> {
-        Err(not_yet())
+        self.do_send_command(s, r).await
     }
     async fn list_commands(
         &self,
-        _s: &Scope<'_>,
-        _r: &ListCommandsRequest,
+        s: &Scope<'_>,
+        r: &ListCommandsRequest,
     ) -> Result<CommandsPage, AppError> {
-        Err(not_yet())
+        self.do_list_commands(s, r).await
     }
     async fn list_command_invocations(
         &self,
-        _s: &Scope<'_>,
-        _command_id: &str,
-        _page_token: Option<&str>,
+        s: &Scope<'_>,
+        command_id: &str,
+        page_token: Option<&str>,
     ) -> Result<InvocationsPage, AppError> {
-        Err(not_yet())
+        self.do_list_command_invocations(s, command_id, page_token)
+            .await
     }
     async fn get_command_invocation(
         &self,
-        _s: &Scope<'_>,
-        _command_id: &str,
-        _instance_id: &str,
+        s: &Scope<'_>,
+        command_id: &str,
+        instance_id: &str,
     ) -> Result<InvocationOutput, AppError> {
-        Err(not_yet())
+        self.do_get_command_invocation(s, command_id, instance_id)
+            .await
     }
     async fn cancel_command(
         &self,
-        _s: &Scope<'_>,
-        _command_id: &str,
-        _instance_ids: Option<&[String]>,
+        s: &Scope<'_>,
+        command_id: &str,
+        instance_ids: Option<&[String]>,
     ) -> Result<(), AppError> {
-        Err(not_yet())
+        self.do_cancel_command(s, command_id, instance_ids).await
     }
     async fn start_session(
         &self,
