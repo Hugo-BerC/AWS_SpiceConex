@@ -57,6 +57,31 @@ async function openOneSession(env, id) {
   await page.getByRole('button', { name: 'Open 1 session' }).click();
 }
 
+const THEME_LABELS = ['Standard', 'Grid', 'Grid Glow'];
+async function chooseTheme(page, label) {
+  await nav(page, 'Settings');
+  await page.locator(`input[name=theme][value="${label.toLowerCase().replace(' ', '-')}"]`).check();
+}
+/** An opaque, visible, unanimated banner (no theme may fade, hide or animate a safety cue). */
+async function bannerIsPlain(locator) {
+  return locator.evaluate((el) => {
+    const c = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && c.visibility === 'visible' && c.display !== 'none' && c.opacity === '1' && c.animationName === 'none' && c.backgroundImage === 'none' && !/^rgba\(.*, 0\)$/.test(c.backgroundColor);
+  });
+}
+const wrappedText = (page) =>
+  page.evaluate(() => {
+    const lines = (el) => {
+      const r = document.createRange();
+      r.selectNodeContents(el);
+      return new Set([...r.getClientRects()].filter((q) => q.width > 0).map((q) => Math.round(q.top))).size;
+    };
+    const bad = [...document.querySelectorAll('main th, main .chip, main table:not(.sessions-list table) td.id, main td.mono')].filter((el) => lines(el) > 1);
+    const rows = [...document.querySelectorAll('main tbody tr')].slice(0, 60);
+    const heights = new Set(rows.map((r) => Math.round(r.getBoundingClientRect().height)));
+    return { bad: bad.map((el) => `${el.tagName}.${el.className}:${el.textContent.slice(0, 30)}`), heights: heights.size };
+  });
 export const scenarios = {
   async e2e_demo_banner_visible_on_every_screen(env) {
     const { page } = env;
@@ -129,7 +154,50 @@ export const scenarios = {
     await page.setViewportSize({ width: 1280, height: 900 });
     await nav(page, 'Fleet');
   },
-  async e2e_more_than_3_nodes_requires_confirmation_with_count(env) {
+  // Themes (docs/design/ui-themes.md): per theme, the banner and context bar stay visible, tables do not
+  // wrap at 1200 and 900, rows are 32 px, the inspector shows from 1500 px, and with reduced motion
+  // nothing animates (Grid Glow animates without it).
+  async e2e_themes_hold_layout_banners_and_reduced_motion(env) {
+    const { page } = env;
+    for (const theme of THEME_LABELS) {
+      await chooseTheme(page, theme);
+      await nav(page, 'Fleet');
+      const banner = page.getByRole('status').filter({ hasText: 'DEMO MODE' });
+      await banner.waitFor({ timeout: SHORT });
+      assert(await bannerIsPlain(banner), `${theme}: demo banner is opaque, visible and not animated`);
+      assert(await page.getByRole('banner', { name: 'Context' }).isVisible(), `${theme}: context bar visible`);
+      for (const [width, height] of [[1200, 800], [900, 700]]) {
+        await page.setViewportSize({ width, height });
+        for (const tab of ['Fleet', 'Sessions', 'Tunnels']) {
+          await nav(page, tab);
+          const r = await wrappedText(page);
+          assert(r.bad.length === 0, `${theme} ${tab} at ${width}px: wrapped text ${r.bad.slice(0, 5).join(' | ')}`);
+          assert(r.heights <= 1 || tab === 'Sessions', `${theme} ${tab} at ${width}px: uneven row heights`);
+        }
+        await nav(page, 'Fleet');
+        assert(await banner.isVisible(), `${theme}: demo banner visible at ${width}px`);
+        assert(await page.getByTestId('ctx-account').isVisible(), `${theme}: account visible at ${width}px`);
+      }
+      await page.setViewportSize({ width: 1200, height: 800 });
+      await nav(page, 'Fleet');
+      const rowH = await page.locator('section[aria-label="Fleet"] tbody tr').first().evaluate((e) => Math.round(e.getBoundingClientRect().height));
+      assert(rowH === 32, `${theme}: Fleet rows are 32 px (got ${rowH})`);
+      assert((await page.locator('.inspector').count()) === 0, `${theme}: no inspector at 1200 px`);
+      await page.setViewportSize({ width: 1920, height: 1080 });
+      await nav(page, 'Fleet');
+      await page.locator('section[aria-label="Fleet"] tbody tr').first().locator('td.id').click();
+      await poll(async () => (await page.locator('.inspector dd').count()) > 0, `${theme}: inspector shows the node at 1920 px`);
+      assert((await page.locator('.inspector').getAttribute('aria-hidden')) === 'true', `${theme}: inspector is aria-hidden`);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await poll(async () => (await page.evaluate(() => document.getAnimations().length)) === 0, `${theme}: no animation under reduced motion`);
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      if (theme === 'Grid Glow') assert((await page.evaluate(() => document.getAnimations().length)) > 0, 'Grid Glow animates without a reduced-motion preference');
+      else assert((await page.evaluate(() => document.getAnimations().length)) === 0, `${theme}: no motion`);
+      await page.setViewportSize({ width: 1280, height: 900 });
+    }
+    await chooseTheme(page, 'Standard');
+    await nav(page, 'Fleet');
+  },  async e2e_more_than_3_nodes_requires_confirmation_with_count(env) {
     const { page } = env;
     await nav(page, 'Fleet');
     await page.getByLabel(`Select ${env.firstSession}`).uncheck();
@@ -224,6 +292,55 @@ export const scenarios = {
     await confirm.click();
     await dialog.waitFor({ state: 'detached', timeout: SHORT });
     await poll(async () => /SpiceConex demo session/.test(await terminalText(page)), 'production session opened and shows output');
+  },
+  // Production cues in every theme: red banner and edge keep their fill, never animate or transition,
+  // no magenta anywhere near them, and the confirmation dialog keeps the red Confirm and Escape/focus return.
+  async e2e_themes_keep_production_cues(env) {
+    const { page } = env;
+    for (const theme of THEME_LABELS) {
+      await chooseTheme(page, theme);
+      await nav(page, 'Fleet');
+      const banner = page.getByRole('alert').filter({ hasText: 'PRODUCTION' });
+      await banner.waitFor({ timeout: SHORT });
+      const info = await banner.evaluate((el) => {
+        const c = getComputedStyle(el);
+        const bar = getComputedStyle(el.closest('.context-bar'));
+        const btn = getComputedStyle(document.querySelector('.context-form button.primary'));
+        return { bg: c.backgroundColor, fg: c.color, anim: c.animationName, trans: c.transitionDuration, shadow: c.boxShadow, barAnim: bar.animationName, barTrans: bar.transitionDuration, barShadow: bar.boxShadow, btnBg: btn.backgroundColor, btnShadow: btn.boxShadow, visible: el.getBoundingClientRect().height > 0 };
+      });
+      assert(info.visible && info.anim === 'none' && info.barAnim === 'none', `${theme}: production banner and edge do not animate`);
+      assert(info.trans === '0s' && info.barTrans === '0s', `${theme}: production banner and edge do not transition`);
+      assert(info.fg === 'rgb(255, 255, 255)', `${theme}: banner text is white`);
+      if (theme !== 'Standard') assert(info.bg === 'rgb(179, 32, 46)', `${theme}: banner fill is #b3202e (got ${info.bg})`);
+      assert(!/255, 111, 208|255, 90, 200/.test(info.btnBg + info.btnShadow), `${theme}: no magenta button in a production context`);
+      if (theme === 'Grid Glow') {
+        assert(/255, 40, 40/.test(info.shadow) && /255, 40, 40/.test(info.barShadow), 'Grid Glow: red edge glow on the banner and the context bar');
+        assert(!info.shadow.includes('inset') && !/255, 111, 208/.test(info.shadow), 'Grid Glow: banner glow is red and outside the box');
+      } else assert(!/255, 40, 40/.test(info.shadow), `${theme}: no neon on the banner`);
+      const id = env.ready[1];
+      await page.getByLabel(`Select ${id}`).check();
+      const open = page.getByRole('button', { name: /^Open \d+ sessions?$/ });
+      await open.focus(); // WebKit does not focus a button on mouse click, so open it from the keyboard.
+      await page.keyboard.press('Enter');
+      const dialog = page.getByRole('dialog');
+      await dialog.waitFor({ timeout: SHORT });
+      const confirm = dialog.getByRole('button', { name: 'Confirm', exact: true });
+      await dialog.getByLabel(/Type the last 4 digits/).fill('9012');
+      const cs = await confirm.evaluate((el) => {
+        const c = getComputedStyle(el);
+        return { bg: c.backgroundColor, anim: c.animationName, trans: c.transitionDuration, shadow: c.boxShadow };
+      });
+      assert(cs.anim === 'none' && cs.trans === '0s', `${theme}: Confirm does not animate or transition`);
+      assert(!/255, 111, 208/.test(cs.bg + cs.shadow), `${theme}: Confirm is never magenta`);
+      if (theme === 'Grid Glow') assert(/255, 40, 40/.test(cs.shadow), 'Grid Glow: Confirm has a red glow');
+      assert(await dialog.getByText('PRODUCTION', { exact: true }).first().isVisible(), `${theme}: dialog repeats PRODUCTION`);
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({ state: 'detached', timeout: SHORT });
+      assert(await open.evaluate((el) => el === document.activeElement), `${theme}: focus returns to the opener after Escape`);
+      await page.getByLabel(`Select ${id}`).uncheck();
+    }
+    await chooseTheme(page, 'Standard');
+    await nav(page, 'Fleet');
   },
 };
 

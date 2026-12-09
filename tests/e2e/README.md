@@ -5,7 +5,7 @@ Demo-mode end-to-end tests (ADR-0012). The built UI (`ui/dist`) runs in a real b
 ```
 cd ui && npm ci --ignore-scripts && npm run build
 cargo build -p app --example e2e_host
-cd ui && npm run e2e                                  # 13 scenarios, all must PASS
+cd ui && npm run e2e                                  # 15 scenarios, all must PASS (13 plus the two theme scenarios)
 node ../tests/e2e/run.mjs --strict-style              # B49 probe: style-src 'self' only, never fails
 node ../tests/e2e/run.mjs --host-wrapper no-network   # Linux only: backend inside a network namespace (B54)
 node ../tests/e2e/run.mjs --only <scenario>           # one scenario (setup scenarios run first by order)

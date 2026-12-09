@@ -100,3 +100,136 @@ describe('state glyphs', () => {
     expect(stylesCss + tokensCss).not.toMatch(/url\(|@import|https?:/);
   });
 });
+
+// Themes (docs/design/ui-themes.md section 2.1). Grid and Grid Glow define their own full colour set.
+const themesCss = read('./themes.css');
+function themeBlock(selector: string): Record<string, string> {
+  const m = new RegExp(`${selector.replace(/\./g, '\\.')} \\{([^}]*)\\}`).exec(themesCss);
+  expect(m, `token block ${selector}`).not.toBeNull();
+  return parse(m?.[1] ?? '');
+}
+const THEME_PAIRS: [string, string][] = [
+  ...PAIRS,
+  ['mag', 'surface'],
+  ['mag', 'bg'],
+  ['mag-fg', 'mag'], // primary button text on the magenta fill
+  ['text', 'surface'], // outlined button text on its dark surface
+];
+const NON_TEXT: [string, string][] = [
+  ['border-strong', 'surface'],
+  ['border-strong', 'surface-2'],
+  ['border-strong', 'bg'],
+  ['accent', 'surface'], // focus ring
+];
+describe.each(['html.theme-grid', 'html.theme-grid-glow'])('%s tokens', (selector) => {
+  const t = themeBlock(selector);
+  it('defines every colour token of the base scheme', () => {
+    for (const k of Object.keys(light)) expect(t[k], `${k} defined`).toBeDefined();
+  });
+  it.each(THEME_PAIRS)('%s on %s meets WCAG AA', (fg, bg) => {
+    expect(
+      contrast(t[fg] ?? '#000000', t[bg] ?? '#000000'),
+      `${fg} on ${bg}`,
+    ).toBeGreaterThanOrEqual(4.5);
+  });
+  it.each(NON_TEXT)('%s on %s meets 3:1 for controls and focus', (fg, bg) => {
+    expect(
+      contrast(t[fg] ?? '#000000', t[bg] ?? '#000000'),
+      `${fg} on ${bg}`,
+    ).toBeGreaterThanOrEqual(3);
+  });
+  it('keeps the safety banner colours identical to Standard (white text on solid fills)', () => {
+    expect(t['prod']).toBe('#b3202e');
+    expect(t['demo']).toBe('#1f5a8c');
+    expect(t['ro']).toBe('#3d4b5c');
+  });
+});
+describe('Standard control borders', () => {
+  it.each(['border-strong'])('%s meets 3:1 on surface and surface-2 in both schemes', (fg) => {
+    for (const theme of [light, dark])
+      for (const bg of ['surface', 'surface-2'])
+        expect(contrast(theme[fg] ?? '#000', theme[bg] ?? '#000')).toBeGreaterThanOrEqual(3);
+  });
+});
+describe('theme CSS safety rules', () => {
+  const noPref = /@media \(prefers-reduced-motion: no-preference\) \{/.exec(themesCss);
+  const start = noPref?.index ?? -1;
+  // The no-preference block ends at the forced-colors block that follows it.
+  const end = themesCss.indexOf('@media (forced-colors: active)');
+  const outside = themesCss.slice(0, start);
+  it('puts every animation and transition inside the no-preference block', () => {
+    expect(start).toBeGreaterThan(0);
+    expect(end).toBeGreaterThan(start);
+    expect(outside).not.toMatch(/\banimation\s*:/);
+    expect(outside).not.toMatch(/\btransition\s*:/);
+    expect(outside).not.toMatch(/@keyframes/);
+  });
+  it('loops no faster than once per 2.4 s (no flashing) and the dialog entry runs once', () => {
+    const loops = [...themesCss.matchAll(/animation:\s*[a-z-]+\s+([0-9.]+)(m?s)[^;]*infinite/g)];
+    expect(loops.length).toBeGreaterThan(0);
+    for (const m of loops) {
+      const sec = Number(m[1]) / (m[2] === 'ms' ? 1000 : 1);
+      expect(sec).toBeGreaterThanOrEqual(2.4);
+    }
+    expect(themesCss).toMatch(/dialog-in 120ms ease-out 1;/);
+  });
+  it('never animates or transitions the red production cues', () => {
+    expect(themesCss).toMatch(
+      /\.banner\.production,\s*html\.theme-grid-glow \.context-bar\.production-frame[^{]*\{\s*animation: none;\s*transition: none;/,
+    );
+  });
+  it('red glow is true red and outside the box', () => {
+    expect(themesCss).toContain('rgb(255 40 40 / 0.55)');
+    expect(themesCss).toMatch(
+      /\.banner\.production \{\s*box-shadow: 0 6px 12px -4px rgb\(255 40 40/,
+    );
+  });
+  it('does not hide, fade or texture the banners or the context bar', () => {
+    const rules = [...themesCss.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+    for (const [, sel = '', body = ''] of rules) {
+      if (!/\.banner|\.context-bar(?!::after)|\.context-facts(?!::before)/.test(sel)) continue;
+      expect(body, sel).not.toMatch(
+        /display:\s*none|visibility|opacity|clip-path|background-image/,
+      );
+    }
+  });
+  it('turns the blue and magenta neon off in a production context', () => {
+    expect(themesCss).toMatch(/\.app\.is-production \{[^}]*--edge: none;[^}]*--btn-glow: none;/);
+  });
+  it('removes glow and texture under forced colours and uses no remote resource', () => {
+    expect(themesCss).toMatch(/forced-colors: active[\s\S]*box-shadow: none !important/);
+    expect(themesCss).not.toMatch(/url\(|@import|https?:/);
+  });
+});
+describe('disabled buttons', () => {
+  // Readable and clearly disabled: muted label on surface-2 at 3:1 or more, a dashed border at 3:1
+  // or more, no glow, no opacity fade (docs/design/ui-themes.md, "clearly distinct, not hidden").
+  const schemes: [string, Record<string, string>][] = [
+    ['standard light', light],
+    ['standard dark', dark],
+    ['grid', themeBlock('html.theme-grid')],
+    ['grid-glow', themeBlock('html.theme-grid-glow')],
+  ];
+  it.each(schemes)('%s: label and dashed border meet 3:1 on the disabled fill', (_name, t) => {
+    const fill = t['surface-2'] ?? '#000000';
+    expect(contrast(t['muted'] ?? '#000000', fill), 'label').toBeGreaterThanOrEqual(3);
+    expect(contrast(t['border-strong'] ?? '#000000', fill), 'border').toBeGreaterThanOrEqual(3);
+  });
+  it('uses those tokens, a dashed border and no glow, in Standard and in the Grid themes', () => {
+    const rule = (css: string, sel: RegExp): string => {
+      const m = new RegExp(`${sel.source}[^{]*\\{([^}]*)\\}`).exec(css);
+      expect(m, sel.source).not.toBeNull();
+      return m?.[1] ?? '';
+    };
+    for (const body of [
+      rule(stylesCss, /\nbutton:not\(\.link\):disabled/),
+      rule(themesCss, /html\.theme-grid button:not\(\.link\):disabled/),
+    ]) {
+      expect(body).toMatch(/border: 1px dashed var\(--border-strong\);/);
+      expect(body).toMatch(/background: var\(--surface-2\);/);
+      expect(body).toMatch(/color: var\(--muted\);/);
+      expect(body).toMatch(/box-shadow: none;/);
+      expect(body).not.toMatch(/opacity/);
+    }
+  });
+});

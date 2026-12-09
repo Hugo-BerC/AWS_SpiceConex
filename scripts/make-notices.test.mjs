@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { buildNotices, licenceAllowed } from './make-notices.mjs';
+import { buildNotices, licenceAllowed, packageAllowed } from './make-notices.mjs';
 import { npmProdPackages } from './npm-licenses.mjs';
 const here = fileURLToPath(new URL('.', import.meta.url));
 const script = join(here, 'make-notices.mjs');
@@ -56,4 +56,15 @@ test('an allowed licence writes the notices file', () => {
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('OFL-1.1 is allowed for the bundled font only, and its licence text reaches the notices', () => {
+  assert.ok(!licenceAllowed('OFL-1.1'));
+  assert.ok(packageAllowed({ name: '@fontsource/chakra-petch', license: 'OFL-1.1' }));
+  assert.ok(!packageAllowed({ name: 'other-font', license: 'OFL-1.1' }));
+  assert.ok(!packageAllowed({ name: '@fontsource/chakra-petch', license: 'GPL-3.0-only' }));
+  const npm = npmProdPackages(join(here, '..', 'ui'));
+  const font = npm.find((p) => p.name === '@fontsource/chakra-petch');
+  assert.ok(font && packageAllowed(font));
+  assert.match(buildNotices({ license: 'MIT', rust: 'x', npm }), /SIL OPEN FONT LICENSE Version 1\.1/i);
 });

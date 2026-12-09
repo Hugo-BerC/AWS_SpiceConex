@@ -54,7 +54,7 @@ textarea {
   color: inherit;
 }
 button,
-input:not([type='checkbox']),
+input:not([type='checkbox']):not([type='radio']),
 select {
   min-height: var(--control-h);
   padding: 0 var(--sp-3);
@@ -62,7 +62,7 @@ select {
   border-radius: 4px;
   background: var(--surface);
 }
-input:not([type='checkbox']),
+input:not([type='checkbox']):not([type='radio']),
 select {
   padding: 0 var(--sp-2);
 }
@@ -83,18 +83,20 @@ button:hover:not(:disabled) {
   background: var(--surface-2);
 }
 button.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-fg);
+  background: var(--pri);
+  border-color: var(--pri);
+  color: var(--pri-fg);
+  box-shadow: var(--btn-glow);
 }
 button.primary:hover:not(:disabled) {
-  background: var(--accent);
+  background: var(--pri);
   filter: brightness(1.08);
 }
 button.danger {
   background: var(--prod);
   border-color: var(--prod);
   color: var(--prod-fg);
+  box-shadow: var(--red-glow);
 }
 button.danger:hover:not(:disabled) {
   background: var(--prod);
@@ -111,15 +113,26 @@ button.link {
 button.link:hover:not(:disabled) {
   background: none;
 }
-button:disabled,
+button.link:disabled,
 input:disabled,
 select:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
-input[type='checkbox'] {
-  width: 16px;
-  height: 16px;
+/* Disabled buttons stay readable (muted text on surface-2, checked at 3:1 or more in tokens.test.ts)
+ * and look disabled through a dashed border, no fill colour and no glow. */
+button:not(.link):disabled {
+  border: 1px dashed var(--border-strong);
+  background: var(--surface-2);
+  color: var(--muted);
+  box-shadow: none;
+  filter: none;
+  cursor: not-allowed;
+}
+input[type='checkbox'],
+input[type='radio'] {
+  width: 18px;
+  height: 18px;
   margin: 0;
   accent-color: var(--accent);
 }
@@ -130,6 +143,7 @@ textarea:focus-visible,
 [role='tab']:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+  box-shadow: var(--focus-glow);
 }
 label {
   display: flex;
@@ -373,6 +387,12 @@ main > section {
   min-height: 0;
 }
 .screen-head {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
   display: flex;
   align-items: baseline;
   gap: var(--sp-3);
@@ -420,6 +440,7 @@ main > section {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 6px;
+  box-shadow: var(--edge);
 }
 table {
   width: 100%;
@@ -428,7 +449,7 @@ table {
 }
 th,
 td {
-  height: 28px;
+  height: calc(var(--row-h) - 1px);
   padding: 0 var(--sp-3);
   border-bottom: 1px solid var(--border);
   text-align: left;
@@ -905,4 +926,123 @@ td {
 .table-wrap,
 .sessions-list {
   overflow-x: auto;
+}
+
+/* Spacing proposal (docs/design/ui-themes.md section 1.2) */
+.select-cell {
+  padding: 0;
+  width: 44px;
+}
+.cell-check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: calc(var(--row-h) - 1px);
+  cursor: pointer;
+}
+.fleet-body {
+  display: flex;
+  flex: 1;
+  gap: var(--sp-3);
+  min-height: 0;
+}
+.fleet-body > .table-wrap {
+  min-width: 0;
+}
+.inspector {
+  flex: none;
+  width: 300px;
+  overflow: auto;
+  padding: var(--sp-3);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: var(--edge);
+}
+.inspector h3 {
+  margin-top: 0;
+}
+.inspector .defs {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+.inspector .defs dd {
+  margin-bottom: var(--sp-2);
+}
+.inspector-tags {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.meter {
+  display: none;
+}
+.appearance {
+  margin: 0 0 var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.appearance legend {
+  padding: 0 var(--sp-1);
+  font-weight: 600;
+}
+.appearance .choice {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--control-h);
+  font-size: var(--fs-md);
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text);
+  cursor: pointer;
+}
+.appearance .hint {
+  color: var(--muted);
+  font-weight: 400;
+}
+@media (max-width: 1000px) {
+  .context-facts > div:has([data-testid='ctx-principal']) {
+    flex-basis: 100%;
+  }
+  .rail button {
+    padding: 0 var(--sp-2);
+  }
+}
+@media (min-width: 1600px) {
+  .context-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .context-bar > .banner {
+    flex: 0 0 100%;
+  }
+  .context-bar > .context-facts {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .context-bar > .context-form {
+    flex: none;
+    align-items: flex-end;
+  }
+  .sessions-layout {
+    grid-template-columns: 360px minmax(0, 1fr);
+  }
+  .tunnels-layout {
+    grid-template-columns: 340px minmax(0, 1fr);
+  }
+  .tunnels-side {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: var(--sp-4);
+    align-content: start;
+  }
+  .tunnels-side > .table-wrap,
+  .tunnels-side > h3:nth-of-type(2) {
+    grid-column: 1 / -1;
+  }
 }
