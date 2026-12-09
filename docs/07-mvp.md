@@ -4,7 +4,7 @@ Status: proposed, 2026-12-03. Decision record: `docs/adr/0003-mvp-boundary.md`. 
 
 ## Boundary in one paragraph
 
-The MVP is **connect and tunnel, in a known context, with an audit trail**: select a profile and region, sign in with IAM Identity Center, see the SSM fleet with honest readiness, open interactive sessions in embedded terminals, open and stop tunnels (including to a remote host), with preflight checks, a local audit log, a production confirmation, published IAM policies and a demo mode. It contains no state-changing feature other than starting and ending sessions. Run Command is the first release after the MVP (cloudOps focus, roadmap M8). Connectivity, multi-region and multi-account views, SSH helpers and auto-update come later.
+The MVP is **connect and tunnel, in a known context, with an audit trail**: select a profile and region, sign in with IAM Identity Center, see the SSM fleet with honest readiness, open interactive sessions in embedded terminals, open and stop tunnels (including to a remote host), with preflight checks, a local audit log, a production confirmation, published IAM policies and a demo mode. It contains no state-changing feature other than starting and ending sessions. Run Command is the first release after the MVP (cloudOps focus, roadmap M8). Status 2026-12-09: M8 is implemented on branch `feat/m8-run-command` against fakes, and still outside the MVP boundary below (see the note after the Out table). Connectivity, multi-region and multi-account views, SSH helpers and auto-update come later.
 
 ## In
 
@@ -35,6 +35,8 @@ The MVP is **connect and tunnel, in a known context, with an audit trail**: sele
 | Auto-install update | Needs signing infrastructure proven first. MVP has an opt-in notice only. |
 | Bundling the Session Manager plugin | Version coupling. Detect and guide in MVP. Revisit. |
 | External terminal launcher | Fragile per-OS matrix in the legacy app. Replaced by embedded terminals plus "copy CLI command". |
+
+Note on Run Command (M8, 2026-12-09): the first release after the MVP, started before the MVP release by owner decision D1 (ADR-0014). It adds execute mode and `SendCommand` for `AWS-RunShellScript` and `AWS-RunPowerShellScript` only, with a plan review and one Execute button and no typed or separate confirmation (owner decision D2). The MVP acceptance criteria below are unchanged, and the MVP still contains no Execute operation: the `execute_*` and `plan_command` commands exist behind execute mode, which is off at start. Spec `.kiro/specs/run-command/`, user guide section 14, owner checklist `release/m8-checklist.md`.
 
 ## Acceptance criteria
 

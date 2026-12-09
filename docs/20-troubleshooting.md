@@ -51,6 +51,23 @@ On Unix the app creates owner-only directories and files. On Windows it cannot s
 
 To verify: `icacls "%LOCALAPPDATA%\SpiceConex"` and look at the listed principals. The owner records the result in `release/m4-checklist.md`. Another local Administrator or SYSTEM can read the files; the audit file holds account IDs, ARNs and host names but no credentials. See `adr/0011-windows-owner-only-acl.md`.
 
+## Run Command: execute mode is off or the form is disabled
+Execute mode is off at every start, after every context change and after 15 minutes (5 in production). Press **Turn on for this context** again. In a read-only context (a pattern in `settings.toml`) the button, planning, Execute and Cancel are refused. Change the pattern or pick another context.
+
+## Run Command: AccessDenied on the plan or on Execute
+The plan screen names the denied action, for example `ssm:DescribeDocument` or `ssm:SendCommand`, and the form stays editable. Compare it with `policies/run-command-least-privilege.json`. `SendCommand` needs the node, the node tag condition and the document ARN in separate statements. Whether the account segment of an AWS-owned document ARN is empty in the request is not verified (`aws/m8-run-command.md` section 11). If that is your error, report it in the owner checklist run.
+
+## Run Command: plan refused or voided
+- "Targets changed": a node went offline, was removed or changed platform between plan and Execute. Create a new plan and read the new node list.
+- "Context invalidated": the account behind the profile is not the account of the context. Select the context again.
+- "Plan expired" or "not found": a plan lasts 5 minutes and works once. Create a new one.
+- Nodes shown disabled in the form are not Online, not managed, or the platform does not match the document. The reason is in the row.
+
+## Run Command: outcome unknown, not visible yet, monitoring stopped
+- Outcome unknown: use **Search for command**. A "not found" result does not prove the command was not sent. Check the Systems Manager console for the `spiceconex:` marker before you create a new plan.
+- Not visible yet: AWS can take a few seconds to show an invocation. After 30 s the app reports an error.
+- Monitoring stopped: the app stopped polling. The command can still be running. The text never says "timed out" for this case. Open the run again from the list while the app is running, or check the console.
+- A cancel shows "Cancel not confirmed": the request failed. The state is unchanged and monitoring goes on. A confirmed cancel is still only a request.
 ## Still stuck
 
 Check the audit log (`19-user-guide.md` section 10) for the outcome and error kind. Do not paste credentials, tokens or real account IDs into an issue. Use `123456789012`-style values.

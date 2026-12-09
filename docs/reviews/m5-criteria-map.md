@@ -185,3 +185,110 @@ Tests added in layer A to close criteria that had no test: `scripts/ci-gates.tes
 
 Final reconciliation (layer F): 
 ode scripts/check-criteria-map.mjs --final passes with 157 rows over 104 criteria. Every covered row names a test that exists in its file, and no row is an open gap. Rows that are blocked by the manual checklist point at a checklist heading that exists. The owner's real-account steps for them are consolidated in docs/release/m5-checklist.md. Review A findings on the checker are in the backlog (B56).
+
+## 4. Run Command spec (M8, `.kiro/specs/run-command/requirements.md`)
+
+Added 2026-12-09 in M8 phase 5. Same format and same checker as sections 1 and 2. Every row names a test that exists and passes on the phase 5 commit. A criterion with several rows is covered by all of them. Criteria with a gap in part or in full are listed in section 4.1.
+
+| Key | Criterion | Test file | Test names | Level | Status |
+|---|---|---|---|---|---|
+| run-command/1.1 | Mode off at start and after each context switch, 0 AWS calls | `crates/core/src/services/remote_exec_tests.rs` | `mode_is_off_at_start_and_after_every_context_switch` | unit | covered |
+| run-command/1.1 | same, app boundary | `crates/app/tests/exec_commands.rs` | `execute_mode_is_off_at_start_and_after_a_context_change` | integration | covered |
+| run-command/1.2 | 900 s and 300 s expiry with a fake clock | `crates/core/src/services/remote_exec_tests.rs` | `mode_expires_at_900_and_300_seconds` | unit | covered |
+| run-command/1.2 | TTL by context | `crates/core/src/domain/remote_exec.rs` | `mode_ttl_by_context` | unit | covered |
+| run-command/1.3 | Enable audited first, fail closed | `crates/core/src/services/remote_exec_tests.rs` | `enabling_is_audited_first_and_fails_closed` | unit | covered |
+| run-command/1.4 | Read-only refuses mode, plan, execute, cancel | `crates/core/src/services/remote_exec_tests.rs` | `read_only_context_refuses_every_execute_operation` | unit | covered |
+| run-command/1.4 | same, app boundary | `crates/app/tests/exec_commands.rs` | `a_read_only_context_refuses_mode_plan_execute_and_cancel` | integration | covered |
+| run-command/1.5 | New service starts off | `crates/core/src/services/remote_exec_tests.rs` | `a_new_service_starts_off` | unit | covered |
+| run-command/1.5 | No execute key on disk | `crates/app/tests/exec_commands.rs` | `execute_mode_is_off_at_start_and_after_a_context_change` | integration | covered |
+| run-command/1.6 | Mode off before Execute sends nothing, monitoring continues | `crates/core/src/services/remote_exec_tests.rs` | `mode_off_before_execute_sends_nothing_but_monitoring_continues` | unit | covered |
+| run-command/2.1 | Document only as a fixed key | `crates/app/tests/exec_commands.rs` | `every_validation_row_is_rejected_at_the_boundary_without_an_aws_call` | integration | covered |
+| run-command/2.1 | Fixed keys and data file | `crates/core/src/domain/remote_exec.rs` | `document_key_accepts_only_fixed_keys; data_file_has_exactly_the_two_reviewed_rows` | unit | covered |
+| run-command/2.2 | Numeric version and hash, unusable documents refused | `crates/core/src/services/remote_exec_tests.rs` | `plan_uses_numeric_version_and_refuses_unusable_documents` | unit | covered |
+| run-command/2.3 | Target ID bounds and dedup | `crates/core/src/domain/remote_exec.rs` | `targets_bounds_and_dedup` | unit | covered |
+| run-command/2.3 | Not in fleet, 0 AWS calls | `crates/core/src/services/remote_exec_tests.rs` | `plan_rejects_bad_input_with_no_aws_call` | unit | covered |
+| run-command/2.4 | Exclusion reasons and empty result | `crates/core/src/services/remote_exec_tests.rs` | `exclusions_by_reason_and_empty_result` | unit | covered |
+| run-command/2.5 | Commands bounds | `crates/core/src/domain/remote_exec.rs` | `commands_bounds` | unit | covered |
+| run-command/2.5 | Unlisted parameter and bad input | `crates/core/src/services/remote_exec_tests.rs` | `plan_rejects_bad_input_with_no_aws_call` | unit | covered |
+| run-command/2.6 | Limits table | `crates/core/src/domain/remote_exec.rs` | `limits_table` | unit | covered |
+| run-command/2.6 | Production ceiling 10, no override | `crates/core/src/services/remote_exec_tests.rs` | `production_caps_concurrency_at_ten_without_override` | unit | covered |
+| run-command/2.7 | Plan id and Comment shape | `crates/core/src/domain/remote_exec.rs` | `plan_id_shape_and_comment` | unit | covered |
+| run-command/2.7 | 1,000 unique ids | `crates/core/src/services/remote_exec_tests.rs` | `plan_ids_and_comments_are_unique_and_shaped` | unit | covered |
+| run-command/2.8 | Expiry, single use, generation, cap of 5 | `crates/core/src/services/remote_exec_tests.rs` | `plan_expires_is_single_use_bound_to_context_and_capped` | unit | covered |
+| run-command/2.9 | Review model fields | `crates/core/src/services/remote_exec_tests.rs` | `plan_resolves_document_and_builds_the_review_model` | unit | covered |
+| run-command/2.9 | Review screen shows each field | `ui/src/components/commands/Commands.test.tsx` | `shows every plan field, one Execute button, focus on the heading, no inputs or dialogs` | ui | covered |
+| run-command/2.10 | Class from data, not from the name | `crates/core/src/domain/remote_exec.rs` | `class_comes_from_data_not_from_the_name` | unit | covered |
+| run-command/2.11 | Only GetCallerIdentity on account mismatch | `crates/core/src/services/remote_exec_tests.rs` | `plan_account_mismatch_makes_only_the_identity_call` | unit | covered |
+| run-command/3.1 | execute_plan takes only plan_id | `crates/app/tests/ipc_allowlist.rs` | `execute_plan_takes_only_the_plan_id_and_there_is_no_resend` | contract | covered |
+| run-command/3.1 | Review screen has no input and no dialog, Execute sends only the id | `ui/src/components/commands/Commands.test.tsx` | `Execute sends only the plan id, opens no dialog and moves focus to the monitor heading` | ui | covered |
+| run-command/3.2 | One call in every production and count cell | `crates/core/src/services/remote_exec_tests.rs` | `one_press_runs_the_plan_in_every_cell_of_the_matrix` | unit | covered |
+| run-command/3.2 | same, app boundary | `crates/app/tests/exec_commands.rs` | `one_execute_call_runs_the_plan_in_every_production_and_target_count_cell` | integration | covered |
+| run-command/3.3 | Account re-check before send | `crates/core/src/services/remote_exec_tests.rs` | `account_change_before_send_voids_the_plan` | unit | covered |
+| run-command/3.4 | Target set re-resolved, changed set voids the plan | `crates/core/src/services/remote_exec_tests.rs` | `changed_target_set_voids_the_plan; an_excluded_node_that_comes_online_also_voids_the_plan` | unit | covered |
+| run-command/3.5 | Audit intent fails closed | `crates/core/src/services/remote_exec_tests.rs` | `audit_intent_fails_closed` | unit | covered |
+| run-command/3.6 | One attempt, outcome unknown | `crates/core/src/services/remote_exec_tests.rs` | `network_error_is_one_attempt_and_outcome_unknown; definite_send_errors_are_reported_with_one_attempt` | unit | covered |
+| run-command/3.6 | Search offered, no resend, UI | `ui/src/components/commands/Commands.test.tsx` | `outcome unknown offers a search and no resend` | ui | covered |
+| run-command/3.7 | Request equals the plan | `crates/core/src/services/remote_exec_tests.rs` | `request_sent_equals_the_stored_plan` | unit | covered |
+| run-command/3.7 | Adapter sends the designed fields only | `crates/aws/tests/run_command.rs` | `send_command_sends_the_designed_fields_and_nothing_else` | adapter | covered |
+| run-command/3.8 | Stale generation still audited | `crates/core/src/services/remote_exec_tests.rs` | `stale_generation_after_send_still_audits_the_command_id` | unit | covered |
+| run-command/3.9 | Double press sends once | `crates/core/src/services/remote_exec_tests.rs` | `double_press_sends_once` | unit | covered |
+| run-command/3.9 | Double click, UI | `ui/src/components/commands/Commands.test.tsx` | `a double click runs one execute call` | ui | covered |
+| run-command/4.1 | Poll schedule | `crates/core/src/domain/remote_exec.rs` | `poll_delays_grow_and_never_drop_below_three` | unit | covered |
+| run-command/4.1 | Poll schedule in the service | `crates/core/src/services/remote_exec_tests.rs` | `poll_schedule_never_goes_below_three_seconds` | unit | covered |
+| run-command/4.2 | 2 calls per poll, 6 with endless pages, InvalidCommandId | `crates/core/src/services/remote_exec_tests.rs` | `one_poll_costs_two_calls_or_six_with_endless_pages; invalid_command_id_stops_the_monitor` | unit | covered |
+| run-command/4.3 | Status classification table | `crates/core/src/domain/remote_exec.rs` | `status_table` | unit | covered |
+| run-command/4.4 | Terminal ends the monitor, counters from invocation statuses | `crates/core/src/services/remote_exec_tests.rs` | `terminal_state_ends_the_monitor_and_audits_once; a_running_node_keeps_the_run_monitoring; counters_come_from_the_invocation_statuses` | unit | covered |
+| run-command/4.4 | Monitoring stopped text and counters, UI | `ui/src/components/commands/Commands.test.tsx` | `Stop monitoring says the command may still run and never says timed out; shows AWS strings verbatim next to the chip and the counters` | ui | covered |
+| run-command/4.5 | Output on demand, cut at 24,000 and 8,000 | `crates/core/src/services/remote_exec_tests.rs` | `output_is_on_demand_cut_and_validated` | unit | covered |
+| run-command/4.5 | Cut notice | `crates/core/src/domain/remote_exec.rs` | `cut_reports_the_limit` | unit | covered |
+| run-command/4.6 | InvocationDoesNotExist window | `crates/core/src/services/remote_exec_tests.rs` | `invocation_not_visible_yet_then_an_error` | unit | covered |
+| run-command/4.6 | Not visible yet, UI | `ui/src/components/commands/Commands.test.tsx` | `a node that is not visible yet cannot open output` | ui | covered |
+| run-command/4.7 | Denied read keeps the command ID and data | `crates/core/src/services/remote_exec_tests.rs` | `denied_read_keeps_command_id_and_data` | unit | covered |
+| run-command/4.7 | Denied read, UI | `ui/src/components/commands/Commands.test.tsx` | `a denied read keeps the other nodes and shows the action` | ui | covered |
+| run-command/4.8 | Context change stops polling, no cancel | `crates/core/src/services/remote_exec_tests.rs` | `context_change_stops_monitoring_and_never_cancels` | unit | covered |
+| run-command/5.1 | Cancel only for own run and targets | `crates/core/src/services/remote_exec_tests.rs` | `cancel_validates_targets_and_fails_closed` | unit | covered |
+| run-command/5.1 | Adapter refuses bad input | `crates/aws/tests/run_command.rs` | `cancel_refuses_bad_input_before_any_call` | adapter | covered |
+| run-command/5.2 | Cancel is a request, state CancelRequested | `crates/core/src/services/remote_exec_tests.rs` | `cancel_is_a_request_and_works_with_mode_off` | unit | covered |
+| run-command/5.2 | Fixed cancel text, UI | `ui/src/components/commands/Commands.test.tsx` | `cancel is one click, shows the request state and the fixed text` | ui | covered |
+| run-command/5.3 | Cancel works with mode off | `crates/core/src/services/remote_exec_tests.rs` | `cancel_is_a_request_and_works_with_mode_off` | unit | covered |
+| run-command/5.4 | Cancel audit fails closed | `crates/core/src/services/remote_exec_tests.rs` | `cancel_validates_targets_and_fails_closed` | unit | covered |
+| run-command/5.5 | App never cancels by itself | `crates/core/src/services/remote_exec_tests.rs` | `the_app_never_cancels_by_itself` | unit | covered |
+| run-command/5.6 | Cancel error is not confirmed | `crates/core/src/services/remote_exec_tests.rs` | `cancel_error_is_not_confirmed_and_state_is_unchanged` | unit | covered |
+| run-command/5.6 | same, UI | `ui/src/components/commands/Commands.test.tsx` | `Cancel not confirmed` | ui | covered |
+| run-command/6.1 | Search pages and matches the Comment | `crates/core/src/services/remote_exec_tests.rs` | `find_command_pages_and_matches_the_comment; find_command_is_only_for_unknown_outcomes` | unit | covered |
+| run-command/6.2 | Found continues, not found keeps the outcome | `crates/core/src/services/remote_exec_tests.rs` | `find_command_pages_and_matches_the_comment` | unit | covered |
+| run-command/6.3 | No resend command | `crates/app/tests/ipc_allowlist.rs` | `execute_plan_takes_only_the_plan_id_and_there_is_no_resend` | contract | covered |
+| run-command/7.1 | Six audit actions, no values | `crates/core/src/services/remote_exec_tests.rs` | `full_flow_writes_the_six_records_and_the_chain_verifies` | unit | covered |
+| run-command/7.2 | execution_finished once | `crates/core/src/services/remote_exec_tests.rs` | `terminal_state_ends_the_monitor_and_audits_once` | unit | covered |
+| run-command/7.3 | Chain verifies after full flow, unknown outcome and cancel | `crates/core/src/services/remote_exec_tests.rs` | `full_flow_writes_the_six_records_and_the_chain_verifies; unknown_outcome_and_cancel_keep_the_chain_valid` | unit | covered |
+| run-command/7.4 | Canary in six sinks | `crates/core/src/services/remote_exec_tests.rs` | `canary_secrets_reach_no_sink` | canary | covered |
+| run-command/7.4 | Canary at the app boundary | `crates/app/tests/exec_commands.rs` | `canary_secrets_in_script_and_output_reach_no_payload_and_no_file` | canary | covered |
+| run-command/7.4 | Canary in SDK error text | `crates/aws/tests/run_command.rs` | `error_text_with_a_key_canary_is_redacted` | canary | covered |
+| run-command/7.5 | No script or output on disk | `crates/app/tests/exec_commands.rs` | `canary_secrets_in_script_and_output_reach_no_payload_and_no_file` | canary | covered |
+| run-command/8.1 | Fixed command list and registration | `crates/app/tests/ipc_allowlist.rs` | `the_command_list_is_the_fixed_one; the_registered_handlers_are_exactly_the_list; every_tauri_command_function_is_in_the_list` | contract | covered |
+| run-command/8.2 | One rejecting case per row | `crates/app/tests/exec_commands.rs` | `every_validation_row_is_rejected_at_the_boundary_without_an_aws_call` | integration | covered |
+| run-command/8.4 | Capability lists only the allowed commands, strict CSP | `crates/app/tests/ipc_allowlist.rs` | `the_capability_grants_only_core_defaults_and_the_listed_commands; the_csp_and_window_settings_are_strict` | contract | covered |
+| run-command/8.5 | Access confirmation unchanged | `crates/app/tests/commands.rs` | `production_needs_a_button_press_and_a_token_works_once; more_than_three_nodes_needs_a_button_naming_the_count` | integration | covered |
+| run-command/9.1 | Policy equals SDK calls | `scripts/policy-matches-code.test.mjs` | `Run Command: policy actions equal the SDK calls and RUN_COMMAND_ACTIONS (0 extra, 0 missing)` | script | covered |
+| run-command/9.1 | Six actions listed | `crates/aws/tests/run_command.rs` | `actions_list_has_the_six_run_command_calls` | adapter | covered |
+| run-command/9.2 | One attempt for send and cancel, 3 for reads | `crates/aws/tests/run_command.rs` | `send_command_is_never_retried; cancel_sends_the_command_id_with_or_without_nodes_and_never_retries; reads_retry_up_to_three_attempts` | adapter | covered |
+| run-command/9.3 | Error table, one row per code | `crates/aws/tests/run_command.rs` | `error_codes_map_per_contract_section_9; access_denied_keeps_the_action_for_each_call` | adapter | covered |
+| run-command/9.4 | Endpoint scan and secret scan | `scripts/scan-aws-endpoints.test.mjs` | `flags a non-allowlisted endpoint and ignores node_modules` | script | covered |
+| run-command/9.4 | Secret scan over the repository | `scripts/scan-secrets.test.mjs` | `the repository is clean` | script | covered |
+| run-command/10.1 | Mode state in text, form disabled with the reason | `ui/src/components/commands/Commands.test.tsx` | `is shown in text, off by default, and the plan form is disabled with the reason` | ui | covered |
+| run-command/10.2 | Review: PRODUCTION label, one Execute, focus on heading | `ui/src/components/commands/Commands.test.tsx` | `shows every plan field, one Execute button, focus on the heading, no inputs or dialogs; production: shows the PRODUCTION text label and the 5 minute note` | ui | covered |
+| run-command/10.3 | Hostile text renders as text | `ui/src/components/commands/Commands.test.tsx` | `output is text only: markup and a hostile node name create no element` | ui | covered |
+| run-command/10.4 | Live region announcements | `ui/src/components/commands/Commands.test.tsx` | `announces the plan in the polite live region; polls on the schedule the backend returned and announces a finished node` | ui | covered |
+| run-command/10.5 | Token contrast of the Commands classes | `ui/src/tokens.test.ts` | `Commands classes` | ui | covered |
+| run-command/10.6 | Demo flow without network | `tests/e2e/scenarios.mjs` | `e2e_run_command_demo` | e2e | covered |
+| run-command/10.7 | Denied action shown, form editable | `ui/src/components/commands/Commands.test.tsx` | `shows a denied action and keeps the form editable (10.7)` | ui | covered |
+| run-command/11.1 | CI keeps every earlier gate | `scripts/ci-gates.test.mjs` | `ci_keeps_all_pre_existing_gates` | script | covered |
+| run-command/11.2 | CI matrix has three operating systems | `scripts/ci-gates.test.mjs` | `ci_matrix_has_three_operating_systems` | script | covered |
+| run-command/8.3 | Generated types equal the committed files: regenerate and diff | - | - | manual | blocked by manual checklist (m8-checklist.md: Criteria without an automated test) |
+| run-command/9.5 | IAM review against the SAR by an independent reviewer | - | - | manual | blocked by manual checklist (m8-checklist.md: Criteria without an automated test) |
+| run-command/11.3 | New dependency or SDK feature named in the PR | - | - | manual | blocked by manual checklist (m8-checklist.md: Criteria without an automated test) |
+| run-command/11.4 | Checklist exists and README makes no real-account claim | - | - | manual | blocked by manual checklist (m8-checklist.md: Criteria without an automated test) |
+
+### 4.1 Gaps in part or in full
+
+Four criteria have no automated test (rows locked by manual checklist). Six more are covered in part: 9.2 (attempt counts are tested, the 20 s timeout is not), 8.4 (strict CSP and capability tests, no diff against main), 10.4 (names and live regions tested, no accessibility engine), 10.5 (token contrast tested, no 900 px assertion for the review), 11.1 (the CI gate list is tested, not the results) and 11.2 (the matrix is tested, the green runs are checked with gh). Each is in docs/release/m8-checklist.md, section Criteria without an automated test.
