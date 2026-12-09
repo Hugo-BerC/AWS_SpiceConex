@@ -88,7 +88,9 @@ function checkAgents() {
     if (!d.description) err(file, 'description required');
     if (!Array.isArray(d.tools) || d.tools.length === 0) err(file, 'tools must be a non-empty list of tags');
     else for (const t of d.tools) if (!TAGS.has(t)) err(file, `invalid tool tag ${t}`);
-    if (d.includeMcpJson !== false || d.includePowers !== false) err(file, 'includeMcpJson and includePowers must be false');
+    // includeMcpJson may be true only for the two agents that load the read-only AWS documentation MCP (.kiro/AGENTS.md section 6).
+    const MCP_OK = new Set(['aws-ssm-specialist', 'security-reviewer']);
+    if ((d.includeMcpJson !== false && !(MCP_OK.has(d.name) && d.includeMcpJson === true)) || d.includePowers !== false) err(file, 'includePowers must be false, and includeMcpJson must be false except for the docs-MCP agents');
     const res = Array.isArray(d.resources) ? d.resources : [];
     let skillCount = 0;
     for (const r of res) {

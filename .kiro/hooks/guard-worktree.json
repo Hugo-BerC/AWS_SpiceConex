@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Guard main checkout",
+      "description": "While a workflow marker .agents/tasks/<task>/active-worktree exists, blocks file-write tools and file-writing shell commands that target the main checkout outside .worktrees/** and .agents/tasks/**. Allows everything when no marker exists. Exit 2 blocks.",
+      "trigger": "PreToolUse",
+      "matcher": ".*",
+      "action": {
+        "type": "command",
+        "command": "node .kiro/hooks/scripts/guard-worktree.mjs"
+      },
+      "timeout": 5
+    }
+  ]
+}
