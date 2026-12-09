@@ -198,7 +198,7 @@ fn plan_connectivity_has_no_script_or_document_parameter() {
             .unwrap();
     for name in ["plan_connectivity_check", "get_connectivity_result"] {
         let at = src.find(&format!("pub async fn {name}(")).unwrap();
-        let sig = &src[at..at + src[at..].find("{\n").unwrap()];
+        let sig = &src[at..at + src[at..].find('{').unwrap()];
         for forbidden in ["commands", "script", "document", "parameters"] {
             assert!(!sig.contains(forbidden), "{name} has {forbidden}: {sig}");
         }

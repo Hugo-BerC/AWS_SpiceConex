@@ -21,7 +21,17 @@ fn find_sh() -> Option<PathBuf> {
     if let Some(p) = std::env::var_os("SPICECONEX_TEST_SH") {
         candidates.push(PathBuf::from(p));
     }
-    candidates.push(PathBuf::from("sh"));
+    // Resolve `sh` to an absolute path: the tests run it with a PATH that holds only the stubs.
+    if let Some(paths) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&paths) {
+            for name in ["sh", "sh.exe"] {
+                let p = dir.join(name);
+                if p.is_file() {
+                    candidates.push(p);
+                }
+            }
+        }
+    }
     candidates.push(PathBuf::from(r"C:\Program Files\Git\usr\bin\sh.exe"));
     candidates.into_iter().find(|c| {
         Command::new(c)
