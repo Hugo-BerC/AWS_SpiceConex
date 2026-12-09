@@ -37,7 +37,7 @@ Verdicts: **NEXT** (plan after MVP), **LATER** (worth doing if the gate is met),
 ### B1 Run Command with execute mode
 Value: fleet-wide one-off diagnostics from the same context as sessions. Frequency: weekly for many teams. Native alternative: console Run Command and CLI. The value is context continuity and safety, not new capability.
 Design constraints, all from the legacy analysis (E1 to E7):
-- Execute mode is a visible per-context switch that expires (for example 15 minutes) and is off by default. Production-marked contexts require typed confirmation.
+- Execute mode is a visible per-context switch that expires (for example 15 minutes) and is off by default. Production-marked contexts require typed confirmation (superseded by ADR-0014: one Execute button, no typed text).
 - Targets: explicit instance IDs (the `SendCommand` limit is 50 IDs) or tags (`Targets`, up to 5 keys), with a resolved-target preview before sending. Verify the limits against the current API reference when implementing.
 - One `SendCommand` per operation. Never resend after an ambiguous result. Refresh credentials and keep the command ID.
 - Poll with `ListCommandInvocations` for the command. Distinguish local tracking timeout from remote status. Never auto-cancel.
