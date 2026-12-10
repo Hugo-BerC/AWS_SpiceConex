@@ -348,7 +348,7 @@ Resolved in B2 phase 2 (task 16): every row names a test that exists. 3.7 is a m
 | connectivity-preset/7.2 | The ADR rule is testable: a preset registry test asserts every preset has a pinned script hash, a data-line... | `crates/core/src/domain/connectivity_tests.rs` | `preset_registry_entries_have_hash_validators_and_no_free_text` | unit | covered |
 
 ## 6. Node diagnostics spec (B3, .kiro/specs/node-diagnostics/requirements.md)
-Rows are keyed `node-diagnostics/<id>`. Test names are copied from source. Criterion 6.2 asks for an axe test and the repository has no axe dependency in `ui/`, so the row names the keyboard, `aria-expanded` and region tests that exist (a gap for the review step). Criterion 9.5 is closed by the security review report, which a later step writes.
+Rows are keyed `node-diagnostics/<id>`. Test names are copied from source. Criterion 6.2 asks for an axe test and the repository has no axe dependency in `ui/`, so the row names the keyboard, `aria-expanded` and region tests that exist (a gap for the review step). Criterion 9.5 is closed by `docs/reviews/b3-diagnostics-security.md` (VERDICT: APPROVED). Criterion 6.2 was amended to the aria and keyboard assertions (axe test in backlog B77).
 
 | Key | Criterion | Test file | Test names | Level | Status |
 |---|---|---|---|---|---|
@@ -409,4 +409,4 @@ Rows are keyed `node-diagnostics/<id>`. Test names are copied from source. Crite
 | node-diagnostics/9.2 | Backlog B3 done, B3b LATER, F13 updated | `crates/app/tests/diagnose_docs.rs` | `backlog_marks_b3_done_and_b3b_later_and_scope_updates_f13` | integration | covered |
 | node-diagnostics/9.3 | The map covers every criterion and the checker exits 0 | `scripts/check-criteria-map.test.mjs` | `accepts a good map and an open gap without --final` | script | covered |
 | node-diagnostics/9.4 | Gates stay in CI, no new dependency | `scripts/ci-gates.test.mjs` | `ci_keeps_all_pre_existing_gates` | script | covered |
-| node-diagnostics/9.5 | Security review report with a verdict, by a separate agent | - | - | manual | new test (layer F) |
+| node-diagnostics/9.5 | Security review report with a verdict, by a separate agent | `docs/reviews/b3-diagnostics-security.md` | VERDICT: APPROVED | manual | covered |
