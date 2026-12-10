@@ -1,0 +1,91 @@
+# Tasks: Node reachability diagnostics (backlog B3)
+Owner agents are defined in `docs/13-agent-and-skill-design.md`. Every task ends with a commit that records the check run. Requirement IDs refer to `requirements.md`. Stop conditions are in `design.md` section 12. The author of a task never reviews it (task 14).
+- [x] 1. Spec
+  - Files: .kiro/specs/node-diagnostics/
+  - Owner: architect
+  - Done when: `node .kiro/hooks/scripts/validate-kiro-config.mjs --all` exits 0
+  - _Requirements: 8.2_
+- [ ] 2. Confirm AWS fields and links
+  - Files: docs/aws/b3-node-diagnostics.md, docs/release/ (owner checklist, new "B3 sandbox checks" heading)
+  - Owner: aws-ssm-specialist
+  - Done when: the file records, from the API reference pages read with the AWS documentation tool, that `IamInstanceProfile`, `StateTransitionReason`, `LaunchTime` (EC2 `Instance`) and `LastPingDateTime`, `PlatformType` (SSM `InstanceInformation`) exist, with URLs and read date; each of the 3 or 4 documentation links of design section 4 is read and kept or dropped; unverified items are listed in the checklist heading for requirement 8.3; a stop is raised if any field needs a new request parameter, operation or IAM action
+  - _Requirements: 1.2, 3.4, 8.3_
+  - Depends on: 1
+- [ ] 3. Core domain: evidence types and rules
+  - Files: crates/core/src/domain/fleet_inputs.rs, crates/core/src/domain/node.rs, crates/core/src/domain/fleet.rs, crates/core/src/domain/diagnose.rs, crates/core/src/domain/diagnose_tests.rs, crates/core/src/domain/mod.rs
+  - Owner: rust-backend
+  - Done when: `cargo test -p core --features fakes diagnose` passes the 30-row table test, the boundary tests for agent versions, the closed-table and wording scans, the order test, the headline tests, the `not_checked` pin and the 1,000-case no-panic property test; `cargo test -p core` (existing fleet and join tests) still passes; `cargo clippy -p core -- -D warnings` is clean
+  - _Requirements: 1.6, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 2.10, 2.11, 2.12, 2.13, 3.1, 3.2, 3.3, 3.4_
+  - Depends on: 2
+- [ ] 4. Fleet service: keep evidence, diagnose, generation rules
+  - Files: crates/core/src/services/fleet.rs, crates/core/src/services/tests.rs, crates/core/src/fakes/aws.rs
+  - Owner: rust-backend
+  - Done when: `cargo test -p core --features fakes fleet` passes the tests for 0 AWS calls over 20 diagnoses, evidence dropped after a generation bump, `loaded_at` set, and the `set_ssm_denied` and `set_ec2_denied` fakes
+  - _Requirements: 1.1, 1.5, 1.6, 7.2_
+  - Depends on: 3
+- [ ] 5. AWS adapter: map the extra fields
+  - Files: crates/aws/src/sdk.rs, crates/aws/tests/ (replay fixtures for the two operations)
+  - Owner: rust-backend
+  - Done when: `cargo test -p aws` passes the 4 replay tests (fields present and absent, per adapter), `node --test scripts/policy-matches-code.test.mjs` and `node scripts/check-policies.mjs` pass with no edit to either file or to `policies/`, and the source scan for `GetConnectionStatus`, `GetServiceSetting` and `DescribeVpcEndpoints` finds 0 code uses
+  - _Requirements: 1.2, 1.3, 1.4, 8.1_
+  - Depends on: 3
+- [ ] 6. IPC command, DTOs and generated types
+  - Files: crates/app/src/dto.rs, crates/app/src/api.rs, crates/app/src/commands.rs, crates/app/src/state.rs, crates/app/src/command_names.rs, crates/app/capabilities/default.json, crates/app/tests/diagnose_commands.rs, crates/app/tests/ipc_allowlist.rs, ui/src/generated/
+  - Owner: rust-backend
+  - Done when: `cargo test -p app` passes the 9 rejected-input tests, the 2 accepted-input tests, "Load the fleet first", the shared-validator test, the Inspect-class tests (no audit write, read-only and production contexts) and the allowlist test with 29 names; regenerating the types leaves `git diff --exit-code ui/src/generated` clean after the commit
+  - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 5.1, 5.4_
+  - Depends on: 4
+- [ ] 7. Redaction and canary tests
+  - Files: crates/app/tests/canary_b3.rs, crates/app/tests/common/, crates/app/src/dto.rs
+  - Owner: qa-engineer
+  - Done when: `cargo test -p app canary_b3` passes the 4 redaction tests of 5.1 and the canary test of 5.2 (0 occurrences in the DTO JSON, the diagnostic log and the audit directory), and the existing `canary*.rs` tests still pass
+  - _Requirements: 5.1, 5.2, 5.4_
+  - Depends on: 6
+- [ ] 8. UI: Diagnosis component, inspector section, row expansion
+  - Files: ui/src/components/Diagnosis.tsx, ui/src/components/Diagnosis.test.tsx, ui/src/components/Fleet.tsx, ui/src/api.ts, ui/src/styles.css, ui/src/test-utils.ts
+  - Owner: desktop-ui
+  - Done when: `npm test` in `ui/` passes the tests for section visibility (Ready, NotReady, Unknown), row expansion at 1200 px and 1600 px with keyboard operation, chips with words, the 8 findings and 7 not-checked items, headline and data age, one fetch per open, loading and error and retry states, closing on fleet reload, hostile text (2 assertions), the link rule (no `window.open`), and the axe test with 0 violations; `npm run lint` and `npm run typecheck` pass
+  - _Requirements: 5.3, 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.10_
+  - Depends on: 6
+- [ ] 9. UI: four looks and safety cues
+  - Files: ui/src/themes.css, ui/src/tokens.css (only if a token is missing), ui/src/themes.test.tsx, ui/src/tokens.test.ts
+  - Owner: desktop-ui
+  - Done when: `npm test` passes the 4 look cases (Standard light, Standard dark, `grid`, `grid-glow`) with the section, 4 status chips with text, and the PRODUCTION banner, read-only banner and context bar present while the panel is open, the hostile-text case in every theme, `tokens.test.ts` unchanged and passing, the existing CSP test and `freezePrototype` tests unchanged and passing, and `git diff` on `tauri.conf.json` is empty
+  - _Requirements: 6.7, 6.8, 6.9_
+  - Depends on: 8
+- [ ] 10. Demo mode scenarios and e2e
+  - Files: crates/core/src/fakes/aws.rs, crates/app/src/demo.rs, crates/app/tests/demo_mode.rs, the e2e driver test file named in ADR-0012
+  - Owner: qa-engineer
+  - Done when: `cargo test -p app demo` passes the 8 scenario assertions and the SSM-denied variant, `node scripts/check-demo-no-network.mjs` (or the script the demo tests name) passes, existing demo tests keep their node counts, and the e2e test passes or is skipped with the explicit driver-missing message
+  - _Requirements: 7.1, 7.2, 7.3, 7.4_
+  - Depends on: 6, 8
+- [ ] 11. Docs, troubleshooting and backlog
+  - Files: docs/19-user-guide.md, docs/20-troubleshooting.md, docs/08-backlog.md, docs/06-functional-scope.md, docs/17-roadmap.md
+  - Owner: architect
+  - Done when: `node .kiro/hooks/scripts/validate-kiro-config.mjs --all` and `node scripts/scan-docs-hygiene.mjs` exit 0; the user guide section lists the 8 checks, the 4 statuses and the 7 not-checked items; every message code appears in the troubleshooting file (docs test); B3 is marked done with the decisions D1 to D6 in one paragraph; B3b is added as LATER with its IAM actions (`ssm:GetServiceSetting`, `ec2:DescribeVpcEndpoints`, optional `ssm:GetConnectionStatus`), resources, the `AccessDenied` degradation rule and its gate
+  - _Requirements: 8.2, 9.1, 9.2_
+  - Depends on: 8
+- [ ] 12. Map every acceptance criterion to a named test
+  - Files: docs/reviews/m5-criteria-map.md (or the file `scripts/check-criteria-map.mjs` reads), scripts/ if the checker needs the new spec path
+  - Owner: qa-engineer
+  - Done when: `node scripts/check-criteria-map.mjs` exits 0 with the 55 criteria of this spec mapped to test names copied from source
+  - _Requirements: 9.3_
+  - Depends on: 3, 4, 5, 6, 7, 8, 9, 10
+- [ ] 13. Full gates
+  - Files: none
+  - Owner: release-devsecops
+  - Done when: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo deny check`, `npm ci --ignore-scripts && npm run lint && npm run typecheck && npm test` in `ui/`, and all `node scripts/*.test.mjs` pass; `git diff --stat origin/main -- policies Cargo.lock ui/package-lock.json crates/app/tauri.conf.json` lists 0 files
+  - _Requirements: 6.9, 8.1, 9.4_
+  - Depends on: 12
+- [ ] 14. Security review and code review (separate agents, not the author)
+  - Files: docs/reviews/b3-diagnostics-security.md
+  - Owner: security-reviewer
+  - Done when: the report exists with a verdict line, covering redaction of the evidence path, wording honesty, the allowlist change, the absence of new AWS calls and the unchanged controls (CSP, freezePrototype, xterm plugin hook, capabilities, audit-first, execute mode, plan expiry, single-attempt send); blocking findings are fixed, the rest go to the backlog
+  - _Requirements: 9.5_
+  - Depends on: 13
+- [ ] 15. Owner checklist for sandbox checks
+  - Files: docs/release/ (the B3 heading created in task 2)
+  - Owner: orchestrator
+  - Done when: the heading lists the 5 sandbox checks of 8.3 with the expected observation for each, and the owner is told they do not block the merge
+  - _Requirements: 8.3_
+  - Depends on: 14
