@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { vi } from 'vitest';
 import type { CommandRunDto } from './generated/CommandRunDto';
 import type { ContextDto } from './generated/ContextDto';
+import type { DiagnosisDto } from './generated/DiagnosisDto';
 import type { FleetDto } from './generated/FleetDto';
 import type { NodeDto } from './generated/NodeDto';
 import type { PlanDto } from './generated/PlanDto';
@@ -55,6 +56,41 @@ export const fleet = (generation: number, rows: NodeDto[]): FleetDto => ({
   warnings: [],
 });
 
+export const DIAGNOSIS_CHECKS = [
+  'ssm_read',
+  'managed_listing',
+  'ec2_state',
+  'ping',
+  'agent_version',
+  'instance_profile',
+  'hybrid_scope',
+  'start_permission',
+] as const;
+const DIAGNOSIS_STATUSES = ['Clear', 'Problem', 'Unknown', 'Note'] as const;
+
+/** A diagnosis with the 8 findings (every status word at least once) and the 7 not-checked items. */
+export const diagnosis = (nodeId: string, over: Partial<DiagnosisDto> = {}): DiagnosisDto => ({
+  node_id: nodeId,
+  loaded_at: '2026-12-10 09:30',
+  headline: { kind: 'ProblemsFound', problems: 2, message: '2 problems found in the loaded data.' },
+  findings: DIAGNOSIS_CHECKS.map((check, i) => {
+    const status = DIAGNOSIS_STATUSES[i % DIAGNOSIS_STATUSES.length] ?? 'Note';
+    return {
+      check,
+      status,
+      code: `code_${check}`,
+      message: `Message for ${check}.`,
+      why_unknown: status === 'Unknown' ? `Why ${check} is unknown.` : null,
+      evidence: [{ label: `label_${check}`, value: `value_${check}` }],
+      link:
+        check === 'ping'
+          ? 'https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-troubleshooting.html'
+          : null,
+    };
+  }),
+  not_checked: Array.from({ length: 7 }, (_, i) => `Not checked item ${i + 1}`),
+  ...over,
+});
 export const run = (over: Partial<RunDto> = {}): RunDto => ({
   run_id: 's-run-1',
   kind: 'session',

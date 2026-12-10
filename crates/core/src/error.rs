@@ -26,6 +26,7 @@ pub enum ErrorKind {
     PlanNotFound,
     PlanExpired,
     TargetsChanged,
+    NotFound,
     OutcomeUnknown,
 }
 
@@ -137,6 +138,10 @@ impl AppError {
         Self::new(ErrorKind::StoreError, "Storage error", detail, true)
     }
 
+    /// The thing asked for belongs to an older generation or no longer exists.
+    pub fn not_found(user_message: &str) -> Self {
+        Self::new(ErrorKind::NotFound, user_message, "", true)
+    }
     pub fn unsupported(user_message: &str) -> Self {
         Self::new(ErrorKind::Unsupported, user_message, "", true)
     }

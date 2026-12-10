@@ -1,6 +1,9 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { DiagnosisDto } from '../generated/DiagnosisDto';
 import type { FleetDto } from '../generated/FleetDto';
 import type { NodeDto } from '../generated/NodeDto';
+import { toAppError } from '../api';
+import { Diagnosis, type DiagState } from './Diagnosis';
 import { readinessState, StateChip } from './StateChip';
 
 interface Props {
@@ -8,6 +11,7 @@ interface Props {
   selection: string[];
   blockedReason: string | null;
   onSelect: (ids: string[]) => void;
+  onDiagnose: (nodeId: string) => Promise<DiagnosisDto>;
   onLoad: (refresh: boolean) => void;
   onOpenSessions: () => void;
 }
@@ -46,7 +50,7 @@ function Meter({ ready, total }: { ready: number; total: number }) {
 /** Details of the focused node, in reading order. Empty fields are left out. Every value is a text
  * child, so AWS-supplied strings never become markup. The panel repeats table data, so it is hidden
  * from assistive technology. */
-function Inspector({ node }: { node: NodeDto | null }) {
+function Inspector({ node, diagnosis }: { node: NodeDto | null; diagnosis: DiagState | null }) {
   if (node === null) {
     return (
       <aside className="inspector" aria-hidden="true">
@@ -95,6 +99,9 @@ function Inspector({ node }: { node: NodeDto | null }) {
           </>
         )}
       </dl>
+      {node.readiness !== 'Ready' && (
+        <Diagnosis nodeId={node.id} state={diagnosis} interactive={false} />
+      )}
     </aside>
   );
 }
@@ -104,12 +111,51 @@ export function Fleet({
   selection,
   blockedReason,
   onSelect,
+  onDiagnose,
   onLoad,
   onOpenSessions,
 }: Props) {
   const [query, setQuery] = useState('');
   const [focusId, setFocusId] = useState<string | null>(null);
   const wide = useWide();
+  // One diagnosis at a time, fetched only when the user opens it. A fleet reload closes it and a
+  // late answer for an older load is ignored (requirements 6.5 and 6.6).
+  const [opened, setOpened] = useState<{
+    id: string;
+    state: DiagState;
+    loadedFleet: FleetDto | null;
+  } | null>(null);
+  const currentFleet = useRef(fleet);
+  useEffect(() => {
+    currentFleet.current = fleet;
+  }, [fleet]);
+  // Closed by derivation: an answer that belongs to an earlier fleet load is not shown.
+  const open = opened !== null && opened.loadedFleet === fleet ? opened : null;
+  const fetchDiagnosis = useCallback(
+    (id: string) => {
+      const loadedFleet = currentFleet.current;
+      const stale = () => currentFleet.current !== loadedFleet;
+      setOpened({ id, state: { status: 'loading' }, loadedFleet });
+      onDiagnose(id).then(
+        (data) => {
+          if (!stale()) setOpened({ id, state: { status: 'ready', data }, loadedFleet });
+        },
+        (e: unknown) => {
+          if (!stale())
+            setOpened({
+              id,
+              state: { status: 'error', message: toAppError(e).user_message },
+              loadedFleet,
+            });
+        },
+      );
+    },
+    [onDiagnose],
+  );
+  const toggleDiagnosis = (id: string) => {
+    if (open?.id === id) setOpened(null);
+    else fetchDiagnosis(id);
+  };
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     const all = fleet?.rows ?? [];
@@ -184,47 +230,78 @@ export function Fleet({
             </thead>
             <tbody>
               {rows.map((r) => (
-                <tr
-                  key={r.id}
-                  className={selection.includes(r.id) ? 'selected' : undefined}
-                  onClick={() => setFocusId(r.id)}
-                >
-                  <td className="select-cell">
-                    <label className="cell-check">
-                      <input
-                        type="checkbox"
-                        aria-label={`Select ${r.id}`}
-                        checked={selection.includes(r.id)}
-                        onChange={() => toggle(r.id)}
-                      />
-                    </label>
-                  </td>
-                  <td>{r.name ?? ''}</td>
-                  <td className="id">{r.id}</td>
-                  <td>
-                    <StateChip state={readinessState(r)}>
-                      {r.readiness}
-                      {r.not_ready_cause !== null && `: ${r.not_ready_cause}`}
-                      {!r.managed && ' (not managed)'}
-                    </StateChip>
-                  </td>
-                  <td>{r.platform ?? ''}</td>
-                  <td className="mono">{r.ip_address ?? ''}</td>
-                  <td>
-                    {Object.entries(r.tags)
-                      .filter(([k, v]) => !(k === 'Name' && v === r.name))
-                      .map(([k, v]) => (
-                        <span key={k} className="tag">
-                          {k}={v}{' '}
-                        </span>
-                      ))}
-                  </td>
-                </tr>
+                <Fragment key={r.id}>
+                  <tr
+                    className={selection.includes(r.id) ? 'selected' : undefined}
+                    onClick={() => setFocusId(r.id)}
+                  >
+                    <td className="select-cell">
+                      <label className="cell-check">
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${r.id}`}
+                          checked={selection.includes(r.id)}
+                          onChange={() => toggle(r.id)}
+                        />
+                      </label>
+                    </td>
+                    <td>{r.name ?? ''}</td>
+                    <td className="id">{r.id}</td>
+                    <td>
+                      <StateChip state={readinessState(r)}>
+                        {r.readiness}
+                        {r.not_ready_cause !== null && `: ${r.not_ready_cause}`}
+                        {!r.managed && ' (not managed)'}
+                      </StateChip>
+                      {r.readiness !== 'Ready' && (
+                        <button
+                          type="button"
+                          className="diagnose-btn"
+                          aria-expanded={open?.id === r.id}
+                          aria-controls={open?.id === r.id ? `diagnosis-${r.id}` : undefined}
+                          onClick={() => toggleDiagnosis(r.id)}
+                        >
+                          Why not reachable?
+                        </button>
+                      )}
+                    </td>
+                    <td>{r.platform ?? ''}</td>
+                    <td className="mono">{r.ip_address ?? ''}</td>
+                    <td>
+                      {Object.entries(r.tags)
+                        .filter(([k, v]) => !(k === 'Name' && v === r.name))
+                        .map(([k, v]) => (
+                          <span key={k} className="tag">
+                            {k}={v}{' '}
+                          </span>
+                        ))}
+                    </td>
+                  </tr>
+                  {open?.id === r.id && (
+                    <tr className="diagnosis-row">
+                      <td colSpan={7}>
+                        <Diagnosis
+                          nodeId={r.id}
+                          panelId={`diagnosis-${r.id}`}
+                          state={open.state}
+                          interactive
+                          onRetry={() => fetchDiagnosis(r.id)}
+                          onRefreshFleet={() => onLoad(true)}
+                        />
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
               ))}
             </tbody>
           </table>
         </div>
-        {wide && <Inspector node={focused} />}
+        {wide && (
+          <Inspector
+            node={focused}
+            diagnosis={open !== null && open.id === focused?.id ? open.state : null}
+          />
+        )}
       </div>
     </section>
   );

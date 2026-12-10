@@ -8,6 +8,7 @@ import type { ConnectivityPlanRequest } from './generated/ConnectivityPlanReques
 import type { ConnectivityResultDto } from './generated/ConnectivityResultDto';
 import type { ContextDto } from './generated/ContextDto';
 import type { FavouriteDto } from './generated/FavouriteDto';
+import type { DiagnosisDto } from './generated/DiagnosisDto';
 import type { ExecModeDto } from './generated/ExecModeDto';
 import type { FleetDto } from './generated/FleetDto';
 import type { OpenResultDto } from './generated/OpenResultDto';
@@ -26,6 +27,8 @@ export const api = {
     invoke<ContextDto>('select_context', { profile, region }),
   signIn: (profile: string) => invoke<null>('sign_in', { profile }),
   loadFleet: (refresh: boolean) => invoke<FleetDto | null>('load_fleet', { refresh }),
+  // Inspect only: a pure function of the loaded fleet, no AWS call (node-diagnostics spec).
+  diagnoseNode: (nodeId: string) => invoke<DiagnosisDto>('diagnose_node', { node_id: nodeId }),
   openSession: (nodeIds: string[], reason: string | null) =>
     invoke<OpenResultDto>('open_session', { node_ids: nodeIds, reason }),
   openTunnel: (request: TunnelRequest) => invoke<OpenResultDto>('open_tunnel', { request }),

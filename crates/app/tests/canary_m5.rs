@@ -121,6 +121,7 @@ fn ec2(id: &str, name: &str, tags: &[(&str, &str)]) -> Ec2Instance {
         state: "running".to_owned(),
         private_ip: Some("10.0.0.5".to_owned()),
         tags: t,
+        ..Default::default()
     }
 }
 /// Plugin text: stdout and stderr of a plugin that exits early, for a tunnel and a session.
@@ -642,6 +643,7 @@ fn regression_node_dto_redacts_name_tag_key_and_tag_value() {
     let nodes = join(
         &[],
         &[ec2(&node(0), &format!("web {AKID}"), &[("k", &kv_leaky())])],
+        false,
     );
     let dto = app::dto::NodeDto::from(&nodes[0]);
     let json = serde_json::to_string(&dto).unwrap();

@@ -5,8 +5,8 @@ use crate::api::{Api, ApiResult, Tick};
 use crate::compose::SystemClock;
 use crate::connectivity_dto::{ConnectivityPlanRequest, ConnectivityResultDto};
 use crate::dto::{
-    AuditVerifyDto, ContextDto, FavouriteDto, FleetDto, OpenResultDto, PreflightDto, ProfileDto,
-    RunDto, SettingsDto, SettingsInput, TunnelRequest,
+    AuditVerifyDto, ContextDto, DiagnosisDto, FavouriteDto, FleetDto, OpenResultDto, PreflightDto,
+    ProfileDto, RunDto, SettingsDto, SettingsInput, TunnelRequest,
 };
 use crate::exec_dto::{CommandRunDto, ExecModeDto, OutputDto, PlanDto, PlanRequest};
 use auth::ExportCredentialsSource;
@@ -76,6 +76,9 @@ impl AppState {
     }
     pub async fn load_fleet(&self, refresh: bool) -> ApiResult<Option<FleetDto>> {
         each!(self, a => a.load_fleet(refresh).await)
+    }
+    pub fn diagnose_node(&self, node_id: &str) -> ApiResult<DiagnosisDto> {
+        each!(self, a => a.diagnose_node(node_id))
     }
     pub async fn open_session(
         &self,

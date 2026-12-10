@@ -5,6 +5,9 @@ pub mod connectivity;
 #[cfg(test)]
 mod connectivity_tests;
 pub mod context;
+pub mod diagnose;
+#[cfg(test)]
+mod diagnose_tests;
 pub mod fleet;
 pub mod fleet_inputs;
 pub mod node;

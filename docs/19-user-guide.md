@@ -67,6 +67,7 @@ The bar at the top is always visible. Row 1 shows profile, account ID (full), re
 - One toolbar row above the table holds **Load fleet**, **Search**, **Open N sessions** and the node count.
 - Tick **Select** boxes, then **Open N sessions**.
 - Names, tags and errors from AWS are shown as text only.
+- For a node that is not Ready, **Why not reachable?** shows which loaded facts are consistent with that (section 16).
 
 ## 6. Sessions
 
@@ -191,3 +192,38 @@ If the node has none of `nc`, `ncat` or bash with `/dev/tcp` (plus `timeout` and
 **Privacy.** The hosts and ports are sent to the node as a base64 text. Base64 is an encoding and gives no confidentiality: the hosts and ports can be read in the Systems Manager command history and in CloudTrail request data, and on the node in the agent's files. The app's audit log records only that a connectivity check was planned and run (the preset id `connectivity-linux-v1`, the node IDs, the command ID and a SHA-256 of the parameters). It records no host and no port.
 
 **Cost of a check.** Each check waits at most 5 seconds and checks run one after another on a node, so 20 checks can take up to 100 seconds per node. Raise the delivery timeout only if the command does not start in time.
+
+## 16. Why a node is not reachable
+For a node that is not Ready or is Unknown, the Fleet table shows a **Why not reachable?** button in the readiness cell. It opens a list of checks under the row. At 1500 px and wider the same list also appears in the inspector for the focused node. The button is the keyboard path: it reports expanded or collapsed, and works with Enter and Space.
+
+**The result is evidence, not a verdict.** The app reads no new data for this. It uses what the last fleet load returned (`ssm:DescribeInstanceInformation` and `ec2:DescribeInstances`), makes 0 AWS calls when you open the list and writes nothing to the audit log. A finding says that the loaded data is consistent with the node not being reachable. It never names a single cause. The panel states when the fleet was loaded, and ages are measured against that time. **Refresh fleet** reloads the fleet. The panel closes when the fleet reloads or the context changes.
+
+**The 8 checks**, always in this order. A check is absent for a node it does not apply to.
+
+| Check | What it looks at |
+|---|---|
+| `ssm_read` | Whether the managed node list was readable. If `ssm:DescribeInstanceInformation` was denied, readiness is Unknown and connecting stays possible |
+| `managed_listing` | Whether Systems Manager lists the node. A running EC2 instance that it does not list is a Problem |
+| `ec2_state` | The EC2 instance state. Anything other than `running` is a Problem, with the transition reason and launch time when AWS returned them. Not shown for hybrid `mi-` nodes |
+| `ping` | The SSM Agent ping status. `ConnectionLost` is a Problem with the last ping time and its age at load time. No threshold is applied. `Inactive` is Unknown, because AWS marks it as deprecated |
+| `agent_version` | The agent version against the tunnel minimums (3.0.222.0 for port forwarding, 3.1.1374.0 for remote-host mode). No minimum is checked for shell sessions |
+| `instance_profile` | For a running EC2 instance that is not managed: whether an instance profile is attached. It does not read what the role allows |
+| `hybrid_scope` | For a `mi-` node: a note that EC2 checks do not apply |
+| `start_permission` | Always Unknown: whether your role may start a session on this node is not checked. A denial shows the denied action when you connect |
+
+**The 4 statuses.** Each has a word and an icon, never colour alone.
+
+| Status | Meaning |
+|---|---|
+| Problem | The loaded data shows a condition that is consistent with the node not being reachable |
+| Clear | Checked, nothing found |
+| Unknown | Cannot be decided from the loaded data. The reason is shown under the message |
+| Note | Context only |
+
+The headline is one of: the number of findings consistent with the node not being reachable, "The loaded data shows no cause. This does not mean the node is reachable", or "The node reports Ready".
+
+**Not checked by this app**, shown under every diagnosis (7 items): security groups and network ACLs, route tables and NAT, VPC endpoints for ssm, ssmmessages and ec2messages, DNS, contents of the instance profile role, Default Host Management Configuration, and whether the caller may start sessions. None of them is in the data the fleet load returns. A later optional step (backlog B3b) may read some of them.
+
+Documentation links are shown as copyable text. The app does not open them. Instance profile names, transition reasons and agent versions come from AWS, are redacted and cut at 200 characters, and are shown as text only.
+
+Every message code has a row in `20-troubleshooting.md` with the action to take. In demo mode (section 9) eight scenario nodes named `demo-stopped`, `demo-ping-3d`, `demo-no-profile`, `demo-profile`, `demo-agent-old`, `demo-agent-no-remote-host`, `demo-hybrid-lost` and `demo-inactive` show every status. They replace the last eight of the 1,000 demo nodes.

@@ -76,6 +76,7 @@ pub fn run(state: AppState) -> Result<(), tauri::Error> {
             commands::find_command,
             commands::plan_connectivity_check,
             commands::get_connectivity_result,
+            commands::diagnose_node,
         ])
         .run(tauri::generate_context!())
 }

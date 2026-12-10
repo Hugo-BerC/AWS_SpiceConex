@@ -2,8 +2,9 @@
 use serde::Serialize;
 
 /// SSM `PingStatus` as reported by `DescribeInstanceInformation`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
 pub enum PingStatus {
+    #[default]
     Online,
     ConnectionLost,
     Inactive,

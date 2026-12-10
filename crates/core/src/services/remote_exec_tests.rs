@@ -51,6 +51,7 @@ fn ssm(i: usize, ping: PingStatus, platform: &str) -> SsmInstance {
         platform: Some(platform.to_owned()),
         computer_name: None,
         ip_address: None,
+        ..Default::default()
     }
 }
 
@@ -80,12 +81,14 @@ fn aws_fixture() -> FakeAws {
             state: "running".to_owned(),
             private_ip: Some("10.0.0.1".to_owned()),
             tags: BTreeMap::from([("Name".to_owned(), format!("node-{}", &s.id[2..]))]),
+            ..Default::default()
         })
         .chain([Ec2Instance {
             id: id(UNMANAGED),
             state: "running".to_owned(),
             private_ip: None,
             tags: BTreeMap::new(),
+            ..Default::default()
         }])
         .collect();
     aws.ssm_pages = pages(&nodes);

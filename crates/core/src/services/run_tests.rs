@@ -58,6 +58,7 @@ fn rig(patterns: ContextPatterns, nodes: usize) -> Rig {
             platform: None,
             computer_name: Some(format!("web-{i}")),
             ip_address: None,
+            ..Default::default()
         })
         .collect()];
     let aws = Arc::new(aws);

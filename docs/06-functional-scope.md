@@ -19,7 +19,7 @@ Status: proposed, 2026-12-03. Release tags: **MVP** (see `07-mvp.md`), **Next** 
 | F10 | Demo mode (fake AWS backend) | MVP | X11 | Tests and screenshots. |
 | F11 | Run Command with explicit execute mode | Next (v0.2), first after MVP, scheduled as roadmap M8 | M3 (improved) | First state-changing feature. |
 | F12 | Connectivity preset on Run Command | Next (v0.3) | M5 (improved) | "Can this host reach X:port". |
-| F13 | "Why is this node not reachable" diagnostics | Next | new | Read-only checks. |
+| F13 | "Why is this node not reachable" diagnostics | Done (backlog B3, 2026-12-10) | new | Read-only checks over data the fleet load already holds. No new AWS call. Network-side checks are backlog B3b. |
 | F14 | Multi-region and multi-profile fleet | Next | M1, M11 | After single-context is solid. |
 | F15 | SSH over SSM helper, RDP tunnel preset | Backlog | new (C7) | Evaluate. |
 | F16 | Signed auto-update | Backlog | X9 (replaced) | MVP only offers an opt-in "new version available" notice. |
@@ -46,7 +46,7 @@ Status: proposed, 2026-12-03. Release tags: **MVP** (see `07-mvp.md`), **Next** 
 - Profiles that require an interactive MFA code (`mfa_serial`) are shown as unsupported with an explanation (backlog).
 
 ### F3 Fleet
-- Source of truth: `ssm:DescribeInstanceInformation` (all pages), which includes `ResourceType` `EC2Instance` and `ManagedInstance`. EC2 details (`Name` tag, state, private IP, tags) come from `ec2:DescribeInstances`, left-joined by instance ID in batches. Running EC2 instances not present in the SSM result are listed as "Not managed" with a short cause checklist (F13 later automates it).
+- Source of truth: `ssm:DescribeInstanceInformation` (all pages), which includes `ResourceType` `EC2Instance` and `ManagedInstance`. EC2 details (`Name` tag, state, private IP, tags) come from `ec2:DescribeInstances`, left-joined by instance ID in batches. Running EC2 instances not present in the SSM result are listed as "Not managed" with a short cause checklist (F13 automates it as "Why not reachable?", user guide section 16).
 - Readiness is tri-state: **Ready** (managed, `PingStatus` Online), **Not ready** (with cause: ConnectionLost, stopped instance, not managed), **Unknown** (SSM read denied). Unknown rows keep actions enabled.
 - Columns: name, ID, platform, private IP, state, ping status, last ping, agent version, tags (chosen keys).
 - Search by name, ID, IP, tag value. Tag filter by key and value. Sorting. No auto-refresh faster than the user's manual refresh and a 60 s optional timer.

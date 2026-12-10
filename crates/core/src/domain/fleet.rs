@@ -1,6 +1,6 @@
 //! Fleet join, search and filter. Pure functions over in-memory rows.
 use super::fleet_inputs::{Ec2Instance, SsmInstance};
-use super::node::{Ec2Details, Node, NodeKind};
+use super::node::{Ec2Details, Node, NodeEvidence, NodeKind, ReadState, SSM_READ_ACTION};
 use super::readiness::{NotReadyCause, Readiness};
 use std::collections::HashMap;
 
@@ -13,7 +13,8 @@ pub const UNMANAGED_CHECKLIST: [&str; 3] = [
 
 /// Join SSM managed nodes with EC2 details. Running EC2 instances absent from SSM become
 /// "Not managed" rows. `mi-` nodes have no EC2 record and keep managed-node fields only.
-pub fn join(ssm: &[SsmInstance], ec2: &[Ec2Instance]) -> Vec<Node> {
+/// c2_denied is true when DescribeInstances returned AccessDenied (the evidence then says so).
+pub fn join(ssm: &[SsmInstance], ec2: &[Ec2Instance], ec2_denied: bool) -> Vec<Node> {
     let by_id: HashMap<&str, &Ec2Instance> = ec2.iter().map(|e| (e.id.as_str(), e)).collect();
     let mut rows: Vec<Node> = ssm
         .iter()
@@ -24,6 +25,23 @@ pub fn join(ssm: &[SsmInstance], ec2: &[Ec2Instance]) -> Vec<Node> {
             } else {
                 None
             };
+            let readiness = Readiness::from_ping(s.ping);
+            let evidence = NodeEvidence {
+                id: s.id.clone(),
+                kind,
+                readiness,
+                managed: true,
+                ssm_read: ReadState::Read,
+                ec2_read: ec2_state(kind, detail, ec2_denied),
+                ping: Some(s.ping),
+                last_ping: s.last_ping,
+                agent_version: s.agent_version.clone(),
+                platform_type: s.platform_type.clone(),
+                ec2_state: detail.map(|e| e.state.clone()),
+                state_reason: detail.and_then(|e| e.state_reason.clone()),
+                instance_profile: detail.and_then(|e| e.instance_profile.clone()),
+                launch_time: detail.and_then(|e| e.launch_time),
+            };
             Node {
                 id: s.id.clone(),
                 kind,
@@ -31,7 +49,7 @@ pub fn join(ssm: &[SsmInstance], ec2: &[Ec2Instance]) -> Vec<Node> {
                     .and_then(|e| e.name().map(str::to_owned))
                     .or_else(|| s.computer_name.clone()),
                 managed: true,
-                readiness: Readiness::from_ping(s.ping),
+                readiness,
                 agent_version: s.agent_version.clone(),
                 platform: s.platform.clone(),
                 ip_address: detail
@@ -39,6 +57,7 @@ pub fn join(ssm: &[SsmInstance], ec2: &[Ec2Instance]) -> Vec<Node> {
                     .or_else(|| s.ip_address.clone()),
                 ec2: detail.map(details),
                 cause_checklist: Vec::new(),
+                evidence,
             }
         })
         .collect();
@@ -60,6 +79,11 @@ pub fn join(ssm: &[SsmInstance], ec2: &[Ec2Instance]) -> Vec<Node> {
                     .iter()
                     .map(|s| (*s).to_owned())
                     .collect(),
+                evidence: ec2_evidence(
+                    e,
+                    Readiness::NotReady(NotReadyCause::NotManaged),
+                    ReadState::Read,
+                ),
             }),
     );
     rows
@@ -81,8 +105,38 @@ pub fn unknown_rows(ec2: &[Ec2Instance]) -> Vec<Node> {
             ip_address: e.private_ip.clone(),
             ec2: Some(details(e)),
             cause_checklist: Vec::new(),
+            evidence: ec2_evidence(e, Readiness::Unknown, ReadState::Denied(SSM_READ_ACTION)),
         })
         .collect()
+}
+
+/// Evidence of an EC2-only row (running instance that SSM does not list, or SSM was denied).
+fn ec2_evidence(e: &Ec2Instance, readiness: Readiness, ssm_read: ReadState) -> NodeEvidence {
+    NodeEvidence {
+        id: e.id.clone(),
+        kind: NodeKind::Ec2,
+        readiness,
+        managed: false,
+        ssm_read,
+        ec2_read: ReadState::Read,
+        ping: None,
+        last_ping: None,
+        agent_version: None,
+        platform_type: None,
+        ec2_state: Some(e.state.clone()),
+        state_reason: e.state_reason.clone(),
+        instance_profile: e.instance_profile.clone(),
+        launch_time: e.launch_time,
+    }
+}
+
+fn ec2_state(kind: NodeKind, detail: Option<&Ec2Instance>, denied: bool) -> ReadState {
+    match (kind, detail) {
+        (NodeKind::Hybrid, _) => ReadState::NotListed,
+        (_, Some(_)) => ReadState::Read,
+        (_, None) if denied => ReadState::Denied(super::node::EC2_READ_ACTION),
+        (_, None) => ReadState::NotListed,
+    }
 }
 
 fn details(e: &Ec2Instance) -> Ec2Details {
@@ -140,6 +194,7 @@ mod tests {
             platform: Some("Linux".to_owned()),
             computer_name: Some(format!("host-{id}")),
             ip_address: Some("192.0.2.10".to_owned()),
+            ..Default::default()
         }
     }
 
@@ -152,12 +207,17 @@ mod tests {
             state: state.to_owned(),
             private_ip: Some("10.0.0.5".to_owned()),
             tags,
+            ..Default::default()
         }
     }
 
     #[test]
     fn hybrid_node_row() {
-        let rows = join(&[ssm("mi-0123456789abcdef0", PingStatus::Online)], &[]);
+        let rows = join(
+            &[ssm("mi-0123456789abcdef0", PingStatus::Online)],
+            &[],
+            false,
+        );
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].kind, NodeKind::Hybrid);
         assert!(rows[0].ec2.is_none());
@@ -173,6 +233,7 @@ mod tests {
                 ec2("i-0aaaaaaaaaaaaaaaa", "running", "web"),
                 ec2("i-0bbbbbbbbbbbbbbbb", "stopped", "off"),
             ],
+            false,
         );
         assert_eq!(rows.len(), 1);
         assert!(!rows[0].managed);
@@ -188,6 +249,7 @@ mod tests {
         let rows = join(
             &[ssm("i-0aaaaaaaaaaaaaaaa", PingStatus::ConnectionLost)],
             &[ec2("i-0aaaaaaaaaaaaaaaa", "running", "web")],
+            false,
         );
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].name.as_deref(), Some("web"));
@@ -203,6 +265,7 @@ mod tests {
         let rows = join(
             &[ssm("i-0aaaaaaaaaaaaaaaa", PingStatus::Online)],
             &[ec2("i-0aaaaaaaaaaaaaaaa", "running", "Web-One")],
+            false,
         );
         assert_eq!(search(&rows, "web-one").len(), 1);
         assert_eq!(search(&rows, "0AAAA").len(), 1);
@@ -226,7 +289,7 @@ mod tests {
                 )
             })
             .unzip();
-        let rows = join(&s, &e);
+        let rows = join(&s, &e, false);
         assert_eq!(rows.len(), 1000);
         let start = Instant::now();
         let hits = search(&rows, "node-99");

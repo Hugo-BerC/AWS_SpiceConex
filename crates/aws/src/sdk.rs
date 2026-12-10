@@ -259,6 +259,8 @@ impl AwsApi for SdkAws {
                     platform: i.platform_name().map(str::to_owned),
                     computer_name: i.computer_name().map(str::to_owned),
                     ip_address: i.ip_address().map(str::to_owned),
+                    last_ping: i.last_ping_date_time().and_then(unix_secs),
+                    platform_type: i.platform_type().map(|p| p.as_str().to_owned()),
                 })
             })
             .collect();
@@ -310,6 +312,12 @@ impl AwsApi for SdkAws {
                         .to_owned(),
                     private_ip: instance.private_ip_address().map(str::to_owned),
                     tags,
+                    instance_profile: instance
+                        .iam_instance_profile()
+                        .and_then(|p| p.arn())
+                        .and_then(profile_name),
+                    state_reason: instance.state_transition_reason().map(str::to_owned),
+                    launch_time: instance.launch_time().and_then(unix_secs),
                 });
             }
             token = out.next_token().map(str::to_owned);
@@ -317,5 +325,38 @@ impl AwsApi for SdkAws {
                 return Ok(found);
             }
         }
+    }
+}
+
+/// Latest timestamp kept (year 2100). Anything outside 0 to this is dropped as unusable.
+const MAX_UNIX_SECS: i64 = 4_102_444_800;
+
+/// SDK timestamp to Unix seconds. Out-of-range values become None (a field is data, not an error).
+fn unix_secs(t: &aws_smithy_types::DateTime) -> Option<i64> {
+    let s = t.secs();
+    (0..=MAX_UNIX_SECS).contains(&s).then_some(s)
+}
+
+/// Instance profile ARN reduced to the name after the last /. No / or an empty name gives None,
+/// so the account ID of the profile never reaches the diagnosis.
+fn profile_name(arn: &str) -> Option<String> {
+    let (_, name) = arn.rsplit_once('/')?;
+    (!name.is_empty()).then(|| name.to_owned())
+}
+
+#[cfg(test)]
+mod b3_tests {
+    use super::profile_name;
+
+    #[test]
+    fn profile_arn_is_reduced_to_the_name() {
+        let arn = "arn:aws:iam::123456789012:instance-profile/path/web-role";
+        assert_eq!(profile_name(arn).as_deref(), Some("web-role"));
+        assert_eq!(profile_name("no-slash"), None);
+        assert_eq!(
+            profile_name("arn:aws:iam::123456789012:instance-profile/"),
+            None
+        );
+        assert_eq!(profile_name(""), None);
     }
 }

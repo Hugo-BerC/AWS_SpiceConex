@@ -266,7 +266,28 @@ export const scenarios = {
     await env.host.sink('fleet_loaded', fleet);
   },
 
-  async e2e_stop_session_and_tunnel_updates_registry(env) {
+  // B3 (node-diagnostics 7.4): open "Why not reachable?" for the demo node that is running but not
+  // listed by Systems Manager and has no instance profile. Its rules give two Problem findings
+  // (managed_listing and instance_profile), so the headline says two problems were found.
+  async e2e_diagnose_node_demo(env) {
+    const { page } = env;
+    await nav(page, 'Fleet');
+    const row = page.locator('section[aria-label="Fleet"] tbody tr', { hasText: 'demo-no-profile' });
+    assert((await row.count()) === 1, 'the demo fleet has one demo-no-profile row');
+    const button = row.getByRole('button', { name: 'Why not reachable?' });
+    await button.click();
+    assert((await button.getAttribute('aria-expanded')) === 'true', 'the button reports expanded');
+    const panel = page.getByRole('region', { name: /^Why not reachable\? i-/ }).last();
+    await panel.getByText('Based on the fleet loaded at').waitFor({ timeout: SHORT });
+    const headline = await panel.locator('.diagnosis-headline').innerText();
+    assert(/^Findings consistent with the node not being reachable/.test(headline), `headline: ${headline}`);
+    assert((await panel.locator('.diagnosis-finding[data-status="Problem"]').count()) === 2, 'two Problem findings');
+    assert((await panel.locator('.diagnosis-finding').count()) === 5, 'five findings for an unmanaged EC2 node');
+    assert((await panel.locator('.diagnosis-not-checked li').count()) === 7, 'seven not-checked items');
+    assert((await panel.getByRole('heading', { name: 'Not checked by this app' }).count()) === 1, 'not-checked heading');
+    await button.click();
+    assert((await button.getAttribute('aria-expanded')) === 'false', 'the panel closes');
+  },  async e2e_stop_session_and_tunnel_updates_registry(env) {
     const { page } = env;
     await nav(page, 'Sessions');
     await page.getByRole('button', { name: `Stop ${env.firstSession}` }).click();

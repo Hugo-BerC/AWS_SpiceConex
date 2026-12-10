@@ -1,10 +1,14 @@
 //! Demo mode (spec demo-mode): the whole flow over fakes, no network, audit under the demo dir.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 mod common;
-use app::demo::{check_audit_dirs, demo_runtime, DEMO_BANNER, DEMO_NODES, DEMO_PROFILE};
+use app::demo::{
+    check_audit_dirs, demo_runtime, DEMO_BANNER, DEMO_NODES, DEMO_PROFILE, DEMO_SCENARIOS,
+};
+use spice_core::domain::diagnose::{Check, Headline, Status};
 use spice_core::domain::patterns::ContextPatterns;
 use spice_core::domain::session::SessionState;
 use spice_core::domain::tunnel::{TunnelMode, TunnelSpec, TunnelState};
+use spice_core::fakes::DIAGNOSTIC_SCENARIO_NAMES;
 use spice_core::services::session::OpenSessions;
 use spice_core::services::tunnel::OpenTunnel;
 use std::path::Path;
@@ -157,4 +161,191 @@ fn demo_source_names_no_network_adapter() {
     ] {
         assert!(!code.contains(banned), "demo.rs names {banned}");
     }
+}
+
+use Check::{
+    Ec2State, HybridScope, InstanceProfile, ManagedListing, Ping, SsmRead, StartPermission,
+};
+use Status::{Clear, Note, Problem, Unknown};
+type Expected = &'static [(Check, Status)];
+const AGENT: Check = Check::AgentVersion;
+
+/// Requirement 7.1: the expected `(check, status)` list of each scenario (a) to (h).
+const SCENARIOS: [(&str, Expected, Headline); 8] = [
+    (
+        "demo-stopped",
+        &[
+            (SsmRead, Clear),
+            (ManagedListing, Clear),
+            (Ec2State, Problem),
+            (Ping, Problem),
+            (AGENT, Clear),
+            (StartPermission, Unknown),
+        ],
+        Headline::ProblemsFound(2),
+    ),
+    (
+        "demo-ping-3d",
+        &[
+            (SsmRead, Clear),
+            (ManagedListing, Clear),
+            (Ec2State, Clear),
+            (Ping, Problem),
+            (AGENT, Clear),
+            (StartPermission, Unknown),
+        ],
+        Headline::ProblemsFound(1),
+    ),
+    (
+        "demo-no-profile",
+        &[
+            (SsmRead, Clear),
+            (ManagedListing, Problem),
+            (Ec2State, Clear),
+            (InstanceProfile, Problem),
+            (StartPermission, Unknown),
+        ],
+        Headline::ProblemsFound(2),
+    ),
+    (
+        "demo-profile",
+        &[
+            (SsmRead, Clear),
+            (ManagedListing, Problem),
+            (Ec2State, Clear),
+            (InstanceProfile, Unknown),
+            (StartPermission, Unknown),
+        ],
+        Headline::ProblemsFound(1),
+    ),
+    (
+        "demo-agent-old",
+        &[
+            (SsmRead, Clear),
+            (ManagedListing, Clear),
+            (Ec2State, Clear),
+            (Ping, Unknown),
+            (AGENT, Problem),
+            (StartPermission, Unknown),
+        ],
+        Headline::ProblemsFound(1),
+    ),
+    (
+        "demo-agent-no-remote-host",
+        &[
+            (SsmRead, Clear),
+            (ManagedListing, Clear),
+            (Ec2State, Clear),
+            (Ping, Unknown),
+            (AGENT, Problem),
+            (StartPermission, Unknown),
+        ],
+        Headline::ProblemsFound(1),
+    ),
+    (
+        "demo-hybrid-lost",
+        &[
+            (SsmRead, Clear),
+            (ManagedListing, Clear),
+            (Ping, Problem),
+            (AGENT, Clear),
+            (HybridScope, Note),
+            (StartPermission, Unknown),
+        ],
+        Headline::ProblemsFound(1),
+    ),
+    (
+        "demo-inactive",
+        &[
+            (SsmRead, Clear),
+            (ManagedListing, Clear),
+            (Ec2State, Clear),
+            (Ping, Unknown),
+            (AGENT, Clear),
+            (StartPermission, Unknown),
+        ],
+        Headline::NothingFoundInLoadedData,
+    ),
+];
+
+#[test]
+fn demo_scenario_names_match_the_scenario_table() {
+    assert_eq!(DEMO_SCENARIOS, 8);
+    let names: Vec<&str> = SCENARIOS.iter().map(|s| s.0).collect();
+    assert_eq!(names, DIAGNOSTIC_SCENARIO_NAMES.to_vec());
+}
+
+/// 7.1: the eight scenario nodes give the listed findings, the fleet keeps 1,000 rows and 20 pages.
+#[test]
+fn demo_scenarios_give_the_expected_findings() {
+    common::run(async {
+        let root = common::temp_dir("demo-scenarios");
+        let d = demo_runtime(
+            &root.join("audit"),
+            &root.join("demo-audit"),
+            ContextPatterns::default(),
+        )
+        .unwrap();
+        let rt = &d.runtime;
+        rt.context
+            .select_context(DEMO_PROFILE, "us-east-1")
+            .await
+            .unwrap();
+        let snap = rt.fleet.load(&rt.context).await.unwrap().unwrap();
+        assert_eq!(
+            snap.rows.len(),
+            DEMO_NODES,
+            "the scenarios replace base nodes"
+        );
+        assert_eq!(d.aws.calls().ssm, 20);
+        let calls = d.aws.calls();
+        for (name, expected, headline) in SCENARIOS {
+            let row = snap
+                .rows
+                .iter()
+                .find(|r| r.name.as_deref() == Some(name))
+                .unwrap_or_else(|| panic!("{name} is not in the demo fleet"));
+            let diag = rt.fleet.diagnose(&row.id, &rt.context.gate()).unwrap();
+            let got: Vec<(Check, Status)> =
+                diag.findings.iter().map(|f| (f.check, f.status)).collect();
+            assert_eq!(got, expected, "{name}");
+            assert_eq!(diag.headline, headline, "{name}");
+            assert_eq!(diag.not_checked.len(), 7);
+        }
+        assert_eq!(d.aws.calls(), calls, "diagnosing makes no AWS call");
+    });
+}
+
+/// 7.2: with the SSM read denied, the rows are Unknown and every diagnosis starts with `ssm_read`.
+#[test]
+fn demo_with_ssm_denied_starts_the_diagnosis_with_ssm_read_unknown() {
+    common::run(async {
+        let root = common::temp_dir("demo-ssm-denied");
+        let d = demo_runtime(
+            &root.join("audit"),
+            &root.join("demo-audit"),
+            ContextPatterns::default(),
+        )
+        .unwrap();
+        d.aws.set_ssm_denied(true);
+        let rt = &d.runtime;
+        rt.context
+            .select_context(DEMO_PROFILE, "us-east-1")
+            .await
+            .unwrap();
+        let snap = rt.fleet.load(&rt.context).await.unwrap().unwrap();
+        let row = snap
+            .rows
+            .iter()
+            .find(|r| r.name.as_deref() == Some("demo-ping-3d"))
+            .unwrap();
+        let diag = rt.fleet.diagnose(&row.id, &rt.context.gate()).unwrap();
+        let first = diag.findings.first().unwrap();
+        assert_eq!((first.check, first.status), (SsmRead, Unknown));
+        assert!(first
+            .evidence
+            .iter()
+            .any(|(_, v)| v == "ssm:DescribeInstanceInformation"));
+        assert_ne!(diag.headline, Headline::NodeIsReady);
+    });
 }
