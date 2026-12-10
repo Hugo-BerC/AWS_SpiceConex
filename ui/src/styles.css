@@ -1317,3 +1317,90 @@ td {
 .conn-legend dd {
   margin: 0;
 }
+/* Why not reachable? (node-diagnostics). Status chips reuse the .chip state tokens: the word is the
+ * text, the glyph comes from CSS, colour is never the only signal. */
+.diagnose-btn {
+  margin-left: var(--sp-2);
+  padding: 0 8px;
+  font-size: var(--fs-sm);
+  line-height: 18px;
+  white-space: nowrap;
+}
+.diagnosis-row > td {
+  padding: 0;
+  white-space: normal;
+}
+.diagnosis {
+  padding: var(--sp-3);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.diagnosis h3,
+.diagnosis h4 {
+  margin: 0 0 var(--sp-2);
+}
+.diagnosis h4 {
+  margin-top: var(--sp-3);
+}
+.diagnosis-hint,
+.diagnosis-age,
+.diagnosis-why {
+  margin: 0 0 var(--sp-2);
+  color: var(--muted);
+}
+.diagnosis-headline {
+  margin: 0 0 var(--sp-1);
+  font-weight: 600;
+}
+.diagnosis-findings,
+.diagnosis-not-checked {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.diagnosis-finding {
+  padding: var(--sp-2) 0;
+  border-top: 1px solid var(--border);
+}
+.diagnosis-not-checked {
+  list-style: disc inside;
+  color: var(--muted);
+}
+.diagnosis-evidence {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px var(--sp-3);
+  margin: var(--sp-1) 0 0;
+}
+.diagnosis-evidence > div {
+  display: contents;
+}
+.diagnosis-evidence dt {
+  color: var(--muted);
+}
+.diagnosis-evidence dd {
+  margin: 0;
+  font-family: var(--font-mono);
+}
+.diagnosis-link {
+  margin: var(--sp-1) 0 0;
+}
+.diagnosis-link code {
+  font-family: var(--font-mono);
+  user-select: all;
+}
+.inspector .diagnosis {
+  margin-top: var(--sp-3);
+  padding: var(--sp-2);
+}
+@media (forced-colors: active) {
+  .diagnosis .chip {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+}

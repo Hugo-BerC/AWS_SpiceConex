@@ -1,9 +1,9 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import App from './App';
 import { saveTheme, THEMES, type ThemeId } from './theme';
-import { ctx, emitBackendEvent, fleet, mockBackend, node, settings } from './test-utils';
+import { ctx, diagnosis, emitBackendEvent, fleet, mockBackend, node, settings } from './test-utils';
 // Per theme: the safety banners, the context bar and the dialog behaviour do not depend on the theme.
 async function start(theme: ThemeId, over: Record<string, unknown> = {}) {
   saveTheme(theme);
@@ -98,5 +98,72 @@ describe('inspector (wide windows) and hostile text', () => {
     } finally {
       window.matchMedia = original;
     }
+  });
+});
+
+describe.each(THEMES.map((t) => t.id))('theme %s with the diagnosis panel open', (theme) => {
+  const ID = 'i-0123456789abcdef0';
+  const hostile = '<img src=x onerror=alert(1)> AKIAABCDEFGHIJKLMNOP';
+  const original = window.matchMedia;
+  const dark = (prefersDark: boolean) => {
+    window.matchMedia = ((q: string) => ({
+      matches: q.includes('prefers-color-scheme: dark') ? prefersDark : false,
+      media: q,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia;
+  };
+  async function openPanel(prefersDark: boolean) {
+    dark(prefersDark);
+    const d = diagnosis(ID);
+    const first = d.findings[0];
+    if (first !== undefined) first.evidence = [{ label: 'x', value: hostile }];
+    const view = await start(theme, {
+      diagnose_node: d,
+      get_settings: settings({ demo_enabled: true }),
+    });
+    await emitBackendEvent(
+      'context_changed',
+      ctx({ production: true, read_only: true, matched_pattern: 'prod-*' }),
+    );
+    await emitBackendEvent(
+      'fleet_loaded',
+      fleet(1, [node(ID, { readiness: 'NotReady', not_ready_cause: 'ConnectionLost' })]),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Why not reachable?' }));
+    await screen.findByRole('region', { name: /Why not reachable\?/ });
+    return view;
+  }
+  afterEach(() => {
+    window.matchMedia = original;
+  });
+
+  it.each([
+    ['light', false],
+    ['dark', true],
+  ])(
+    '(%s scheme) shows the section, 4 status chips with text and every safety cue',
+    async (_n, prefersDark) => {
+      const { container } = await openPanel(prefersDark);
+      const panel = screen.getByRole('region', { name: /Why not reachable\?/ });
+      const chips = [...panel.querySelectorAll('.diagnosis-finding .chip')];
+      expect(new Set(chips.map((c) => c.textContent))).toEqual(
+        new Set(['Problem', 'Clear', 'Unknown', 'Note']),
+      );
+      expect(screen.getByRole('alert', { name: '' })).toHaveTextContent('PRODUCTION');
+      expect(screen.getByText(/READ-ONLY context/)).toBeInTheDocument();
+      expect(screen.getByText(/DEMO MODE/)).toBeInTheDocument();
+      expect(screen.getByTestId('ctx-account')).toHaveTextContent('123456789012');
+      expect(container.querySelector('.context-bar.production-frame')).not.toBeNull();
+      expect(document.documentElement.classList.contains(`theme-${theme}`)).toBe(true);
+    },
+  );
+
+  it('renders hostile AWS text as text only', async () => {
+    const { container } = await openPanel(false);
+    expect(screen.getByRole('region', { name: /Why not reachable\?/ }).textContent).toContain(
+      hostile,
+    );
+    expect(container.querySelector('img')).toBeNull();
   });
 });

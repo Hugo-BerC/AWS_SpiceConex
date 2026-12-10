@@ -512,3 +512,12 @@ html.theme-grid-glow .banner.read-only {
     display: none;
   }
 }
+/* Why not reachable?: angular panel in Grid, edge glow outside the text in Grid Glow. */
+html.theme-grid .diagnosis,
+html.theme-grid-glow .diagnosis {
+  border-radius: 0;
+  border-color: var(--border-strong);
+}
+html.theme-grid-glow .diagnosis {
+  box-shadow: var(--edge);
+}
