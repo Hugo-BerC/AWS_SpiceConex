@@ -1,0 +1,39 @@
+# Changelog
+All notable changes to SpiceConex are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/). Pre-1.0 releases may change settings files only with a `schema_version` migration.
+
+## [Unreleased]
+
+## [0.1.0-rc.1] - 2026-12-10
+First release candidate. Not published. The installers built by CI are unsigned until the owner adds the signing secrets. No platform is claimed as supported until the owner has run `docs/release/v0.1.0-rc.1-checklist.md`.
+
+### Added
+- Context: profile and region selection, identity check with `sts:GetCallerIdentity`, always-visible context bar, user-defined PRODUCTION and read-only markers, data cleared on every context change.
+- Credentials from the AWS CLI (`aws configure export-credentials`) and sign-in with `aws sso login`. Credentials stay in memory and never reach the UI.
+- Fleet: SSM managed nodes (EC2 and hybrid) joined with EC2 details, unmanaged instances, tri-state readiness, search and tag filter, pagination of more than 1,000 nodes.
+- Node reachability diagnosis ("Why not reachable?") built from fleet data, an Inspect operation (B3).
+- Interactive sessions in embedded terminals (xterm.js, PTY) with a registry, terminate and quit confirmation.
+- Tunnels: node port and remote host, busy-port check before any AWS call, real Ready state, saved favourites.
+- Production confirmation by button press with the account, region and targets rendered by the backend (ADR-0013).
+- Preflight for AWS CLI (2.9.0 or later) and Session Manager plugin (1.2.764.0 or later) with install guide. It downloads nothing.
+- Hash-chained local audit log and a redacted diagnostic log, with canary tests for secret shapes.
+- Published least-privilege IAM policies in `policies/`, denied-action display.
+- Demo mode with a fake AWS backend, banner and separate data directory.
+- Run Command (execute mode, plan then execute, cancel, output) and a connectivity check preset (M8, B2). Both are beyond the original MVP boundary and are untested against AWS.
+- UI themes (Grid, Grid Glow), accessibility pass (focus trap, Escape, focus return), user guide, troubleshooting and install guides.
+- CI on Windows, macOS and Linux: format, clippy, tests, `cargo deny`, `cargo audit`, `npm audit`, dependency-rule check, AWS-endpoint scan, docs hygiene scan, secret scan, Playwright end-to-end in demo mode, network-denied proof on Linux.
+- Build-only `release` workflow (manual start, no tag trigger, no publish step): unsigned installers for Windows (NSIS), macOS (dmg, arm64) and Linux (deb, rpm, AppImage), `SHA256SUMS`, CycloneDX SBOMs for Rust and npm, `THIRD_PARTY_NOTICES`, installer smoke test. Signing runs only in the `release` environment.
+- `scripts/release-version.mjs` checks that Cargo, Tauri and npm versions agree.
+
+### Changed
+- Production confirmation no longer asks for typed account digits (ADR-0013).
+
+### Fixed
+- Several CI portability and end-to-end stability fixes (B60 blank window under frozen prototypes, B66 cold-runner font lookup, Linux runner disk space).
+- `serde_json` updated to 1.0.157 for RUSTSEC-2026-0649 and RUSTSEC-2026-0650.
+
+### Security
+- No AWS API write calls other than `ssm:StartSession`, `ssm:TerminateSession` and, in execute mode, Run Command calls.
+- Known gaps: artifacts are unsigned, no build provenance attestation (backlog B67), real-plugin contract test not automated, spikes S1 to S4 not run against real AWS.
+
+[Unreleased]: https://github.com/Hugo-BerC/AWS_SpiceConex/compare/v0.1.0-rc.1...HEAD
+[0.1.0-rc.1]: https://github.com/Hugo-BerC/AWS_SpiceConex/releases/tag/v0.1.0-rc.1
