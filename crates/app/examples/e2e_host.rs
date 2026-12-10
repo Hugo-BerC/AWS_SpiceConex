@@ -162,6 +162,7 @@ async fn dispatch(state: &AppState, cmd: &str, args: &Value) -> Reply {
                 )
                 .await?,
         ),
+        "diagnose_node" => to_value(state.diagnose_node(&arg::<String>(args, "node_id")?)?),
         _ => Err(bad("Unknown command")),
     }
 }

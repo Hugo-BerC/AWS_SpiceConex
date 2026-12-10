@@ -242,7 +242,8 @@ fn cut(text: &str, max: usize) -> String {
     text.chars().take(max).collect()
 }
 
-fn utc_text(secs: i64) -> String {
+/// UTC time as `YYYY-MM-DD HH:MM`, or `unknown` when out of range.
+pub fn utc_text(secs: i64) -> String {
     match OffsetDateTime::from_unix_timestamp(secs) {
         Ok(t) => format!(
             "{:04}-{:02}-{:02} {:02}:{:02}",

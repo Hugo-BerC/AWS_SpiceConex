@@ -7,8 +7,8 @@ use crate::compose::Runtime;
 use crate::connectivity_dto::{ConnectivityPlanRequest, ConnectivityResultDto};
 use crate::dto::{
     base64, AppErrorDto, AuditVerifyDto, ConfirmationPromptDto, ConfirmationRequiredDto,
-    ContextDto, FavouriteDto, FleetDto, OpenResultDto, PreflightDto, ProfileDto, RunDto,
-    SettingsDto, SettingsInput, TerminalDataEvent, TunnelRequest,
+    ContextDto, DiagnosisDto, FavouriteDto, FleetDto, OpenResultDto, PreflightDto, ProfileDto,
+    RunDto, SettingsDto, SettingsInput, TerminalDataEvent, TunnelRequest,
 };
 use crate::exec_dto::{CommandRunDto, ExecModeDto, OutputDto, PlanDto, PlanRequest};
 use spice_core::domain::audit::{AuditAction, OpClass, Outcome};
@@ -40,6 +40,8 @@ pub type ApiResult<T> = Result<T, AppErrorDto>;
 pub const SIGN_IN_RUN_ID: &str = "sign-in";
 
 const MAX_PATTERNS: usize = 50;
+/// A node ID is at most 20 characters ("mi-" plus 17). Longer input is refused before the pattern check.
+const MAX_DIAGNOSE_ID_CHARS: usize = 20;
 const MAX_PATTERN_LEN: usize = 128;
 const MAX_PATH_LEN: usize = 1024;
 
@@ -217,6 +219,18 @@ where
         }
         let snap = self.rt.fleet.load(&self.rt.context).await?;
         Ok(snap.as_ref().map(FleetDto::from))
+    }
+
+    /// Why a node of the loaded fleet may not be reachable (Inspect class). One string, checked
+    /// by the validator that open_session uses, then looked up in the loaded fleet of the current
+    /// generation. The diagnosis reads evidence kept at load time and makes no AWS call.
+    pub fn diagnose_node(&self, node_id: &str) -> ApiResult<DiagnosisDto> {
+        if node_id.chars().count() > MAX_DIAGNOSE_ID_CHARS {
+            return Err(bad("Invalid node ID"));
+        }
+        validate_node_id(node_id)?;
+        let diagnosis = self.rt.fleet.diagnose(node_id, &self.rt.context.gate())?;
+        Ok(DiagnosisDto::from(&diagnosis))
     }
 
     pub async fn open_session(

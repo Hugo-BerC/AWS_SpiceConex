@@ -5,6 +5,7 @@
 use serde::{Deserialize, Serialize};
 use spice_core::domain::confirm::{ConfirmationPrompt, ConfirmationRequirement};
 use spice_core::domain::context::Context;
+use spice_core::domain::diagnose::{utc_text, Diagnosis, Headline};
 use spice_core::domain::node::{Node, NodeKind};
 use spice_core::domain::preflight::{FindingKind, PreflightFinding, PreflightReport, Tool};
 use spice_core::domain::readiness::Readiness;
@@ -538,6 +539,112 @@ pub fn base64(bytes: &[u8]) -> String {
         out.push(if c.len() > 2 { idx(0) } else { '=' });
     }
     out
+}
+
+/// Longest evidence value sent to the UI, in characters, ellipsis included.
+pub const MAX_EVIDENCE_CHARS: usize = 200;
+
+/// Redact, strip control characters and bound one evidence value. Redaction runs first so a secret
+/// cut in half by the length limit cannot slip through.
+pub fn bound_evidence(text: &str) -> String {
+    let clean: String = text
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    let redacted = redact(&clean);
+    if redacted.chars().count() <= MAX_EVIDENCE_CHARS {
+        return redacted;
+    }
+    let mut cut: String = redacted.chars().take(MAX_EVIDENCE_CHARS - 1).collect();
+    cut.push('\u{2026}');
+    cut
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct EvidenceDto {
+    pub label: String,
+    /// The only field that holds AWS-supplied text. Redacted and bounded.
+    pub value: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct DiagnosisFindingDto {
+    /// `ssm_read`, `managed_listing`, `ec2_state`, `ping`, `agent_version`, `instance_profile`,
+    /// `hybrid_scope` or `start_permission`.
+    pub check: String,
+    /// `Problem`, `Clear`, `Unknown` or `Note`.
+    pub status: String,
+    /// Stable message code from the closed table.
+    pub code: String,
+    pub message: String,
+    pub why_unknown: Option<String>,
+    pub evidence: Vec<EvidenceDto>,
+    /// One of the fixed documentation links.
+    pub link: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct HeadlineDto {
+    /// `NodeIsReady`, `ProblemsFound` or `NothingFoundInLoadedData`.
+    pub kind: String,
+    pub problems: u32,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct DiagnosisDto {
+    pub node_id: String,
+    /// When the fleet was loaded, UTC, as `YYYY-MM-DD HH:MM`.
+    pub loaded_at: String,
+    pub headline: HeadlineDto,
+    pub findings: Vec<DiagnosisFindingDto>,
+    pub not_checked: Vec<String>,
+}
+
+impl From<&Diagnosis> for DiagnosisDto {
+    /// The single exit of diagnosis text to the UI: sentences come from the closed table, and
+    /// every evidence value is redacted and bounded here.
+    fn from(d: &Diagnosis) -> Self {
+        let (kind, problems) = match d.headline {
+            Headline::NodeIsReady => ("NodeIsReady", 0),
+            Headline::ProblemsFound(n) => ("ProblemsFound", small(n as u64)),
+            Headline::NothingFoundInLoadedData => ("NothingFoundInLoadedData", 0),
+        };
+        Self {
+            node_id: d.node_id.clone(),
+            loaded_at: utc_text(d.loaded_at),
+            headline: HeadlineDto {
+                kind: kind.to_owned(),
+                problems,
+                message: d.headline.message().text().to_owned(),
+            },
+            findings: d
+                .findings
+                .iter()
+                .map(|f| DiagnosisFindingDto {
+                    check: f.check.code().to_owned(),
+                    status: format!("{:?}", f.status),
+                    code: f.message.code().to_owned(),
+                    message: f.message.text().to_owned(),
+                    why_unknown: f.why_unknown.map(|w| w.text().to_owned()),
+                    evidence: f
+                        .evidence
+                        .iter()
+                        .map(|(l, v)| EvidenceDto {
+                            label: l.text().to_owned(),
+                            value: bound_evidence(v),
+                        })
+                        .collect(),
+                    link: f.link.map(|l| l.url().to_owned()),
+                })
+                .collect(),
+            not_checked: d.not_checked.iter().map(|m| m.text().to_owned()).collect(),
+        }
+    }
 }
 
 #[cfg(test)]

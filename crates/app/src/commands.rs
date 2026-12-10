@@ -3,8 +3,8 @@
 //! The list is closed: `command_names::COMMAND_NAMES` and `tests/ipc_allowlist.rs` keep it so.
 use crate::connectivity_dto::{ConnectivityPlanRequest, ConnectivityResultDto};
 use crate::dto::{
-    AppErrorDto, AuditVerifyDto, ContextDto, FavouriteDto, FleetDto, OpenResultDto, PreflightDto,
-    ProfileDto, SettingsDto, SettingsInput, SigninProgressEvent, TunnelRequest,
+    AppErrorDto, AuditVerifyDto, ContextDto, DiagnosisDto, FavouriteDto, FleetDto, OpenResultDto,
+    PreflightDto, ProfileDto, SettingsDto, SettingsInput, SigninProgressEvent, TunnelRequest,
 };
 use crate::exec_dto::{CommandRunDto, ExecModeDto, OutputDto, PlanDto, PlanRequest};
 use crate::state::AppState;
@@ -67,6 +67,11 @@ pub async fn load_fleet(app: AppHandle, state: S<'_>, refresh: bool) -> R<Option
     Ok(fleet)
 }
 
+/// Inspect class: one node ID of the loaded fleet in, display data out. No AWS call.
+#[tauri::command(rename_all = "snake_case")]
+pub fn diagnose_node(state: S<'_>, node_id: String) -> R<DiagnosisDto> {
+    state.diagnose_node(&node_id)
+}
 #[tauri::command(rename_all = "snake_case")]
 pub async fn open_session(
     state: S<'_>,
