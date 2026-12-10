@@ -32,6 +32,7 @@ fn aws() -> FakeAws {
         platform: Some("Linux".to_owned()),
         computer_name: Some("web".to_owned()),
         ip_address: Some("10.0.0.5".to_owned()),
+        ..Default::default()
     }]];
     aws
 }

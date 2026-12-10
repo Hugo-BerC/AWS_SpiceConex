@@ -121,6 +121,7 @@ fn ec2(id: &str, name: &str, tags: &[(&str, &str)]) -> Ec2Instance {
         state: "running".to_owned(),
         private_ip: Some("10.0.0.5".to_owned()),
         tags: t,
+        ..Default::default()
     }
 }
 /// Plugin text: stdout and stderr of a plugin that exits early, for a tunnel and a session.

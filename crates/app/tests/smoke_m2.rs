@@ -32,6 +32,7 @@ fn ssm(i: usize) -> SsmInstance {
         platform: Some("Linux".to_owned()),
         computer_name: None,
         ip_address: None,
+        ..Default::default()
     }
 }
 
@@ -41,6 +42,7 @@ fn ec2(id: &str) -> Ec2Instance {
         state: "running".to_owned(),
         private_ip: Some("10.0.0.1".to_owned()),
         tags: BTreeMap::new(),
+        ..Default::default()
     }
 }
 

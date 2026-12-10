@@ -77,6 +77,10 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> ContextService<A, C
         }
     }
 
+    /// Current time in Unix seconds (UTC), from the same clock as expiry checks.
+    pub fn now_unix(&self) -> i64 {
+        self.clock.now().unix_timestamp()
+    }
     pub fn gate(&self) -> GenerationGate {
         self.gate.clone()
     }

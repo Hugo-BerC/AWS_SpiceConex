@@ -143,6 +143,7 @@ pub mod m3 {
                 platform: None,
                 computer_name: Some(format!("web-{i}")),
                 ip_address: None,
+                ..Default::default()
             })
             .collect()];
         customize(&mut aws);

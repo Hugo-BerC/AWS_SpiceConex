@@ -243,6 +243,7 @@ fn aws_with_nodes(n: usize) -> FakeAws {
             platform: None,
             computer_name: None,
             ip_address: None,
+            ..Default::default()
         })
         .collect();
     aws.ssm_pages = all.chunks(50).map(<[SsmInstance]>::to_vec).collect();

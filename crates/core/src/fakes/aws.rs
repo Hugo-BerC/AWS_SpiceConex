@@ -164,6 +164,8 @@ pub struct FakeAws {
     terminated: Mutex<Vec<String>>,
     advance_on_start: Mutex<Option<GenerationGate>>,
     hold_start: AtomicBool,
+    ssm_denied: AtomicBool,
+    ec2_denied: AtomicBool,
     start_calls: AtomicUsize,
     terminate_calls: AtomicUsize,
     identity_calls: AtomicUsize,
@@ -190,6 +192,8 @@ impl FakeAws {
             terminated: Mutex::new(Vec::new()),
             advance_on_start: Mutex::new(None),
             hold_start: AtomicBool::new(false),
+            ssm_denied: AtomicBool::new(false),
+            ec2_denied: AtomicBool::new(false),
             start_calls: AtomicUsize::new(0),
             terminate_calls: AtomicUsize::new(0),
             identity_calls: AtomicUsize::new(0),
@@ -243,6 +247,7 @@ impl FakeAws {
                 platform: Some("Linux".to_owned()),
                 computer_name: Some(format!("demo-node-{i}")),
                 ip_address: ip.clone(),
+                ..Default::default()
             });
             if !hybrid {
                 let tags = BTreeMap::from([
@@ -257,6 +262,7 @@ impl FakeAws {
                     state: "running".to_owned(),
                     private_ip: ip,
                     tags,
+                    ..Default::default()
                 });
             }
         }
@@ -268,6 +274,14 @@ impl FakeAws {
             g.stdout = "nginx.service: active (running)\n".to_owned();
         }
         aws
+    }
+    /// Make DescribeInstanceInformation return AccessDenied from now on (or stop doing so).
+    pub fn set_ssm_denied(&self, denied: bool) {
+        self.ssm_denied.store(denied, Ordering::SeqCst);
+    }
+    /// Same for DescribeInstances.
+    pub fn set_ec2_denied(&self, denied: bool) {
+        self.ec2_denied.store(denied, Ordering::SeqCst);
     }
     /// Replace the managed-node pages from now on (a node changes state between two reads).
     pub fn set_ssm_pages(&self, pages: Vec<Vec<SsmInstance>>) {
@@ -417,7 +431,7 @@ impl AwsApi for FakeAws {
     ) -> Result<SsmPage, AppError> {
         self.note("ssm");
         self.ssm_calls.fetch_add(1, Ordering::SeqCst);
-        if self.deny_ssm {
+        if self.deny_ssm || self.ssm_denied.load(Ordering::SeqCst) {
             return Err(AppError::access_denied(
                 "ssm:DescribeInstanceInformation",
                 "not authorized",
@@ -444,7 +458,7 @@ impl AwsApi for FakeAws {
     ) -> Result<Vec<Ec2Instance>, AppError> {
         self.note("ec2");
         self.ec2_calls.fetch_add(1, Ordering::SeqCst);
-        if self.deny_ec2 {
+        if self.deny_ec2 || self.ec2_denied.load(Ordering::SeqCst) {
             return Err(AppError::access_denied(
                 "ec2:DescribeInstances",
                 "not authorized",

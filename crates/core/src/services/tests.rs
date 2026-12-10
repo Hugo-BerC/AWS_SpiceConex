@@ -51,6 +51,7 @@ fn ssm(i: usize) -> SsmInstance {
         platform: None,
         computer_name: None,
         ip_address: None,
+        ..Default::default()
     }
 }
 
@@ -60,6 +61,7 @@ fn ec2(id: &str, state: &str) -> Ec2Instance {
         state: state.to_owned(),
         private_ip: Some("10.0.0.1".to_owned()),
         tags: BTreeMap::new(),
+        ..Default::default()
     }
 }
 
@@ -353,4 +355,86 @@ async fn audit_verify_reports_position() {
     r.sink
         .with_records(|v| v[2].entry.targets = vec!["x".to_owned()]);
     assert_eq!(audit.verify().await.unwrap(), Err(2));
+}
+
+#[tokio::test]
+async fn diagnose_makes_no_aws_call() {
+    let r = rig_with(fleet_aws(30, true), ContextPatterns::default());
+    r.ctx.select_context("dev", "us-east-1").await.unwrap();
+    let snap = r.fleet.load(&r.ctx).await.unwrap().unwrap();
+    assert_eq!(snap.loaded_at, r.clock.now().unix_timestamp());
+    let (calls, log) = (r.aws.calls(), r.aws.call_log());
+    for i in 0..20 {
+        let d = r
+            .fleet
+            .diagnose(&format!("i-{i:017x}"), &r.ctx.gate())
+            .unwrap();
+        assert_eq!(d.loaded_at, snap.loaded_at);
+        assert_eq!(d.findings.len(), 6);
+    }
+    assert_eq!(r.aws.calls(), calls);
+    assert_eq!(r.aws.call_log(), log);
+}
+
+#[tokio::test]
+async fn diagnose_rejects_bad_absent_and_unloaded_ids() {
+    let r = rig_with(fleet_aws(3, true), ContextPatterns::default());
+    r.ctx.select_context("dev", "us-east-1").await.unwrap();
+    let e = r.fleet.diagnose("i-00000000000000000", &r.ctx.gate()).err();
+    assert_eq!(
+        e.map(|e| e.user_message),
+        Some("Load the fleet first".to_owned())
+    );
+    r.fleet.load(&r.ctx).await.unwrap();
+    for bad in ["", "i-", "i-123 ", "mi-0123456789abcdef", "i-\n"] {
+        let e = r.fleet.diagnose(bad, &r.ctx.gate()).err();
+        assert_eq!(e.map(|e| e.kind), Some(ErrorKind::Validation), "{bad:?}");
+    }
+    let e = r.fleet.diagnose("i-0aaaaaaaaaaaaaaaa", &r.ctx.gate()).err();
+    assert_eq!(e.map(|e| e.kind), Some(ErrorKind::Validation));
+}
+
+#[tokio::test]
+async fn evidence_is_dropped_after_a_generation_change() {
+    let r = rig_with(fleet_aws(5, true), ContextPatterns::default());
+    r.ctx.select_context("dev", "us-east-1").await.unwrap();
+    r.fleet.load(&r.ctx).await.unwrap();
+    let id = format!("i-{:017x}", 1);
+    assert!(r.fleet.diagnose(&id, &r.ctx.gate()).is_ok());
+    assert_eq!(r.fleet.evidence_rows(), 5);
+    r.ctx.select_context("dev", "eu-west-1").await.unwrap();
+    let e = r.fleet.diagnose(&id, &r.ctx.gate()).err();
+    assert_eq!(e.map(|e| e.kind), Some(ErrorKind::NotFound));
+    assert_eq!(r.fleet.evidence_rows(), 0);
+    let e = r.fleet.diagnose(&id, &r.ctx.gate()).err();
+    assert_eq!(e.map(|e| e.kind), Some(ErrorKind::NotFound));
+}
+
+#[tokio::test]
+async fn denied_fakes_give_unknown_evidence() {
+    use crate::domain::diagnose::{Check, Status};
+    // SSM denied: rows come from EC2, readiness Unknown, the first finding names the action.
+    let r = rig_with(fleet_aws(2, true), ContextPatterns::default());
+    r.aws.set_ssm_denied(true);
+    r.ctx.select_context("dev", "us-east-1").await.unwrap();
+    let snap = r.fleet.load(&r.ctx).await.unwrap().unwrap();
+    assert_eq!(snap.rows[0].readiness, Readiness::Unknown);
+    let d = r.fleet.diagnose(&snap.rows[0].id, &r.ctx.gate()).unwrap();
+    assert_eq!(
+        (d.findings[0].check, d.findings[0].status),
+        (Check::SsmRead, Status::Unknown)
+    );
+    // EC2 denied: managed rows have no instance state.
+    let r = rig_with(fleet_aws(2, true), ContextPatterns::default());
+    r.aws.set_ec2_denied(true);
+    r.ctx.select_context("dev", "us-east-1").await.unwrap();
+    let snap = r.fleet.load(&r.ctx).await.unwrap().unwrap();
+    let d = r.fleet.diagnose(&snap.rows[0].id, &r.ctx.gate()).unwrap();
+    let f = d
+        .findings
+        .iter()
+        .find(|f| f.check == Check::Ec2State)
+        .unwrap();
+    assert_eq!(f.status, Status::Unknown);
+    assert!(!f.evidence.is_empty());
 }
