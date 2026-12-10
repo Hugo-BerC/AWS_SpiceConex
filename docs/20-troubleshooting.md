@@ -75,6 +75,66 @@ The node reported a line the app did not recognise, or the script's own check re
 ## Connectivity check: NO_RESULT
 The node reported nothing for that check. Common causes: the node column says "tool missing"; the invocation did not finish (the status shows Failed, TimedOut, Delayed or DeliveryTimedOut, shown as AWS returns it); the output was cut at 24,000 characters; the node is still running (wait for the run to finish). The rows that the node did report before it stopped are still shown.
 ## Connectivity check: TIMEOUT or REFUSED and the node firewall
-TIMEOUT means no answer within 5 seconds: a security group, network ACL or host firewall drops the packets, the route is missing, or the target is slow. REFUSED means the target answered with a reset: the host is reachable but nothing listens on that port, or a firewall rejects instead of dropping. UNREACHABLE means no route or a name that did not resolve. The check runs from the node, so also look at the node's own firewall (`iptables`, `nftables`, `firewalld`), its route table and its DNS. The labels are a best effort from the message of the tool, and the app never claims more than the label.## Still stuck
+TIMEOUT means no answer within 5 seconds: a security group, network ACL or host firewall drops the packets, the route is missing, or the target is slow. REFUSED means the target answered with a reset: the host is reachable but nothing listens on that port, or a firewall rejects instead of dropping. UNREACHABLE means no route or a name that did not resolve. The check runs from the node, so also look at the node's own firewall (`iptables`, `nftables`, `firewalld`), its route table and its DNS. The labels are a best effort from the message of the tool, and the app never claims more than the label.## Why not reachable? messages
+The **Why not reachable?** panel (`19-user-guide.md` section 16) uses a fixed list of sentences. Each has a code, shown here. The panel is evidence from the last fleet load, not a verdict, and it makes no AWS call. A `Problem` says the loaded data is consistent with the node not being reachable. Reload the fleet after you change something, because the panel does not refresh itself. Documentation links in the panel are copyable text.
+
+### Problems
+| Code | Message | Action |
+|---|---|---|
+| `ManagedProblem` | The instance is running but Systems Manager does not list it | Check the three node prerequisites: an instance profile that allows Systems Manager (or Default Host Management Configuration), the SSM Agent installed and running, and outbound HTTPS (443) to the `ssm`, `ssmmessages` and `ec2messages` endpoints. Prerequisites: https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-prerequisites.html . Then load the fleet again |
+| `Ec2Problem` | The instance is not in the running state | Read the instance state and the transition reason in the evidence. Start the instance if that is intended, then load the fleet again. A stopped instance can still be listed by Systems Manager for a while |
+| `PingProblem` | The SSM Agent has lost its connection (`ConnectionLost`) | Check that the instance is running and that the SSM Agent service is running. Check outbound HTTPS to the three endpoints. The app applies no time threshold: read the last ping time and its age. Troubleshooting: https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-troubleshooting.html |
+| `AgentProblemBoth` | The SSM Agent is older than the minimum for port forwarding and remote-host tunnels | Update the SSM Agent to 3.1.1374.0 or later. Agent guide: https://docs.aws.amazon.com/systems-manager/latest/userguide/ssm-agent.html . Shell sessions are not covered by this check |
+| `AgentProblemRemoteHost` | The SSM Agent is older than the minimum for remote-host tunnels | Update the SSM Agent to 3.1.1374.0 or later to tunnel to a remote host. Tunnels to a port on the node are not affected |
+| `ProfileProblem` | No instance profile is attached to this instance | Attach an instance profile that allows Systems Manager, or enable Default Host Management Configuration (the app did not check it and it may already supply access). Guide: https://docs.aws.amazon.com/systems-manager/latest/userguide/setup-instance-permissions.html |
+
+### Unknown, Note and Clear
+| Code | Message | What it means |
+|---|---|---|
+| `SsmReadUnknown` | Readiness is not known. `ssm:DescribeInstanceInformation` was denied | Your role lacks that action. Ask for it (see `policies/mvp-least-privilege.json`). Connecting stays possible |
+| `SsmReadUnknownWhy` | The app could not read the managed node list | Reason line of the finding above |
+| `SsmReadClear` | The Systems Manager node list was read | Nothing to do |
+| `ManagedUnknown` | The app cannot tell whether Systems Manager lists this node | The list was not read. Fix `SsmReadUnknown` first |
+| `ManagedUnknownWhy` | The managed node list was not read | Reason line of the finding above |
+| `ManagedClear` | Systems Manager lists this node | Nothing to do |
+| `Ec2Unknown` | No instance state is available for this node | `ec2:DescribeInstances` was denied or did not return the instance. Ask for the action or load the fleet again |
+| `Ec2UnknownWhy` | `ec2:DescribeInstances` was denied or did not return this instance | Reason line of the finding above |
+| `Ec2Clear` | The instance state is running | Nothing to do |
+| `PingUnknown` | The SSM Agent ping status is `Inactive`, which gives no detail | AWS marks the status as deprecated. Look at the other findings |
+| `PingUnknownWhy` | AWS marks this status as deprecated and no longer used | Reason line of the finding above |
+| `PingClear` | The SSM Agent reports Online | Nothing to do |
+| `AgentUnknown` | The SSM Agent version could not be checked | AWS returned no version or one the app cannot read. Check the version on the node |
+| `AgentUnknownWhy` | No agent version was returned, or it could not be read as a version number | Reason line of the finding above |
+| `AgentClear` | The SSM Agent version meets the tunnel minimums | Covers tunnels only. No minimum is checked for shell sessions |
+| `ProfileUnknownAttached` | An instance profile is attached | The app does not read IAM, so it cannot say whether the role allows Systems Manager. Check the role in the AWS console |
+| `ProfileUnknownAttachedWhy` | Whether it grants Systems Manager access cannot be determined | Reason line of the finding above |
+| `ProfileUnknownNoData` | No instance profile data is available for this instance | The EC2 details or the readiness are not known. Fix `SsmReadUnknown` or `Ec2Unknown` first |
+| `ProfileUnknownNoDataWhy` | The instance profile cannot be judged | Reason line of the finding above |
+| `HybridNote` | EC2 checks do not apply to hybrid nodes | A `mi-` node has no instance state and no instance profile. The activation and the on-premises network are not visible to the app |
+| `StartPermissionUnknown` | Not checked. A denial shows the denied action when you connect | Your role may still lack `ssm:StartSession` on this node. See "AccessDenied and the denied action" above |
+| `StartPermissionUnknownWhy` | The app does not read IAM or simulate permissions | Reason line of the finding above |
+
+### Headlines
+| Code | Message | What it means |
+|---|---|---|
+| `HeadlineProblems` | Findings consistent with the node not being reachable were found in the loaded data | Work through the `Problem` rows above, top to bottom |
+| `HeadlineNothing` | The loaded data shows no cause. This does not mean the node is reachable | The cause is in something the app does not read. See the next table |
+| `HeadlineReady` | The node reports Ready | The node was Ready when the fleet loaded |
+
+### Not checked by this app
+These seven items appear under every diagnosis. None is in the data the fleet load returns, so the app says nothing about them.
+
+| Code | Item | Where to look |
+|---|---|---|
+| `NotCheckedSecurityGroups` | security groups and network ACLs | Outbound 443 must be allowed from the node. Check in the VPC console |
+| `NotCheckedRoutes` | route tables and NAT | The node needs a route to the three endpoints, through a NAT gateway, an internet gateway or VPC endpoints |
+| `NotCheckedEndpoints` | VPC endpoints for ssm, ssmmessages and ec2messages | Needed in a VPC without internet access. Check in the VPC console |
+| `NotCheckedDns` | DNS | The node must resolve the endpoint names. With VPC endpoints, private DNS must be enabled |
+| `NotCheckedRole` | contents of the instance profile role | The role must allow Systems Manager, for example through the `AmazonSSMManagedInstanceCore` policy |
+| `NotCheckedDhmc` | Default Host Management Configuration | A Systems Manager setting that can supply access without an instance profile. Check in the Systems Manager console |
+| `NotCheckedStartPermission` | whether the caller may start sessions | Shown as a denied action when you connect |
+
+
+## Still stuck
 
 Check the audit log (`19-user-guide.md` section 10) for the outcome and error kind. Do not paste credentials, tokens or real account IDs into an issue. Use `123456789012`-style values.

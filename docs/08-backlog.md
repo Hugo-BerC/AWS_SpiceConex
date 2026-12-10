@@ -10,7 +10,8 @@ Verdicts: **NEXT** (plan after MVP), **LATER** (worth doing if the gate is met),
 |---|---|---|---|
 | B1 | Run Command with execute mode | NEXT (first after MVP, roadmap M8) | MVP shipped (waived by the owner on 2026-12-09, ADR-0014: no release published yet). Execute-mode design accepted (spec in .kiro/specs/run-command/, owner approval pending). |
 | B2 | Connectivity preset (TCP check from a node) | DONE (PR for feat/b2-connectivity-preset; owner checklist for real node tools open) | B1 shipped. Spec .kiro/specs/connectivity-preset/, ADR-0015, user guide section 15. |
-| B3 | "Why is this node not reachable" diagnostics | NEXT | MVP fleet view shipped. |
+| B3 | "Why is this node not reachable" diagnostics | DONE (2026-12-10, branch feat/b3-node-diagnostics; sandbox checks on the owner checklist do not block the merge) | MVP fleet view shipped. Spec .kiro/specs/node-diagnostics/, user guide section 16, troubleshooting, owner checklist release/b3-checklist.md. |
+| B3b | Network-side checks for B3 (Default Host Management Configuration, VPC endpoints, optional connection status) | LATER | B3 users still ask "why" after the app shows no cause. Owner approves each new IAM action, and policy equals code is updated first. |
 | B4 | Multi-region and multi-profile fleet | LATER | Single-context performance proven. |
 | B5 | Session history from `DescribeSessions` | LATER | Small, read-only. |
 | B6 | SSH over SSM helper, RDP tunnel preset | LATER | User demand. |
@@ -57,6 +58,19 @@ Value: this is the actual pain at connect time (legacy showed "NOT MANAGED" and 
 - Presence of VPC interface endpoints for `ssm`, `ssmmessages` and `ec2messages` in the instance's VPC (`DescribeVpcEndpoints`), because the node needs outbound 443 to the three endpoints.
 - SSM Agent version against the minimums.
 Not included: guessing at NAT, route tables or security group egress. Where evidence is missing the line says "cannot determine". This is a short, honest list, not a network analyzer.
+
+**Status: done (2026-12-10).** Decisions, argued in `.kiro/specs/node-diagnostics/design.md` section 2: D1 `ssm:GetConnectionStatus` is not used (it returns only connected or notconnected, and `PingStatus` already says the same with more detail). D2 the diagnosis uses only data the fleet load already returns, so the feature adds no AWS call and no IAM action (policy equals code is unchanged). D3 only causes that a loaded field supports are reported, and `GetServiceSetting` and `DescribeVpcEndpoints` moved to B3b, so the result lists them as "not checked". D4 the result shows in the inspector plus a row expansion that works at every width. D5 it is computed on demand by one Inspect command (`diagnose_node`), not in the fleet payload. D6 no ADR was needed. The list has 8 checks, 4 statuses (Problem, Clear, Unknown, Note) and 7 "not checked" items, and it makes no root-cause claim. Open items: the five sandbox checks in `release/b3-checklist.md`.
+
+### B3b Network-side checks for B3 (LATER)
+Adds the two lines B3 dropped and one optional check. Each needs an IAM action the MVP policy does not have, so it needs its own spec and a policy change reviewed against the Service Authorization Reference.
+
+| Check | Call | IAM action | Resource | Note |
+|---|---|---|---|---|
+| Default Host Management Configuration enabled | `GetServiceSetting` | `ssm:GetServiceSetting` | the `servicesetting` ARN of the setting, per the Service Authorization Reference | Verify the setting ID in the API reference when implementing |
+| VPC interface endpoints for `ssm`, `ssmmessages` and `ec2messages` in the node's VPC | `DescribeVpcEndpoints` | `ec2:DescribeVpcEndpoints` | `*` (no resource-level permission listed) | Needs the VPC ID, which `DescribeInstances` returns, so a field must be mapped first |
+| Connection status (optional) | `GetConnectionStatus` | `ssm:GetConnectionStatus` | the `instance` and `managed-instance` ARNs | Only if a case shows that `PingStatus` and the connection status disagree (design D1) |
+
+`AccessDenied` rule: each check degrades on its own. A denied action turns that line into `Unknown` and names the denied action. It never turns a finding into `Clear`, and it never blocks the other checks or connecting. Gate: B3 shipped, owner approval of each added action, the policy file and `scripts/policy-matches-code.test.mjs` updated in the same change, and an Inspect-class review. The result keeps the evidence wording: "not found" never becomes "healthy".
 
 ## LATER
 
