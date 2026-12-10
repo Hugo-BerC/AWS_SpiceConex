@@ -1320,6 +1320,9 @@ td {
 /* Why not reachable? (node-diagnostics). Status chips reuse the .chip state tokens: the word is the
  * text, the glyph comes from CSS, colour is never the only signal. */
 .diagnose-btn {
+  min-height: 0;
+  height: 24px;
+  vertical-align: middle;
   margin-left: var(--sp-2);
   padding: 0 8px;
   font-size: var(--fs-sm);

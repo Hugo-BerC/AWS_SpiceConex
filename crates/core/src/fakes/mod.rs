@@ -8,7 +8,10 @@ mod process;
 mod tool_probe;
 
 pub use audit::MemoryAudit;
-pub use aws::{CallCounts, ExecCallCounts, ExecOp, FakeAws, CANARY_START_SESSION_TOKEN};
+pub use aws::{
+    CallCounts, ExecCallCounts, ExecOp, FakeAws, CANARY_START_SESSION_TOKEN,
+    DIAGNOSTIC_SCENARIO_NAMES,
+};
 pub use clock::FakeClock;
 pub use credentials::{
     FakeCredentials, CANARY_ACCESS_KEY_ID, CANARY_SECRET_KEY, CANARY_SESSION_TOKEN,

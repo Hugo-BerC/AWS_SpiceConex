@@ -13,6 +13,9 @@ use store::FileAuditSink;
 
 /// Number of synthetic nodes in the demo fleet.
 pub const DEMO_NODES: usize = 1000;
+/// Number of diagnosis scenario nodes (B3) among the demo nodes. They replace the last eight
+/// nodes of the base fleet, so the fleet size and the page count do not change.
+pub const DEMO_SCENARIOS: usize = 8;
 /// Profile name offered in demo mode.
 pub const DEMO_PROFILE: &str = "demo";
 /// Text the scripted terminal prints (shown in the first terminal tab).
@@ -60,7 +63,9 @@ pub fn demo_runtime(
     patterns: ContextPatterns,
 ) -> Result<Demo, AppError> {
     check_audit_dirs(real_audit_dir, demo_audit_dir)?;
-    let aws = Arc::new(FakeAws::demo_fleet(DEMO_NODES));
+    let mut fake = FakeAws::demo_fleet(DEMO_NODES);
+    fake.add_diagnostic_scenarios();
+    let aws = Arc::new(fake);
     let creds = Arc::new(FakeCredentials::new(vec![ProfileInfo {
         name: DEMO_PROFILE.to_owned(),
         kind: ProfileKind::Sso,

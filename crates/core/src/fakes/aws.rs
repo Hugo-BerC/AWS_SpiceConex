@@ -149,6 +149,18 @@ fn doc(name: &str, platform: &str) -> DocumentInfo {
 /// Token text inside the fake `StartSession` response. Tests grep for it.
 pub const CANARY_START_SESSION_TOKEN: &str = "canary-start-session-token-0001";
 
+/// Node names of the eight diagnosis scenarios of demo mode, in the order (a) to (h) of
+/// requirement 7.1 of the node-diagnostics spec.
+pub const DIAGNOSTIC_SCENARIO_NAMES: [&str; 8] = [
+    "demo-stopped",
+    "demo-ping-3d",
+    "demo-no-profile",
+    "demo-profile",
+    "demo-agent-old",
+    "demo-agent-no-remote-host",
+    "demo-hybrid-lost",
+    "demo-inactive",
+];
 /// Fake AWS backend. SSM pages are served by index; the page token is the next index.
 pub struct FakeAws {
     pub identity: Identity,
@@ -274,6 +286,103 @@ impl FakeAws {
             g.stdout = "nginx.service: active (running)\n".to_owned();
         }
         aws
+    }
+    /// Demo mode only (B3): replace the last eight nodes of the fleet with the eight diagnosis
+    /// scenarios, so the node counts of `demo_fleet(n)` do not change (1,000 rows, 20 SSM pages).
+    /// Six scenarios are managed nodes and two are running EC2 instances Systems Manager does not
+    /// list. Names: see `DIAGNOSTIC_SCENARIO_NAMES`. Ping ages are relative to the wall clock
+    /// because the demo fleet is loaded with the system clock. Addresses are RFC 5737 only.
+    pub fn add_diagnostic_scenarios(&mut self) {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0));
+        let mut flat: Vec<SsmInstance> = self.ssm_pages.drain(..).flatten().collect();
+        let removed: Vec<String> = flat
+            .split_off(flat.len().saturating_sub(DIAGNOSTIC_SCENARIO_NAMES.len()))
+            .into_iter()
+            .map(|s| s.id)
+            .collect();
+        self.ec2_instances.retain(|e| !removed.contains(&e.id));
+        let id =
+            |hybrid: bool, n: u32| format!("{}-0d1a9{n:012x}", if hybrid { "mi" } else { "i" });
+        let ssm =
+            |n: u32, name: &str, ping: PingStatus, agent: &str, last: Option<i64>, ip: &str| {
+                SsmInstance {
+                    id: id(false, n),
+                    ping,
+                    agent_version: Some(agent.to_owned()),
+                    platform: Some("Linux".to_owned()),
+                    computer_name: Some(name.to_owned()),
+                    ip_address: Some(ip.to_owned()),
+                    last_ping: last,
+                    platform_type: Some("Linux".to_owned()),
+                }
+            };
+        let ec2 = |n: u32, name: &str, state: &str, ip: &str| Ec2Instance {
+            id: id(false, n),
+            state: state.to_owned(),
+            private_ip: Some(ip.to_owned()),
+            tags: BTreeMap::from([("Name".to_owned(), name.to_owned())]),
+            ..Default::default()
+        };
+        let names = DIAGNOSTIC_SCENARIO_NAMES;
+        let lost = PingStatus::ConnectionLost;
+        let inactive = PingStatus::Inactive;
+        // (a) stopped instance that Systems Manager still lists as ConnectionLost.
+        flat.push(ssm(
+            1,
+            names[0],
+            lost,
+            "3.3.808.0",
+            Some(now - 7_200),
+            "192.0.2.201",
+        ));
+        let mut a = ec2(1, names[0], "stopped", "192.0.2.201");
+        a.state_reason = Some("User initiated".to_owned());
+        a.instance_profile = Some("demo-profile".to_owned());
+        a.launch_time = Some(now - 30 * 86_400);
+        self.ec2_instances.push(a);
+        // (b) running, ConnectionLost, last ping three days before the load.
+        flat.push(ssm(
+            2,
+            names[1],
+            lost,
+            "3.3.808.0",
+            Some(now - 3 * 86_400),
+            "192.0.2.202",
+        ));
+        self.ec2_instances
+            .push(ec2(2, names[1], "running", "192.0.2.202"));
+        // (c) running, not listed by Systems Manager, no instance profile.
+        self.ec2_instances
+            .push(ec2(3, names[2], "running", "192.0.2.203"));
+        // (d) running, not listed, an instance profile attached.
+        let mut d = ec2(4, names[3], "running", "192.0.2.204");
+        d.instance_profile = Some("demo-profile".to_owned());
+        self.ec2_instances.push(d);
+        // (e) agent below both tunnel minimums, (f) below the remote-host minimum only.
+        flat.push(ssm(5, names[4], inactive, "2.9.0.0", None, "192.0.2.205"));
+        self.ec2_instances
+            .push(ec2(5, names[4], "running", "192.0.2.205"));
+        flat.push(ssm(6, names[5], inactive, "3.0.300.0", None, "192.0.2.206"));
+        self.ec2_instances
+            .push(ec2(6, names[5], "running", "192.0.2.206"));
+        // (g) hybrid node, ConnectionLost.
+        flat.push(SsmInstance {
+            id: id(true, 7),
+            ping: lost,
+            agent_version: Some("3.3.808.0".to_owned()),
+            platform: Some("Linux".to_owned()),
+            computer_name: Some(names[6].to_owned()),
+            ip_address: Some("192.0.2.207".to_owned()),
+            last_ping: Some(now - 5_400),
+            platform_type: Some("Linux".to_owned()),
+        });
+        // (h) Inactive, no last ping time.
+        flat.push(ssm(8, names[7], inactive, "3.3.808.0", None, "192.0.2.208"));
+        self.ec2_instances
+            .push(ec2(8, names[7], "running", "192.0.2.208"));
+        self.ssm_pages = flat.chunks(50).map(<[SsmInstance]>::to_vec).collect();
     }
     /// Make DescribeInstanceInformation return AccessDenied from now on (or stop doing so).
     pub fn set_ssm_denied(&self, denied: bool) {
