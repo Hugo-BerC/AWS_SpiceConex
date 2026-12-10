@@ -543,3 +543,59 @@ fn denied_message_with_access_key_canary_is_redacted() {
     assert!(!all.contains("AKIAABCDEFGHIJKLMNOP"));
     let _ = (&c, &r);
 }
+
+#[test]
+fn ssm_maps_last_ping_and_platform_type_when_present() {
+    let body = r#"{"InstanceInformationList":[{"InstanceId":"i-0123456789abcdef0","PingStatus":"ConnectionLost","LastPingDateTime":1799990000.0,"PlatformType":"Linux"}]}"#;
+    let (aws, _) = adapter(vec![event(200, JSON, body.to_owned())]);
+    scope!(c, r, scope);
+    let page = run(aws.describe_instance_information(&scope, None)).unwrap();
+    assert_eq!(page.items.len(), 1);
+    assert_eq!(page.items[0].last_ping, Some(1_799_990_000));
+    assert_eq!(page.items[0].platform_type.as_deref(), Some("Linux"));
+    let _ = (&c, &r);
+}
+
+#[test]
+fn ssm_maps_none_when_the_extra_fields_are_absent_or_out_of_range() {
+    let body = r#"{"InstanceInformationList":[{"InstanceId":"i-0123456789abcdef0","PingStatus":"Online"},{"InstanceId":"i-0123456789abcdef1","PingStatus":"Online","LastPingDateTime":-5.0},{"InstanceId":"i-0123456789abcdef2","PingStatus":"Online","LastPingDateTime":9999999999999.0}]}"#;
+    let (aws, _) = adapter(vec![event(200, JSON, body.to_owned())]);
+    scope!(c, r, scope);
+    let page = run(aws.describe_instance_information(&scope, None)).unwrap();
+    assert_eq!(page.items.len(), 3);
+    for item in &page.items {
+        assert_eq!(item.last_ping, None);
+        assert_eq!(item.platform_type, None);
+    }
+    let _ = (&c, &r);
+}
+
+#[test]
+fn ec2_maps_profile_name_reason_and_launch_time_when_present() {
+    let body = "<DescribeInstancesResponse><requestId>r-1</requestId><reservationSet><item><reservationId>r-1</reservationId><instancesSet><item><instanceId>i-0123456789abcdef0</instanceId><instanceState><code>80</code><name>stopped</name></instanceState><reason>User initiated (2026-12-01 10:00:00 GMT)</reason><launchTime>2026-11-01T10:00:00.000Z</launchTime><iamInstanceProfile><arn>arn:aws:iam::123456789012:instance-profile/path/web-role</arn><id>AIPAEXAMPLE</id></iamInstanceProfile></item></instancesSet></item></reservationSet></DescribeInstancesResponse>";
+    let (aws, _) = adapter(vec![event(200, "text/xml", body.to_owned())]);
+    scope!(c, r, scope);
+    let found = run(aws.describe_instances(&scope, &[])).unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].state, "stopped");
+    assert_eq!(found[0].instance_profile.as_deref(), Some("web-role"));
+    assert_eq!(
+        found[0].state_reason.as_deref(),
+        Some("User initiated (2026-12-01 10:00:00 GMT)")
+    );
+    assert_eq!(found[0].launch_time, Some(1_793_527_200));
+    let _ = (&c, &r);
+}
+
+#[test]
+fn ec2_maps_none_when_the_extra_fields_are_absent() {
+    let body = "<DescribeInstancesResponse><requestId>r-1</requestId><reservationSet><item><reservationId>r-1</reservationId><instancesSet><item><instanceId>i-0123456789abcdef0</instanceId><instanceState><code>16</code><name>running</name></instanceState></item></instancesSet></item></reservationSet></DescribeInstancesResponse>";
+    let (aws, _) = adapter(vec![event(200, "text/xml", body.to_owned())]);
+    scope!(c, r, scope);
+    let found = run(aws.describe_instances(&scope, &[])).unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].instance_profile, None);
+    assert_eq!(found[0].state_reason, None);
+    assert_eq!(found[0].launch_time, None);
+    let _ = (&c, &r);
+}
