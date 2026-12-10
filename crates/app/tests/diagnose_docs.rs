@@ -36,3 +36,29 @@ fn the_user_guide_lists_the_checks_and_the_not_checked_items() {
         assert!(guide.contains(&format!("| {status} |")), "{status}");
     }
 }
+
+/// Requirement 9.2: B3 is done, B3b is LATER with its three IAM actions, and F13 is updated.
+#[test]
+fn backlog_marks_b3_done_and_b3b_later_and_scope_updates_f13() {
+    let backlog = doc("08-backlog.md");
+    let row = |id: &str| {
+        backlog
+            .lines()
+            .find(|l| l.starts_with(&format!("| {id} |")))
+            .unwrap_or_else(|| panic!("no backlog row for {id}"))
+            .to_owned()
+    };
+    assert!(row("B3").contains("| DONE ("));
+    assert!(row("B3b").contains("| LATER |"));
+    for action in [
+        "ssm:GetServiceSetting",
+        "ec2:DescribeVpcEndpoints",
+        "ssm:GetConnectionStatus",
+    ] {
+        assert!(backlog.contains(action), "{action}");
+    }
+    assert!(backlog.contains("`AccessDenied` rule"));
+    let scope = doc("06-functional-scope.md");
+    let f13 = scope.lines().find(|l| l.starts_with("| F13 |")).unwrap();
+    assert!(f13.contains("Done (backlog B3"), "{f13}");
+}
