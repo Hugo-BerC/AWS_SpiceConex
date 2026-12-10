@@ -163,6 +163,7 @@ export default function App() {
               selection={s.selection}
               blockedReason={blocked}
               onSelect={(ids) => dispatch({ type: 'select', ids })}
+              onDiagnose={api.diagnoseNode}
               onLoad={(refresh) => {
                 api
                   .loadFleet(refresh)

@@ -20,6 +20,7 @@ function renderFleet(rows: ReturnType<typeof node>[]) {
       selection={[]}
       blockedReason={null}
       onSelect={noop}
+      onDiagnose={noop}
       onLoad={noop}
       onOpenSessions={noop}
     />,
