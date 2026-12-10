@@ -38,7 +38,7 @@ export function detectPlatform(p = process.platform) {
 }
 
 // Returns the list of problems with the `--self-check` output (empty when it matches).
-export function matchSelfCheck(text, expectedCommands = 18) {
+export function matchSelfCheck(text, expectedCommands = 29) {
   const errors = [];
   const need = [
     [new RegExp(`^self-check: ${expectedCommands} allowlisted commands$`, 'm'), `allowlisted command count ${expectedCommands}`],
