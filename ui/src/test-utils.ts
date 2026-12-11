@@ -8,6 +8,7 @@ import type { FleetDto } from './generated/FleetDto';
 import type { NodeDto } from './generated/NodeDto';
 import type { PlanDto } from './generated/PlanDto';
 import type { PreflightDto } from './generated/PreflightDto';
+import type { ProfileListDto } from './generated/ProfileListDto';
 import type { RunDto } from './generated/RunDto';
 import type { SettingsDto } from './generated/SettingsDto';
 
@@ -202,6 +203,15 @@ export const cmdRun = (over: Partial<CommandRunDto> = {}): CommandRunDto => ({
   ...over,
 });
 
+/** A list_profiles answer for a config file that was read and had no skipped sections. */
+export function profileList(profiles: ProfileListDto['profiles']): ProfileListDto {
+  return {
+    profiles,
+    source_path: '/Users/test/.aws/config',
+    file_state: 'read',
+    skipped: [],
+  };
+}
 /** Marks an answer that the mocked command rejects with, like a failed invoke. */
 export class Reject {
   constructor(readonly value: unknown) {}
@@ -210,7 +220,7 @@ export class Reject {
 /** Answer the start-up commands. `over` replaces answers by command name. */
 export function mockBackend(over: Record<string, unknown> = {}): void {
   const answers: Record<string, unknown> = {
-    list_profiles: [{ name: 'dev', kind: 'sso' }],
+    list_profiles: profileList([{ name: 'dev', kind: 'sso' }]),
     get_settings: settings(),
     preflight: okPreflight,
     list_favourites: [],

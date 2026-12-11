@@ -7,7 +7,7 @@ use crate::compose::Runtime;
 use crate::connectivity_dto::{ConnectivityPlanRequest, ConnectivityResultDto};
 use crate::dto::{
     base64, AppErrorDto, AuditVerifyDto, ConfirmationPromptDto, ConfirmationRequiredDto,
-    ContextDto, DiagnosisDto, FavouriteDto, FleetDto, OpenResultDto, PreflightDto, ProfileDto,
+    ContextDto, DiagnosisDto, FavouriteDto, FleetDto, OpenResultDto, PreflightDto, ProfileListDto,
     RunDto, SettingsDto, SettingsInput, TerminalDataEvent, TunnelRequest,
 };
 use crate::exec_dto::{CommandRunDto, ExecModeDto, OutputDto, PlanDto, PlanRequest};
@@ -169,9 +169,9 @@ where
         self.rt.demo
     }
 
-    pub async fn list_profiles(&self) -> ApiResult<Vec<ProfileDto>> {
-        let all = self.rt.context.list_profiles().await?;
-        Ok(all.iter().map(ProfileDto::from).collect())
+    pub async fn list_profiles(&self) -> ApiResult<ProfileListDto> {
+        let report = self.rt.context.profile_report().await?;
+        Ok(ProfileListDto::from(&report))
     }
 
     /// The context the backend holds now, for the `context_changed` event.

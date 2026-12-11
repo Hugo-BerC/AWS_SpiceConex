@@ -4,7 +4,7 @@ mod common;
 
 use auth::{AwsCliConfig, ExportCredentialsSource};
 use core::error::ErrorKind;
-use core::ports::{CredentialSource, ProfileKind};
+use core::ports::{ConfigFileState, CredentialSource, ProfileKind, SkipReason};
 use std::ffi::OsString;
 use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
@@ -253,4 +253,80 @@ fn real_cli_with_fake_credential_process() {
             .unwrap();
         assert_eq!(c.access_key_id.expose(), "ASIASTUBSTUBSTUB0000");
     });
+}
+
+fn report_for(config_text: Option<&[u8]>, name: &str) -> core::ports::ProfileReport {
+    // A macOS-style layout under a temporary directory: <tmp>/Users/test/.aws/config
+    let dir = common::temp_dir(name)
+        .join("Users")
+        .join("test")
+        .join(".aws");
+    std::fs::create_dir_all(&dir).unwrap();
+    let config = dir.join("config");
+    if let Some(bytes) = config_text {
+        std::fs::write(&config, bytes).unwrap();
+    }
+    let mut cfg = stub_config(&[]);
+    cfg.config_file = Some(config);
+    common::run(async {
+        ExportCredentialsSource::new(cfg)
+            .profile_report()
+            .await
+            .unwrap()
+    })
+}
+
+const SSO_CONFIG: &str = "[default]\nregion = us-east-1\n\n[profile dev]\nsso_session = corp\nsso_account_id = 123456789012\nsso_role_name = Dev\n\n[sso-session corp]\nsso_start_url = https://example.invalid/start\nsso_region = us-east-1\n";
+
+#[test]
+fn report_for_a_sso_session_config_in_a_mac_layout() {
+    for text in [
+        SSO_CONFIG.to_owned(),
+        SSO_CONFIG.replace('\n', "\r\n"),
+        format!("\u{feff}{SSO_CONFIG}"),
+    ] {
+        let r = report_for(Some(text.as_bytes()), "report-sso");
+        assert_eq!(r.state, ConfigFileState::Read);
+        assert!(r.path.as_deref().unwrap().ends_with("config"));
+        let got: Vec<_> = r
+            .profiles
+            .iter()
+            .map(|p| (p.name.as_str(), p.kind))
+            .collect();
+        assert_eq!(
+            got,
+            [("default", ProfileKind::Static), ("dev", ProfileKind::Sso)]
+        );
+        assert_eq!(r.skipped.len(), 1);
+        assert_eq!(r.skipped[0].reason, SkipReason::SsoSession);
+    }
+}
+
+#[test]
+fn report_for_missing_and_unreadable_files_names_the_path() {
+    let r = report_for(None, "report-missing");
+    assert_eq!(r.state, ConfigFileState::NotFound);
+    assert!(r.profiles.is_empty());
+    assert!(r.path.is_some());
+    // A directory where the file should be: exists, cannot be read as a file.
+    let dir = common::temp_dir("report-dir");
+    std::fs::create_dir_all(dir.join("config")).unwrap();
+    let mut cfg = stub_config(&[]);
+    cfg.config_file = Some(dir.join("config"));
+    let r = common::run(async {
+        ExportCredentialsSource::new(cfg)
+            .profile_report()
+            .await
+            .unwrap()
+    });
+    assert_eq!(r.state, ConfigFileState::Unreadable);
+}
+
+#[test]
+fn report_never_carries_secret_values_from_the_file() {
+    let text = "[profile a]\naws_access_key_id = AKIACANARY0000000001\naws_secret_access_key = canary-secret-access-key-0001\n[weird AKIACANARY0000000001]\n";
+    let r = report_for(Some(text.as_bytes()), "report-canary");
+    assert_eq!(r.profiles.len(), 1);
+    let dump = format!("{:?}", r.profiles);
+    assert!(!dump.contains("canary-secret") && !dump.contains("AKIACANARY0000000001"));
 }

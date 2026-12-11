@@ -4,7 +4,7 @@
 use crate::connectivity_dto::{ConnectivityPlanRequest, ConnectivityResultDto};
 use crate::dto::{
     AppErrorDto, AuditVerifyDto, ContextDto, DiagnosisDto, FavouriteDto, FleetDto, OpenResultDto,
-    PreflightDto, ProfileDto, SettingsDto, SettingsInput, SigninProgressEvent, TunnelRequest,
+    PreflightDto, ProfileListDto, SettingsDto, SettingsInput, SigninProgressEvent, TunnelRequest,
 };
 use crate::exec_dto::{CommandRunDto, ExecModeDto, OutputDto, PlanDto, PlanRequest};
 use crate::state::AppState;
@@ -20,7 +20,7 @@ fn emit<T: serde::Serialize + Clone>(app: &AppHandle, event: &str, payload: T) {
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn list_profiles(state: S<'_>) -> R<Vec<ProfileDto>> {
+pub async fn list_profiles(state: S<'_>) -> R<ProfileListDto> {
     state.list_profiles().await
 }
 

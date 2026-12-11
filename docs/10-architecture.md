@@ -63,7 +63,7 @@ The only backend entry points (MVP). Input validation is enforced in `app` befor
 
 | Command | Inputs and validation | Returns | Class |
 |---|---|---|---|
-| `list_profiles` | none | profile names, kind (sso, role, static, process, mfa-unsupported) | Inspect |
+| `list_profiles` | none | profile names and kind (sso, role, static, process, mfa-unsupported), plus how discovery went: the config path read, its state (read, not found, unreadable, no path), and the skipped sections with a fixed reason text each. No config values (fix/profile-discovery) | Inspect |
 | `select_context` | `profile`: must be in the discovered list (membership, not regex). `region`: `^[a-z]{2}(-[a-z]+)+-[0-9]$`, required, default from profile | `Context` (display fields) | Inspect |
 | `sign_in` | `profile` in list; `device_code` bool | progress events, result | Access to identity provider |
 | `load_fleet` | `refresh` bool | rows, call count | Inspect |

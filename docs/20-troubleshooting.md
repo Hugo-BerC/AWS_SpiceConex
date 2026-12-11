@@ -16,6 +16,30 @@ The Preflight screen shows one of three findings per tool (AWS CLI, Session Mana
 
 The app shows links only. It downloads and installs nothing. Per-platform install steps: `21-preflight-install-guide.md`. An open attempt of an action while preflight fails returns "Preflight failed: ..." before any AWS call or audit record.
 
+## No profiles listed
+Symptom: the profile list in the context bar is empty, or a profile you expect is missing. A line under the context bar names the config file the app read, how many profiles it found and each section it skipped with the reason. It shows no values from the file.
+
+| Line under the context bar | Cause | Action |
+|---|---|---|
+| "No AWS config file was found at <path>" | The app looked at `AWS_CONFIG_FILE` if set, else `<home>/.aws/config`, and nothing is there. A Finder or Dock launch does not see variables set in `.zshrc` | Check the path shown. Put the profiles there, or start the app from a terminal that has `AWS_CONFIG_FILE` |
+| "The AWS config file at <path> exists but could not be read" | Permission error, a symlink into a location the OS protects, or a directory in place of the file | Fix the permission or link. On macOS, allow the app access if the file is in a protected folder |
+| "The app cannot tell where your AWS config file is" | Neither `AWS_CONFIG_FILE` nor the home directory variable is set for the app | Start the app from a terminal, or set `AWS_CONFIG_FILE` |
+| "No profiles found in <path>. The file was read but has no [default] or [profile name] section" | The file has other sections only, or the headers are not in the CLI form | Check the skipped list below the line. Headers must be `[default]` or `[profile name]` |
+| A skipped section named "[sso-session x]" | Expected. It holds shared sign-in settings. The profile that uses it (`sso_session = x`) is listed | None |
+
+The parser accepts LF, CRLF and CR line ends, a UTF-8 byte order mark, tabs or extra spaces inside a header, and a comment after a header. Both IAM Identity Center forms are recognised: `sso_session = x` with an `[sso-session x]` section, and the legacy inline form (`sso_start_url`, `sso_region`, `sso_account_id`, `sso_role_name`). Credentials in `~/.aws/credentials` are not read and are not needed.
+
+Check what the AWS CLI itself sees on the Mac, in a terminal. None of these commands call AWS or print values from the file:
+
+```sh
+echo "$HOME"; echo "${AWS_CONFIG_FILE:-not set}"
+ls -ld "${AWS_CONFIG_FILE:-$HOME/.aws/config}"
+grep -nE '^[[:space:]]*\[' "${AWS_CONFIG_FILE:-$HOME/.aws/config}"
+head -c 3 "${AWS_CONFIG_FILE:-$HOME/.aws/config}" | xxd
+aws configure list-profiles
+```
+
+`grep` prints the section headers only. `xxd` shows the first three bytes: `ef bb bf` is a byte order mark (accepted since this fix). If `aws configure list-profiles` lists names the app does not, send the `grep` output (headers only) with the line the app shows. Causes that only the owner's Mac can confirm: which of these applies to the real file (launch method, `AWS_CONFIG_FILE`, symlink or protected folder, header form). The tests cover each case with synthetic files on every platform, not on the real file.
 ## SSO session expired
 
 Symptom: selecting a context returns a "sign in" error. Press **Sign in** for the profile, finish the browser step, select the context again. If the browser cannot open, set `device_code = true` in `settings.toml`. If sign-in keeps failing, run `aws sso login --profile <name>` in a terminal to see the CLI's own message (the app does not parse that output). Profiles that need an MFA prompt are not supported.

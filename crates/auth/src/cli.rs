@@ -1,6 +1,6 @@
 //! How the AWS CLI is located and started: explicit path, argument vectors, cleaned environment.
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 
 /// Environment variables a CLI child may inherit (docs/11 section 2, rule 6). Compared case-insensitively.
@@ -50,6 +50,43 @@ pub fn find_in_path(path_var: &OsString) -> Option<PathBuf> {
         .find(|candidate| candidate.is_file())
 }
 
+/// The config file the AWS CLI would read: `AWS_CONFIG_FILE` when set and not empty (a leading `~`
+/// is the home directory), else `<home>/.aws/config`. Home is `HOME` (macOS and Linux) or, on
+/// Windows, `USERPROFILE`, then `HOME`, then `HOMEDRIVE` plus `HOMEPATH`. Empty values count as unset.
+/// `get` reads the environment, so tests pass fixed values.
+pub(crate) fn resolve_config_path(
+    get: impl Fn(&str) -> Option<OsString>,
+    windows: bool,
+) -> Option<PathBuf> {
+    let get = |k: &str| get(k).filter(|v| !v.is_empty());
+    let home = || -> Option<PathBuf> {
+        let order: &[&str] = if windows {
+            &["USERPROFILE", "HOME"]
+        } else {
+            &["HOME"]
+        };
+        if let Some(h) = order.iter().find_map(|k| get(k)) {
+            return Some(PathBuf::from(h));
+        }
+        if windows {
+            let mut p = get("HOMEDRIVE")?;
+            p.push(get("HOMEPATH")?);
+            return Some(PathBuf::from(p));
+        }
+        None
+    };
+    if let Some(file) = get("AWS_CONFIG_FILE") {
+        let text = file.to_string_lossy();
+        if text == "~" || text.starts_with("~/") || (windows && text.starts_with("~\\")) {
+            if let Some(h) = home() {
+                return Some(h.join(text[1..].trim_start_matches(['/', '\\'])));
+            }
+        }
+        return Some(PathBuf::from(file));
+    }
+    Some(home()?.join(".aws").join("config"))
+}
+
 /// Settings of the AWS CLI adapter.
 #[derive(Debug, Clone)]
 pub struct AwsCliConfig {
@@ -93,8 +130,7 @@ impl AwsCliConfig {
         if let Some(p) = &self.config_file {
             return Some(p.clone());
         }
-        let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
-        Some(Path::new(&home).join(".aws").join("config"))
+        resolve_config_path(|k| std::env::var_os(k), cfg!(windows))
     }
 
     pub(crate) fn child_env(&self) -> Vec<(OsString, OsString)> {
@@ -117,6 +153,7 @@ impl AwsCliConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
 
     #[test]
     fn env_allow_list_drops_credentials_and_unknown_vars() {
@@ -135,6 +172,65 @@ mod tests {
             .map(|(k, _)| k.to_string_lossy().into_owned())
             .collect();
         assert_eq!(kept, ["PATH", "path", "AWS_CONFIG_FILE", "HTTPS_PROXY"]);
+    }
+
+    fn env_of(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<OsString> {
+        let map: Vec<(String, OsString)> = pairs
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), OsString::from(v)))
+            .collect();
+        move |k| map.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone())
+    }
+
+    #[test]
+    fn config_path_on_a_mac_uses_home_dot_aws_config() {
+        let p = resolve_config_path(env_of(&[("HOME", "/Users/test")]), false);
+        assert_eq!(
+            p,
+            Some(Path::new("/Users/test").join(".aws").join("config"))
+        );
+    }
+
+    #[test]
+    fn config_path_honours_aws_config_file_like_the_cli() {
+        let env = env_of(&[
+            ("HOME", "/Users/test"),
+            ("AWS_CONFIG_FILE", "/work/aws.cfg"),
+        ]);
+        assert_eq!(
+            resolve_config_path(env, false),
+            Some(PathBuf::from("/work/aws.cfg"))
+        );
+        let env = env_of(&[("HOME", "/Users/test"), ("AWS_CONFIG_FILE", "~/cfg/aws")]);
+        assert_eq!(
+            resolve_config_path(env, false),
+            Some(Path::new("/Users/test").join("cfg/aws"))
+        );
+    }
+
+    #[test]
+    fn config_path_empty_values_count_as_unset() {
+        let env = env_of(&[("HOME", "/Users/test"), ("AWS_CONFIG_FILE", "")]);
+        assert_eq!(
+            resolve_config_path(env, false),
+            Some(Path::new("/Users/test").join(".aws").join("config"))
+        );
+        assert_eq!(resolve_config_path(env_of(&[("HOME", "")]), false), None);
+        assert_eq!(resolve_config_path(env_of(&[]), false), None);
+    }
+
+    #[test]
+    fn config_path_on_windows_prefers_userprofile() {
+        let env = env_of(&[("USERPROFILE", "C:\\Users\\t"), ("HOME", "/home/x")]);
+        assert_eq!(
+            resolve_config_path(env, true),
+            Some(Path::new("C:\\Users\\t").join(".aws").join("config"))
+        );
+        let env = env_of(&[("HOMEDRIVE", "C:"), ("HOMEPATH", "\\Users\\t")]);
+        assert_eq!(
+            resolve_config_path(env, true),
+            Some(Path::new("C:\\Users\\t").join(".aws").join("config"))
+        );
     }
 
     #[test]

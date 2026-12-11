@@ -131,7 +131,7 @@ fn host_answers_known_command() {
     let mut h = Host::start(true, &dir);
     h.wait(120, |v| v["event"] == "ready");
     let r = h.call(1, json!({"cmd": "list_profiles"}));
-    assert_eq!(r["ok"][0]["name"], "demo", "{r}");
+    assert_eq!(r["ok"]["profiles"][0]["name"], "demo", "{r}");
     let r = h.call(
         2,
         json!({"cmd": "select_context", "args": {"profile": "demo", "region": "us-east-1"}}),

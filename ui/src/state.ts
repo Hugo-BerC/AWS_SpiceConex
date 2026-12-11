@@ -8,6 +8,7 @@ import type { FleetDto } from './generated/FleetDto';
 import type { PlanDto } from './generated/PlanDto';
 import type { PreflightDto } from './generated/PreflightDto';
 import type { ProfileDto } from './generated/ProfileDto';
+import type { ProfileListDto } from './generated/ProfileListDto';
 import type { RunDto } from './generated/RunDto';
 import type { SettingsDto } from './generated/SettingsDto';
 import { initialForm, type FormValues } from './components/commands/formValues';
@@ -54,6 +55,8 @@ export const initialExec: ExecUi = {
 export interface State {
   context: ContextDto | null;
   profiles: ProfileDto[];
+  /** How profile discovery went (path read, skipped sections). Null until the first answer. */
+  discovery: ProfileListDto | null;
   fleet: FleetDto | null;
   selection: string[];
   runs: RunDto[];
@@ -72,6 +75,7 @@ export interface State {
 export const initialState: State = {
   context: null,
   profiles: [],
+  discovery: null,
   fleet: null,
   selection: [],
   runs: [],
@@ -88,7 +92,7 @@ export const initialState: State = {
 };
 
 export type Action =
-  | { type: 'profiles'; profiles: ProfileDto[] }
+  | { type: 'profiles'; list: ProfileListDto }
   | { type: 'context_changed'; context: ContextDto | null }
   | { type: 'fleet_loaded'; fleet: FleetDto }
   | { type: 'select'; ids: string[] }
@@ -122,7 +126,7 @@ const MAX_WARNINGS = 20;
 export function reducer(s: State, a: Action): State {
   switch (a.type) {
     case 'profiles':
-      return { ...s, profiles: a.profiles };
+      return { ...s, profiles: a.list.profiles, discovery: a.list };
     case 'context_changed':
       // Switching context clears data (product rule). Runs come back with the next run list.
       return {

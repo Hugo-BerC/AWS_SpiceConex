@@ -7,4 +7,4 @@ mod profiles;
 
 pub use cli::{allowed_env, find_in_path, AwsCliConfig};
 pub use export::ExportCredentialsSource;
-pub use profiles::parse_profiles;
+pub use profiles::{parse_config, parse_profiles, ParsedConfig};

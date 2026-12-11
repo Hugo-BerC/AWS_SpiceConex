@@ -51,7 +51,7 @@ export default function App() {
       if (cancelled) o();
       else off = o;
     });
-    api.listProfiles().then((profiles) => dispatch({ type: 'profiles', profiles }), fail);
+    api.listProfiles().then((list) => dispatch({ type: 'profiles', list }), fail);
     api.getSettings().then((settings) => dispatch({ type: 'settings', settings }), fail);
     api.preflight().then((report) => dispatch({ type: 'preflight', report }), fail);
     return () => {
@@ -122,6 +122,7 @@ export default function App() {
         <ContextBar
           context={s.context}
           profiles={s.profiles}
+          discovery={s.discovery}
           signInPending={s.signIn !== null}
           onSelect={(profile, region) => {
             api.selectContext(profile, region).catch(fail);
