@@ -5,6 +5,7 @@
 //! functions the UI reaches.
 use crate::compose::Runtime;
 use crate::connectivity_dto::{ConnectivityPlanRequest, ConnectivityResultDto};
+use crate::disk_dto::{DashboardDto, DiskAnalysisDto, VolumeDto};
 use crate::dto::{
     base64, AppErrorDto, AuditVerifyDto, ConfirmationPromptDto, ConfirmationRequiredDto,
     ContextDto, DiagnosisDto, FavouriteDto, FleetDto, OpenResultDto, PreflightDto, ProfileListDto,
@@ -13,6 +14,8 @@ use crate::dto::{
 use crate::exec_dto::{CommandRunDto, ExecModeDto, OutputDto, PlanDto, PlanRequest};
 use spice_core::domain::audit::{AuditAction, OpClass, Outcome};
 use spice_core::domain::connectivity::ConnectivityRows;
+use spice_core::domain::disk::{dashboard_name, validate_instance_id};
+use spice_core::domain::disk_perf::{analyze_csv, MAX_CSV_BYTES};
 use spice_core::domain::remote_exec::{
     validate_commands, validate_exec_targets, DocumentKey, PlanId, MAX_CONCURRENCY, MAX_TARGETS,
     MAX_TIMEOUT_SECONDS, MIN_TIMEOUT_SECONDS,
@@ -92,6 +95,13 @@ fn check_limit_fields(
     Ok(())
 }
 
+fn check_instance_id(id: &str) -> ApiResult<()> {
+    if id.chars().count() > MAX_DIAGNOSE_ID_CHARS {
+        return Err(bad("Invalid instance ID"));
+    }
+    validate_instance_id(id)?;
+    Ok(())
+}
 fn has_control(s: &str) -> bool {
     s.chars().any(char::is_control)
 }
@@ -231,6 +241,36 @@ where
         validate_node_id(node_id)?;
         let diagnosis = self.rt.fleet.diagnose(node_id, &self.rt.context.gate())?;
         Ok(DiagnosisDto::from(&diagnosis))
+    }
+
+    /// Volumes of one EC2 instance (Inspect): DescribeVolumes filtered by the instance.
+    pub async fn list_volumes(&self, instance_id: &str) -> ApiResult<Vec<VolumeDto>> {
+        check_instance_id(instance_id)?;
+        let name = dashboard_name(instance_id);
+        let volumes = self.rt.disks.list_volumes(instance_id).await?;
+        Ok(volumes.iter().map(|v| VolumeDto::new(v, &name)).collect())
+    }
+
+    /// Create or replace the dashboard of one instance (PutDashboard). Audited.
+    pub async fn create_dashboard(&self, instance_id: &str) -> ApiResult<DashboardDto> {
+        check_instance_id(instance_id)?;
+        Ok(DashboardDto::from(
+            &self.rt.disks.create_dashboard(instance_id).await?,
+        ))
+    }
+
+    /// Delete the dashboard of one instance (DeleteDashboards, that name only). Audited.
+    pub async fn delete_dashboard(&self, instance_id: &str) -> ApiResult<()> {
+        check_instance_id(instance_id)?;
+        Ok(self.rt.disks.delete_dashboard(instance_id).await?)
+    }
+
+    /// Analyse CSV text the user picked. Pure: no AWS call and no file access here.
+    pub fn import_disk_csv(&self, text: &str) -> ApiResult<DiskAnalysisDto> {
+        if text.len() > MAX_CSV_BYTES {
+            return Err(bad("The CSV is larger than 5 MiB"));
+        }
+        Ok(DiskAnalysisDto::from(&analyze_csv(text)?))
     }
 
     pub async fn open_session(

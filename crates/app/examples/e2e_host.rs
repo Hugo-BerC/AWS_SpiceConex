@@ -162,6 +162,22 @@ async fn dispatch(state: &AppState, cmd: &str, args: &Value) -> Reply {
                 )
                 .await?,
         ),
+        "list_volumes" => to_value(
+            state
+                .list_volumes(&arg::<String>(args, "instance_id")?)
+                .await?,
+        ),
+        "create_dashboard" => to_value(
+            state
+                .create_dashboard(&arg::<String>(args, "instance_id")?)
+                .await?,
+        ),
+        "delete_dashboard" => to_value(
+            state
+                .delete_dashboard(&arg::<String>(args, "instance_id")?)
+                .await?,
+        ),
+        "import_disk_csv" => to_value(state.import_disk_csv(&arg::<String>(args, "text")?)?),
         "diagnose_node" => to_value(state.diagnose_node(&arg::<String>(args, "node_id")?)?),
         _ => Err(bad("Unknown command")),
     }
@@ -178,7 +194,7 @@ fn handle(state: &AppState, data_dir: &std::path::Path, rt: &tokio::runtime::Run
             "info" => Ok(json!({
                 "demo": state.is_demo(),
                 "data_dir": data_dir.display().to_string(),
-                "commands": COMMAND_NAMES,
+                "commands": COMMAND_NAMES.as_slice(),
             })),
             "close" => {
                 // What `shell.rs` does on a close request while runs exist.

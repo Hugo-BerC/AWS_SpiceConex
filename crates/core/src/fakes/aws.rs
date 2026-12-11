@@ -1,5 +1,6 @@
 use super::lock;
 use crate::domain::context::GenerationGate;
+use crate::domain::disk::Volume;
 use crate::domain::fleet_inputs::{Ec2Instance, SsmInstance};
 use crate::domain::readiness::PingStatus;
 use crate::error::{AppError, ErrorKind};
@@ -146,6 +147,43 @@ fn doc(name: &str, platform: &str) -> DocumentInfo {
     }
 }
 
+/// Disk state of `FakeAws` (M9): volumes per instance, saved dashboards, error injection.
+#[derive(Default)]
+struct DiskState {
+    volumes: BTreeMap<String, Vec<Volume>>,
+    /// Demo mode: an instance without scripted volumes gets a root gp3 and a data io2 volume.
+    demo_volumes: bool,
+    dashboards: BTreeMap<String, String>,
+    errors: BTreeMap<&'static str, AppError>,
+    /// Calls per operation: `describe_volumes`, `put_dashboard`, `delete_dashboard`.
+    calls: BTreeMap<&'static str, usize>,
+}
+
+fn demo_volume_set(instance_id: &str) -> Vec<Volume> {
+    let hex = instance_id.strip_prefix("i-").unwrap_or(instance_id);
+    let tail = hex.get(1..).unwrap_or_default();
+    vec![
+        Volume {
+            id: format!("vol-0{tail}"),
+            device: Some("/dev/xvda".to_owned()),
+            size_gib: 30,
+            volume_type: "gp3".to_owned(),
+            iops: Some(3000),
+            throughput_mibps: Some(125),
+            state: "in-use".to_owned(),
+        },
+        Volume {
+            id: format!("vol-1{tail}"),
+            device: Some("/dev/sdf".to_owned()),
+            size_gib: 200,
+            volume_type: "io2".to_owned(),
+            iops: Some(6000),
+            throughput_mibps: None,
+            state: "in-use".to_owned(),
+        },
+    ]
+}
+
 /// Token text inside the fake `StartSession` response. Tests grep for it.
 pub const CANARY_START_SESSION_TOKEN: &str = "canary-start-session-token-0001";
 
@@ -184,6 +222,7 @@ pub struct FakeAws {
     ssm_calls: AtomicUsize,
     ec2_calls: AtomicUsize,
     exec: Mutex<ExecState>,
+    disks: Mutex<DiskState>,
     ssm_override: Mutex<Option<Vec<Vec<SsmInstance>>>>,
     log: Mutex<Vec<&'static str>>,
 }
@@ -225,6 +264,7 @@ impl FakeAws {
                 status: ("Pending".to_owned(), "Pending".to_owned()),
                 ..ExecState::default()
             }),
+            disks: Mutex::new(DiskState::default()),
             log: Mutex::new(Vec::new()),
             ssm_override: Mutex::new(None),
         }
@@ -280,6 +320,7 @@ impl FakeAws {
         }
         aws.ssm_pages = ssm.chunks(50).map(<[SsmInstance]>::to_vec).collect();
         aws.ec2_instances = ec2;
+        lock(&aws.disks).demo_volumes = true;
         {
             let mut g = lock(&aws.exec);
             g.demo_script = true;
@@ -397,6 +438,34 @@ impl FakeAws {
         *lock(&self.ssm_override) = Some(pages);
     }
 
+    /// Script the volumes of one instance.
+    pub fn set_volumes(&self, instance_id: &str, volumes: Vec<Volume>) {
+        lock(&self.disks)
+            .volumes
+            .insert(instance_id.to_owned(), volumes);
+    }
+    /// Dashboards saved by `put_dashboard`, name to body.
+    pub fn dashboards(&self) -> BTreeMap<String, String> {
+        lock(&self.disks).dashboards.clone()
+    }
+    /// Make `describe_volumes`, `put_dashboard` or `delete_dashboard` fail; `None` clears it.
+    pub fn set_disk_error(&self, op: &'static str, err: Option<AppError>) {
+        let mut g = lock(&self.disks);
+        match err {
+            Some(e) => g.errors.insert(op, e),
+            None => g.errors.remove(op),
+        };
+    }
+    /// Calls to a disk operation by name.
+    pub fn disk_calls(&self, op: &str) -> usize {
+        lock(&self.disks).calls.get(op).copied().unwrap_or(0)
+    }
+    fn disk_enter(&self, op: &'static str) -> Result<(), AppError> {
+        self.note(op);
+        let mut g = lock(&self.disks);
+        *g.calls.entry(op).or_default() += 1;
+        g.errors.get(op).cloned().map_or(Ok(()), Err)
+    }
     /// Calls to the Run Command operations.
     pub fn exec_calls(&self) -> ExecCallCounts {
         lock(&self.exec).counts
@@ -827,6 +896,36 @@ impl AwsApi for FakeAws {
             Some(e) => Err(e),
             None => Ok(()),
         }
+    }
+    async fn describe_volumes(
+        &self,
+        _scope: &Scope<'_>,
+        instance_id: &str,
+    ) -> Result<Vec<Volume>, AppError> {
+        self.disk_enter("describe_volumes")?;
+        let g = lock(&self.disks);
+        Ok(match g.volumes.get(instance_id) {
+            Some(v) => v.clone(),
+            None if g.demo_volumes => demo_volume_set(instance_id),
+            None => Vec::new(),
+        })
+    }
+    async fn put_dashboard(
+        &self,
+        _scope: &Scope<'_>,
+        name: &str,
+        body: &str,
+    ) -> Result<(), AppError> {
+        self.disk_enter("put_dashboard")?;
+        lock(&self.disks)
+            .dashboards
+            .insert(name.to_owned(), body.to_owned());
+        Ok(())
+    }
+    async fn delete_dashboard(&self, _scope: &Scope<'_>, name: &str) -> Result<(), AppError> {
+        self.disk_enter("delete_dashboard")?;
+        lock(&self.disks).dashboards.remove(name);
+        Ok(())
     }
 }
 

@@ -8,6 +8,9 @@ import type { ConnectivityPlanRequest } from './generated/ConnectivityPlanReques
 import type { ConnectivityResultDto } from './generated/ConnectivityResultDto';
 import type { ContextDto } from './generated/ContextDto';
 import type { FavouriteDto } from './generated/FavouriteDto';
+import type { DashboardDto } from './generated/DashboardDto';
+import type { DiskAnalysisDto } from './generated/DiskAnalysisDto';
+import type { VolumeDto } from './generated/VolumeDto';
 import type { DiagnosisDto } from './generated/DiagnosisDto';
 import type { ExecModeDto } from './generated/ExecModeDto';
 import type { FleetDto } from './generated/FleetDto';
@@ -29,6 +32,15 @@ export const api = {
   loadFleet: (refresh: boolean) => invoke<FleetDto | null>('load_fleet', { refresh }),
   // Inspect only: a pure function of the loaded fleet, no AWS call (node-diagnostics spec).
   diagnoseNode: (nodeId: string) => invoke<DiagnosisDto>('diagnose_node', { node_id: nodeId }),
+  // Disks (M9, ADR-0016). Create and delete are the two CloudWatch writes. The CSV text is analysed
+  // locally by the backend: no AWS call.
+  listVolumes: (instanceId: string) =>
+    invoke<VolumeDto[]>('list_volumes', { instance_id: instanceId }),
+  createDashboard: (instanceId: string) =>
+    invoke<DashboardDto>('create_dashboard', { instance_id: instanceId }),
+  deleteDashboard: (instanceId: string) =>
+    invoke<null>('delete_dashboard', { instance_id: instanceId }),
+  importDiskCsv: (text: string) => invoke<DiskAnalysisDto>('import_disk_csv', { text }),
   openSession: (nodeIds: string[], reason: string | null) =>
     invoke<OpenResultDto>('open_session', { node_ids: nodeIds, reason }),
   openTunnel: (request: TunnelRequest) => invoke<OpenResultDto>('open_tunnel', { request }),

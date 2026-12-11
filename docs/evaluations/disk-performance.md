@@ -1,6 +1,6 @@
 # Evaluation: Disk performance analysis (B79)
 
-Status: proposed, 2026-12-11. Decision: ADR-0016. Area: Performance. Size: M (phase 1: S to M, phase 2: S).
+ttatus: proposed, 2026-12-11. Decision: ADR-0016. Area: Performance. tize: M (phase 1: S to M, phase 2: S).
 
 ## What the user sees
 

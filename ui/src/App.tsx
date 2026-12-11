@@ -4,6 +4,7 @@ import { Commands } from './components/commands/Commands';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { ContextBar } from './components/ContextBar';
 import { ErrorList } from './components/DeniedNotice';
+import { DiskPerformance } from './components/DiskPerformance';
 import { Fleet } from './components/Fleet';
 import { MarkerNotice } from './components/MarkerNotice';
 import { Preflight } from './components/Preflight';
@@ -19,11 +20,18 @@ import type { TunnelRequest } from './generated/TunnelRequest';
 import { connectBlockedReason, initialState, reducer, type Tab } from './state';
 import { pushTerminalData } from './terminalBus';
 
-const TOP_TABS: { id: Tab; label: string }[] = [
-  { id: 'fleet', label: 'Fleet' },
-  { id: 'sessions', label: 'Sessions' },
-  { id: 'tunnels', label: 'Tunnels' },
-  { id: 'commands', label: 'Commands' },
+// Navigation by area (B78). Every later module adds its screens to one of these groups.
+const AREAS: { area: string; tabs: { id: Tab; label: string }[] }[] = [
+  {
+    area: 'Connect',
+    tabs: [
+      { id: 'fleet', label: 'Fleet' },
+      { id: 'sessions', label: 'Sessions' },
+      { id: 'tunnels', label: 'Tunnels' },
+    ],
+  },
+  { area: 'Remote execution', tabs: [{ id: 'commands', label: 'Commands' }] },
+  { area: 'Performance', tabs: [{ id: 'disks', label: 'Disk performance' }] },
 ];
 const BOTTOM_TABS: { id: Tab; label: string }[] = [
   { id: 'preflight', label: 'Preflight' },
@@ -153,7 +161,14 @@ export default function App() {
       </div>
       <div className="body">
         <nav aria-label="Screens" className="rail">
-          {TOP_TABS.map(railButton)}
+          {AREAS.map((g) => (
+            <div key={g.area} role="group" aria-label={g.area} className="rail-group">
+              <span className="rail-area" aria-hidden="true">
+                {g.area}
+              </span>
+              {g.tabs.map(railButton)}
+            </div>
+          ))}
           <span className="rail-gap" />
           {BOTTOM_TABS.map(railButton)}
         </nav>
@@ -165,6 +180,10 @@ export default function App() {
               blockedReason={blocked}
               onSelect={(ids) => dispatch({ type: 'select', ids })}
               onDiagnose={api.diagnoseNode}
+              context={s.context}
+              onListVolumes={api.listVolumes}
+              onCreateDashboard={api.createDashboard}
+              onDeleteDashboard={api.deleteDashboard}
               onLoad={(refresh) => {
                 api
                   .loadFleet(refresh)
@@ -176,6 +195,13 @@ export default function App() {
               onOpenSessions={() => {
                 api.openSession(s.selection, null).then((r) => applyOpen(r, 'sessions'), fail);
               }}
+            />
+          )}
+          {s.tab === 'disks' && (
+            <DiskPerformance
+              key={s.context?.generation ?? 0}
+              context={s.context}
+              onImport={api.importDiskCsv}
             />
           )}
           {s.tab === 'sessions' && (

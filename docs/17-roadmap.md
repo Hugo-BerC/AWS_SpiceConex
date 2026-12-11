@@ -101,9 +101,9 @@ Why first: the owner uses it, phase 1 needs no AWS call and no new SDK crate, an
 Done when:
 - The left rail groups screens by area, and the existing screens keep their behaviour.
 - A shared read-only list and detail layout exists (table, search, empty, error and denied states), used by the Fleet screen's pattern.
-- Disk performance imports a CSV (timestamp, IOPS, bytes/s), shows baseline, P95, P99, +10% ceiling and microbursts with the legacy formula, and suggests volume settings. A unit test fixes each number on a small file.
+- Done 2026-12-11 (owner-redefined): Fleet shows the disks of the selected instance, the app creates and deletes the `SpiceConex-<instance-id>` CloudWatch dashboard, and imports the downloaded CSV with the legacy formula (baseline, P95, P99, +10% ceiling, microbursts) and suggested volume settings. A unit test fixes each number on a small file.
 - Demo mode ships a sample CSV. Evaluation: `evaluations/disk-performance.md`.
-- Blocked on one owner answer: a real sample CSV from the legacy dashboard.
+- Open for the owner: check on a real CloudWatch CSV that the header and timestamps are read (the importer is tolerant and falls back to column positions).
 
 ## M10. Databases: RDS and Aurora (B81)
 
@@ -123,7 +123,7 @@ Done when: ECS clusters, services and tasks with health, then EKS clusters and n
 
 ## M14. Disk performance, phase 2 (B79)
 
-Done when: the volumes of a selected node are listed and the same series is fetched with `GetMetricData`, with no CSV needed. The dashboard write of the legacy app is not rebuilt.
+Superseded by M9: volumes are listed and the dashboard is created in M9. A direct `GetMetricData` fetch stays an option.
 
 Order rationale: M9 has the highest value and no dependency on new AWS access. M10 to M13 reuse the M9 layout and differ only in adapter and fields, so they are ordered by expected daily use (databases and DNS before containers) and can be swapped without rework. M14 needs the EC2 volume listing and a CloudWatch crate, so it comes last.
 

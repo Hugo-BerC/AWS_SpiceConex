@@ -15,7 +15,8 @@ import { initialForm, type FormValues } from './components/commands/formValues';
 import { initialConnForm, type ConnForm, type PresetChoice } from './components/commands/connModel';
 import type { ConnectivityRowDto } from './generated/ConnectivityRowDto';
 
-export type Tab = 'fleet' | 'sessions' | 'tunnels' | 'commands' | 'preflight' | 'settings';
+export type Tab =
+  'fleet' | 'sessions' | 'tunnels' | 'commands' | 'disks' | 'preflight' | 'settings';
 
 /** Run Command screens (docs/design/run-command-ui.md). Display data only: the plan and the run
  * are the backend's display models, and the plan id is the only thing that goes back to execute. */

@@ -8,6 +8,8 @@ pub mod context;
 pub mod diagnose;
 #[cfg(test)]
 mod diagnose_tests;
+pub mod disk;
+pub mod disk_perf;
 pub mod fleet;
 pub mod fleet_inputs;
 pub mod node;

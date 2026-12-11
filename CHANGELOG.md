@@ -2,6 +2,8 @@
 All notable changes to SpiceConex are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/). Pre-1.0 releases may change settings files only with a `schema_version` migration.
 
 ## [Unreleased]
+### Added
+- Navigation by area. Disk performance: Disks panel in Fleet, create and delete a CloudWatch dashboard per instance (`PutDashboard`, `DeleteDashboards`, audited), CSV import with recommended volume settings.
 
 ## [0.1.0-rc.1] - 2026-12-10
 First release candidate. Not published. The installers built by CI are unsigned until the owner adds the signing secrets. No platform is claimed as supported until the owner has run `docs/release/v0.1.0-rc.1-checklist.md`.
