@@ -254,6 +254,20 @@ mfa_serial = arn:aws:iam::123456789012:mfa/me
     }
 
     #[test]
+    fn credentials_file_style_bare_header_is_skipped_as_unknown_section() {
+        let c = parse_config("[myprofile]\naws_access_key_id = x\n[profile ok]\nregion = x\n");
+        assert_eq!(names("[profile ok]\n"), ["ok"]);
+        assert_eq!(c.profiles.len(), 1);
+        assert_eq!(
+            c.skipped,
+            vec![SkippedSection {
+                header: "[myprofile]".to_owned(),
+                reason: SkipReason::UnknownSection
+            }]
+        );
+    }
+
+    #[test]
     fn skipped_sections_name_their_reason() {
         let c = parse_config(
             "[services s]\nec2 = \nx = y\n[profile]\nsso_session = c\n[profile a] junk\n[profile b\n[weird thing]\n[profile ok]\nregion = x\n",

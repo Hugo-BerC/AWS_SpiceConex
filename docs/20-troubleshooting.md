@@ -27,7 +27,7 @@ Symptom: the profile list in the context bar is empty, or a profile you expect i
 | "No profiles found in <path>. The file was read but has no [default] or [profile name] section" | The file has other sections only, or the headers are not in the CLI form | Check the skipped list below the line. Headers must be `[default]` or `[profile name]` |
 | A skipped section named "[sso-session x]" | Expected. It holds shared sign-in settings. The profile that uses it (`sso_session = x`) is listed | None |
 
-The parser accepts LF, CRLF and CR line ends, a UTF-8 byte order mark, tabs or extra spaces inside a header, and a comment after a header. Both IAM Identity Center forms are recognised: `sso_session = x` with an `[sso-session x]` section, and the legacy inline form (`sso_start_url`, `sso_region`, `sso_account_id`, `sso_role_name`). Credentials in `~/.aws/credentials` are not read and are not needed.
+The parser accepts LF, CRLF and CR line ends, a UTF-8 byte order mark, tabs or extra spaces inside a header, and a comment after a header. Both IAM Identity Center forms are recognised: `sso_session = x` with an `[sso-session x]` section, and the legacy inline form (`sso_start_url`, `sso_region`, `sso_account_id`, `sso_role_name`). The app never reads `~/.aws/credentials`. A profile defined only there (a bare `[name]` header) is not listed, although `aws configure list-profiles` shows it. If such a profile is in the config file by mistake it is reported as skipped (unknown section). To fix it, add a `[profile name]` section to the config file (it can be empty or hold only `region`).
 
 Check what the AWS CLI itself sees on the Mac, in a terminal. None of these commands call AWS or print values from the file:
 
