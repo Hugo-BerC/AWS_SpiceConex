@@ -39,7 +39,7 @@ The AWS Console covers some of this, but it is browser-bound, has no tunnel mana
 
 ## What the product is not
 
-- Not a re-implementation of the AWS Console, a CMDB, a diagram tool, a log analytics tool or a reporting tool.
+- Not a re-implementation of the AWS Console, a CMDB, a diagram tool, a log analytics tool or a reporting tool. Since ADR-0016 (2026-12-11) it does show a few read-only resource views next to the connect workflow (disk performance, storage, databases, Route 53, containers). They list resources and properties and change nothing.
 - Not a credential manager. It does not store, paste-in or export keys.
 - Not a general SSH client. SSH over SSM is a possible later mode, not the core.
 - Not a multi-cloud tool.
@@ -54,6 +54,8 @@ A desktop app with four areas:
 4. **Tunnels**: named, saved port-forward definitions (to the node or to a remote host behind it), with running state and stop. This is the working interpretation of "Runel" (see below).
 
 Supporting: preflight check (AWS CLI and Session Manager plugin versions), audit log, settings, demo mode.
+
+Read-only modules added by ADR-0016, grouped by area in `17-roadmap.md` (M9 to M14): Performance (disk analysis from a CSV or metrics), Databases (RDS, Aurora), Storage (EFS, FSx), Network and DNS (Route 53 zones, profiles, Resolver rules), Containers (ECS, EKS). Each keeps the context bar and clears its data on a context switch.
 
 ## "Runel" is unresolved
 

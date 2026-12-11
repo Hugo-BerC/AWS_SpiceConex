@@ -25,14 +25,27 @@ Verdicts: **NEXT** (plan after MVP), **LATER** (worth doing if the gate is met),
 | B14 | Headless CLI on the same core | EVALUATE | Core API stable. |
 | B15 | Bundle Session Manager plugin | EVALUATE | Plugin licence and update policy review. |
 | B16 | SSM document browser as a view | REJECT | Only inline in B1. |
-| B17 | SSM Inventory explorer, coverage reports | REJECT | Console and Resource Data Sync cover it. |
+| B17 | SSM Inventory explorer, coverage reports | REJECT | Console and Resource Data Sync cover it. The read-only resource modules B79 to B83 are accepted separately by ADR-0016. |
 | B18 | Organizations hierarchy, policy inspection and comparison | REJECT | |
 | B19 | Compliance, readiness reviews, operational reports | REJECT | |
-| B20 | Route, security group, VPC endpoint, Transit Gateway inspection | REJECT | |
+| B20 | Route, security group, VPC endpoint, Transit Gateway inspection | REJECT | Route 53 zones, profiles and Resolver rules (B82) are accepted by ADR-0016. The rest stays rejected. |
 | B21 | Flow Logs analysis | REJECT | ADR-0002. |
 | B22 | Ad hoc AssumeRole entry in the UI | REJECT | Profiles only. |
 | B23 | Telemetry | REJECT | |
 
+## Scope widening (ADR-0016, 2026-12-11)
+
+The owner widened the scope with read-only modules. They supersede the earlier rejection of "performance dashboards, console clones or inventory" for these items only. Details: `docs/adr/0016-read-only-resource-modules.md`, one evaluation note each in `docs/evaluations/`, placement in `17-roadmap.md` (M9 to M14). No IAM or policy work is planned for them.
+
+| ID | Item | Status | Size | Depends on |
+|---|---|---|---|---|
+| B78 | Navigation by product area and shared read-only list and detail layout | PLANNED (M9) | S | Existing app shell |
+| B79 | Disk performance analysis: CSV import with the legacy formula, volume settings advice (phase 1), metric fetch (phase 2) | PLANNED (M9 phase 1, M14 phase 2). Owner question: sample CSV | M | B78. Phase 2: `aws-sdk-cloudwatch` |
+| B80 | Storage: EFS and FSx file systems | PLANNED (M11) | M | B78, `aws-sdk-efs`, `aws-sdk-fsx` |
+| B81 | Databases: RDS instances and Aurora clusters | PLANNED (M10) | M | B78, `aws-sdk-rds`. Tunnel link uses the tunnel flow |
+| B82 | Route 53: private zones and records, Profiles and Resolver rules | PLANNED (M12) | M + M | B78, `aws-sdk-route53`, `-route53resolver`, `-route53profiles` |
+| B83 | Containers: ECS clusters, services, task health, EKS clusters | PLANNED (M13) | L | B78, `aws-sdk-ecs`, `aws-sdk-eks` |
+| B6 | SSH and RDP tunnel presets (existing item, row above) | IN PR #21, not merged. Placement: Connect area | S | Tunnels (M3) |
 ## NEXT
 
 ### B1 Run Command with execute mode

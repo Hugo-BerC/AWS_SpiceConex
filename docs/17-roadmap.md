@@ -79,6 +79,56 @@ Done when:
 - Security verdict APPROVED with the ADR-0014 residual risk recorded as an accepted owner decision.
 - The owner ran `release/m8-checklist.md` in a sandbox account. Until then, Run Command is not claimed as tested against AWS.
 
+## Product areas and status (reorganised 2026-12-11, ADR-0016)
+
+Milestones M0 to M8 stay as written above. From M9 the roadmap is organised by product area. Every module in every area shows the always-visible context bar, clears its data on a context change, renders AWS text as text, and has fake data in demo mode.
+
+| Area | Modules | Status |
+|---|---|---|
+| Connect | Context and sign-in (M2), Sessions and Tunnels (M3), SSH and RDP presets (B6) | Done, except B6: in PR #21 (not merged) |
+| Fleet and diagnostics | Fleet (M2), "why not reachable" diagnostics (B3), network-side checks (B3b) | Done, B3b later |
+| Remote execution | Run Command (M8), Connectivity check (B2) | Done, owner checklists open |
+| Platform | Safety, preflight, demo (M4), CI and packaging (M7), profile discovery fix (merged, PR #20) | Done |
+| Performance | Disk performance analysis (B79) | M9, M14 |
+| Databases | RDS and Aurora (B81) | M10 |
+| Storage | EFS and FSx (B80) | M11 |
+| Network and DNS | Route 53 zones and records, Profiles and Resolver rules (B82) | M12 |
+| Containers | ECS, EKS (B83) | M13 |
+
+## M9. Navigation by area and Disk performance, phase 1 (B78, B79)
+
+Why first: the owner uses it, phase 1 needs no AWS call and no new SDK crate, and it forces the area navigation that every later module reuses.
+Done when:
+- The left rail groups screens by area, and the existing screens keep their behaviour.
+- A shared read-only list and detail layout exists (table, search, empty, error and denied states), used by the Fleet screen's pattern.
+- Disk performance imports a CSV (timestamp, IOPS, bytes/s), shows baseline, P95, P99, +10% ceiling and microbursts with the legacy formula, and suggests volume settings. A unit test fixes each number on a small file.
+- Demo mode ships a sample CSV. Evaluation: `evaluations/disk-performance.md`.
+- Blocked on one owner answer: a real sample CSV from the legacy dashboard.
+
+## M10. Databases: RDS and Aurora (B81)
+
+Done when: instances and clusters list with the properties in `evaluations/databases-rds-aurora.md`, pagination handled, detail panel, prefilled tunnel link, demo data, unit and component tests.
+
+## M11. Storage: EFS and FSx (B80)
+
+Done when: both lists with detail, demo data, unit and component tests (`evaluations/storage-efs-fsx.md`).
+
+## M12. Route 53 (B82)
+
+Done when: part A (private zones and records) first, then part B (Profiles and Resolver rules). Each part has demo data and tests (`evaluations/route53.md`).
+
+## M13. Containers: ECS, then EKS (B83)
+
+Done when: ECS clusters, services and tasks with health, then EKS clusters and node groups. Demo data and tests (`evaluations/containers-ecs-eks.md`).
+
+## M14. Disk performance, phase 2 (B79)
+
+Done when: the volumes of a selected node are listed and the same series is fetched with `GetMetricData`, with no CSV needed. The dashboard write of the legacy app is not rebuilt.
+
+Order rationale: M9 has the highest value and no dependency on new AWS access. M10 to M13 reuse the M9 layout and differ only in adapter and fields, so they are ordered by expected daily use (databases and DNS before containers) and can be swapped without rework. M14 needs the EC2 volume listing and a CloudWatch crate, so it comes last.
+
+Testing for M9 to M14: normal unit tests for pure logic and component tests per screen. No extra verification campaign. The owner tests against a real account and reports failures.
+
 ## Backlog for non-blocking items
 
 Non-blocking review findings go to `08-backlog.md`, which is also the product backlog. Open technical items:
