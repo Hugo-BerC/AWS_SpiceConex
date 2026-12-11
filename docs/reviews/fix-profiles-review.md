@@ -34,3 +34,13 @@ Range: `origin/main...HEAD` (one commit, 24 files). Verdict: **APPROVED**. No bl
 ## Not reviewed
 
 I did not re-run the suites and I read the coder's recorded results from the commit body. I did not read the owner's real `~/.aws/config`. The root cause on the owner's Mac is unconfirmed (the commit says so). I reviewed the UI diff (`App.tsx`, `ContextBar.tsx`, state, styles, tests) only for rendering and data flow, not visual layout. The macOS launch-from-Finder environment behaviour was not tested.
+
+## Re-review of HEAD 4a8730d (round 2)
+
+Range: `origin/main...HEAD`, code-relevant commits `a35f01f` and `4a8730d`, plus the first review commit. Verdict: **APPROVED**. No blocking finding.
+
+- `4a8730d` changes `docs/20-troubleshooting.md` text and adds one parser test (`profiles.rs`: a bare `[name]` header in the config is `UnknownSection`). No production code changed, so the checklist results above hold.
+- The new doc text says the app never reads the shared credentials file. This matches the code: `read_report` opens only the resolved config path, and `parse_config` keeps lower-cased key names, never values.
+- Path flow re-checked: `resolve_config_path` (env `AWS_CONFIG_FILE`, `~` expansion, `HOME` or `USERPROFILE`) is read-only. The result is displayed through `redact` in `ProfileListDto::from`. Skip reasons are fixed strings from `SkipReason::text()`.
+- The four non-blocking findings above stay in the backlog (no file size cap or `is_file` check, no cap on profile count, OS user name visible in the path, user text in skipped headers). None is a new exposure or a rule break.
+- Not reviewed: the recorded test results in the commit bodies were read, not re-run. The owner's real Mac and AWS config were not inspected. The requested diagnostic is in `docs/20-troubleshooting.md`, not `docs/release/`.
