@@ -4,6 +4,7 @@ import type { FleetDto } from '../generated/FleetDto';
 import type { RunDto } from '../generated/RunDto';
 import type { TunnelRequest } from '../generated/TunnelRequest';
 import { runState, StateChip } from './StateChip';
+import { mstscCommand, rdpAddress, RDP_PORT, sshCommand, SSH_PORT } from './tunnelCommands';
 
 interface Props {
   fleet: FleetDto | null;
@@ -14,6 +15,55 @@ interface Props {
   onStop: (runId: string) => void;
   onSaveFavourite: (name: string, r: TunnelRequest) => void;
   onDeleteFavourite: (name: string) => void;
+}
+
+function CopyText({ label, text }: { label: string; text: string }) {
+  return (
+    <div className="client-cmd">
+      <span>{label}</span> <code className="mono">{text}</code>{' '}
+      <button type="button" onClick={() => void navigator.clipboard?.writeText(text)}>
+        Copy {label}
+      </button>
+    </div>
+  );
+}
+
+/** Ready-made client text for a Ready node-port tunnel on 22 or 3389. Display and copy only. */
+function ClientHelp({
+  run,
+  user,
+  setUser,
+}: {
+  run: RunDto;
+  user: string;
+  setUser: (u: string) => void;
+}) {
+  if (run.state !== 'Ready' || run.local_port === null || run.remote_host !== null) return null;
+  if (run.remote_port === SSH_PORT) {
+    const cmd = sshCommand(run.local_port, user);
+    return (
+      <div>
+        <label>
+          SSH user
+          <input value={user} placeholder="user" onChange={(e) => setUser(e.target.value)} />
+        </label>
+        {cmd !== null ? (
+          <CopyText label="ssh command" text={cmd} />
+        ) : (
+          <p role="note">Type a user name (letters, digits, dot, dash, underscore, 1 to 32).</p>
+        )}
+      </div>
+    );
+  }
+  if (run.remote_port === RDP_PORT) {
+    return (
+      <div>
+        <CopyText label="rdp address" text={rdpAddress(run.local_port)} />
+        <CopyText label="mstsc command" text={mstscCommand(run.local_port)} />
+      </div>
+    );
+  }
+  return null;
 }
 
 function num(text: string): number | null {
@@ -28,6 +78,13 @@ export function Tunnels(p: Props) {
   const [remotePort, setRemotePort] = useState('');
   const [localPort, setLocalPort] = useState('');
   const [name, setName] = useState('');
+  const [user, setUser] = useState('');
+  const preset = (port: number) => {
+    setMode('Port');
+    setHost('');
+    setRemotePort(String(port));
+    setLocalPort('');
+  };
   const node = nodeId !== '' ? nodeId : (p.fleet?.rows[0]?.id ?? '');
   const rPort = num(remotePort);
   const lPort = localPort.trim() === '' ? null : num(localPort);
@@ -67,6 +124,14 @@ export function Tunnels(p: Props) {
               ))}
             </select>
           </label>
+          <div className="presets" role="group" aria-label="Presets">
+            <button type="button" onClick={() => preset(SSH_PORT)}>
+              SSH preset (22)
+            </button>
+            <button type="button" onClick={() => preset(RDP_PORT)}>
+              RDP preset (3389)
+            </button>
+          </div>
           <label>
             Mode
             <select value={mode} onChange={(e) => setMode(e.target.value as 'Port' | 'RemoteHost')}>
@@ -158,7 +223,10 @@ export function Tunnels(p: Props) {
                     <td>
                       {r.account_id} {r.region}
                     </td>
-                    <td>{r.detail ?? ''}</td>
+                    <td>
+                      {r.detail ?? ''}
+                      <ClientHelp run={r} user={user} setUser={setUser} />
+                    </td>
                     <td>
                       <button type="button" onClick={() => p.onStop(r.run_id)}>
                         Stop tunnel {r.run_id}
