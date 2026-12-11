@@ -14,7 +14,7 @@ Verdicts: **NEXT** (plan after MVP), **LATER** (worth doing if the gate is met),
 | B3b | Network-side checks for B3 (Default Host Management Configuration, VPC endpoints, optional connection status) | LATER | B3 users still ask "why" after the app shows no cause. Owner approves each new IAM action, and policy equals code is updated first. |
 | B4 | Multi-region and multi-profile fleet | LATER | Single-context performance proven. |
 | B5 | Session history from `DescribeSessions` | LATER | Small, read-only. |
-| B6 | SSH over SSM helper, RDP tunnel preset | LATER | User demand. |
+| B6 | SSH over SSM helper, RDP tunnel preset | DONE | SSH (22) and RDP (3389) presets in Tunnels with copyable client commands, text only (branch feat/b6-ssh-rdp-presets). The ProxyCommand snippet and launching an RDP client are not built. |
 | B7 | Add-profile wizard for IAM Identity Center | LATER | Backup and dry-run design. |
 | B8 | MFA-prompt profiles | LATER | Prompt UI design. |
 | B9 | Signed auto-update | LATER | Signing pipeline proven in MVP. |

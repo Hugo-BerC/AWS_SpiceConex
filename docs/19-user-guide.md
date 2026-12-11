@@ -89,6 +89,7 @@ The bar at the top is always visible. Row 1 shows profile, account ID (full), re
 | Remote port | 1 to 65535 |
 | Local port | 1 to 65535, or empty to pick a free one. Port 0 is refused |
 
+- **SSH preset (22)** and **RDP preset (3389)** fill the form (port on the node, free local port). Press **Start tunnel** as usual, with the same production confirmation. When the tunnel is Ready the row shows text to copy: for SSH, type a user name (letters, digits, dot, dash, underscore, up to 32) to get `ssh -p <localPort> <user>@127.0.0.1`; for RDP, `127.0.0.1:<localPort>` and `mstsc /v:127.0.0.1:<localPort>`. The app only shows and copies this text and never starts ssh or mstsc.
 - A busy local port is refused before any AWS call.
 - State is Starting, then Ready when the plugin reports it is waiting for connections, or Failed with redacted error text. How a real plugin prints that line is not verified (spike S4, `release/spikes-checklist.md`).
 - Port forwarding is not logged by Session Manager. The app's audit log records it (section 9).
