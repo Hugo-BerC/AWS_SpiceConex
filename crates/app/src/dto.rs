@@ -12,7 +12,7 @@ use spice_core::domain::readiness::Readiness;
 use spice_core::domain::session::{SessionRecord, SessionState};
 use spice_core::domain::tunnel::{TunnelMode, TunnelState};
 use spice_core::error::AppError;
-use spice_core::ports::{ProfileInfo, ProfileKind};
+use spice_core::ports::{ConfigFileState, ProfileInfo, ProfileKind, ProfileReport};
 use spice_core::services::fleet::FleetSnapshot;
 use spice_core::services::tunnel::TunnelView;
 use std::collections::BTreeMap;
@@ -77,6 +77,48 @@ impl From<&ProfileInfo> for ProfileDto {
     }
 }
 
+/// A config section that was not offered as a profile. Fixed reason text, shortened header, no values.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct SkippedSectionDto {
+    pub header: String,
+    pub reason: String,
+}
+/// Answer of `list_profiles`: the profiles and how discovery went, so an empty list is explained.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct ProfileListDto {
+    pub profiles: Vec<ProfileDto>,
+    /// The config path that was read, when one was resolved.
+    pub source_path: Option<String>,
+    /// `read`, `not_found`, `unreadable`, `no_path` or `builtin`.
+    pub file_state: String,
+    pub skipped: Vec<SkippedSectionDto>,
+}
+impl From<&ProfileReport> for ProfileListDto {
+    fn from(r: &ProfileReport) -> Self {
+        let state = match r.state {
+            ConfigFileState::Read => "read",
+            ConfigFileState::NotFound => "not_found",
+            ConfigFileState::Unreadable => "unreadable",
+            ConfigFileState::NoPath => "no_path",
+            ConfigFileState::Builtin => "builtin",
+        };
+        Self {
+            profiles: r.profiles.iter().map(ProfileDto::from).collect(),
+            source_path: r.path.as_deref().map(redact),
+            file_state: state.to_owned(),
+            skipped: r
+                .skipped
+                .iter()
+                .map(|s| SkippedSectionDto {
+                    header: redact(&s.header),
+                    reason: s.reason.text().to_owned(),
+                })
+                .collect(),
+        }
+    }
+}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
 pub struct NodeDto {
@@ -664,5 +706,27 @@ mod tests {
         ] {
             assert_eq!(base64(i.as_bytes()), o);
         }
+    }
+    #[test]
+    fn profile_list_dto_redacts_path_and_headers_and_uses_fixed_reasons() {
+        use spice_core::ports::{SkipReason, SkippedSection};
+        let report = ProfileReport {
+            path: Some("/Users/test/AKIACANARY0000000001/.aws/config".to_owned()),
+            state: ConfigFileState::Read,
+            profiles: vec![ProfileInfo {
+                name: "dev".to_owned(),
+                kind: ProfileKind::Sso,
+            }],
+            skipped: vec![SkippedSection {
+                header: "[x AKIACANARY0000000001]".to_owned(),
+                reason: SkipReason::UnknownSection,
+            }],
+        };
+        let dto = ProfileListDto::from(&report);
+        assert_eq!(dto.file_state, "read");
+        assert_eq!(dto.profiles.len(), 1);
+        assert_eq!(dto.skipped[0].reason, SkipReason::UnknownSection.text());
+        let dump = format!("{dto:?}");
+        assert!(!dump.contains("AKIACANARY0000000001"), "{dump}");
     }
 }

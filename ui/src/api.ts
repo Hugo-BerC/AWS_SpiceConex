@@ -16,13 +16,13 @@ import type { OutputDto } from './generated/OutputDto';
 import type { PlanDto } from './generated/PlanDto';
 import type { PlanRequest } from './generated/PlanRequest';
 import type { PreflightDto } from './generated/PreflightDto';
-import type { ProfileDto } from './generated/ProfileDto';
+import type { ProfileListDto } from './generated/ProfileListDto';
 import type { SettingsDto } from './generated/SettingsDto';
 import type { SettingsInput } from './generated/SettingsInput';
 import type { TunnelRequest } from './generated/TunnelRequest';
 
 export const api = {
-  listProfiles: () => invoke<ProfileDto[]>('list_profiles'),
+  listProfiles: () => invoke<ProfileListDto>('list_profiles'),
   selectContext: (profile: string, region: string) =>
     invoke<ContextDto>('select_context', { profile, region }),
   signIn: (profile: string) => invoke<null>('sign_in', { profile }),

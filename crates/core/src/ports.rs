@@ -28,6 +28,73 @@ pub struct ProfileInfo {
     pub name: String,
     pub kind: ProfileKind,
 }
+/// What happened when the config file was read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConfigFileState {
+    /// Read and parsed.
+    Read,
+    /// The path is known and no file is there.
+    NotFound,
+    /// The file exists and could not be read (permission or I/O error).
+    Unreadable,
+    /// No path could be resolved: neither `AWS_CONFIG_FILE` nor a home directory is set.
+    NoPath,
+    /// Profiles come from a built-in list (demo mode).
+    Builtin,
+}
+/// Why a section of the config file is not offered as a profile.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SkipReason {
+    /// `[sso-session x]`: shared sign-in settings, not a profile.
+    SsoSession,
+    /// `[services x]`: endpoint settings, not a profile.
+    Services,
+    /// A header that is not `[default]`, `[profile x]`, `[sso-session x]` or `[services x]`.
+    UnknownSection,
+    /// `[profile]` with no name, or a name with a control character.
+    InvalidName,
+    /// A header with text after the closing bracket that is not a comment, or no closing bracket.
+    MalformedHeader,
+}
+impl SkipReason {
+    /// Fixed display text, no config content.
+    pub fn text(self) -> &'static str {
+        match self {
+            Self::SsoSession => "an sso-session section, not a profile",
+            Self::Services => "a services section, not a profile",
+            Self::UnknownSection => "not a [default] or [profile name] section",
+            Self::InvalidName => "the profile name is empty or invalid",
+            Self::MalformedHeader => "the section header is malformed",
+        }
+    }
+}
+/// A section that was not offered as a profile. `header` is the bracketed text, shortened and
+/// stripped of control characters. Key values are never kept.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkippedSection {
+    pub header: String,
+    pub reason: SkipReason,
+}
+/// Result of profile discovery: where it looked, what it found, what it skipped. No secret values.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProfileReport {
+    /// The config path that was read, when one was resolved.
+    pub path: Option<String>,
+    pub state: ConfigFileState,
+    pub profiles: Vec<ProfileInfo>,
+    pub skipped: Vec<SkippedSection>,
+}
+impl ProfileReport {
+    /// A report for a source that has no file (demo mode, test fakes).
+    pub fn builtin(profiles: Vec<ProfileInfo>) -> Self {
+        Self {
+            path: None,
+            state: ConfigFileState::Builtin,
+            profiles,
+            skipped: Vec::new(),
+        }
+    }
+}
 
 /// Short-lived credentials. Never serialised, never printed.
 pub struct Credentials {
@@ -239,6 +306,11 @@ pub trait AwsApi: Send + Sync {
 
 pub trait CredentialSource: Send + Sync {
     fn list_profiles(&self) -> impl Future<Output = Result<Vec<ProfileInfo>, AppError>> + Send;
+
+    /// Profiles plus the path read and the skipped sections. Sources without a file keep the default.
+    fn profile_report(&self) -> impl Future<Output = Result<ProfileReport, AppError>> + Send {
+        async { Ok(ProfileReport::builtin(self.list_profiles().await?)) }
+    }
 
     fn resolve(
         &self,

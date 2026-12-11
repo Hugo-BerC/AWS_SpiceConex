@@ -1,8 +1,10 @@
 //! `CredentialSource` over `aws configure export-credentials` and `aws sso login`.
 use crate::cli::AwsCliConfig;
-use crate::profiles::parse_profiles;
+use crate::profiles::{parse_config, ParsedConfig};
 use core::error::AppError;
-use core::ports::{CredentialSource, Credentials, ProfileInfo, ProfileKind};
+use core::ports::{
+    ConfigFileState, CredentialSource, Credentials, ProfileInfo, ProfileKind, ProfileReport,
+};
 use core::redact::redact;
 use core::secret::Secret;
 use std::process::{Output, Stdio};
@@ -65,17 +67,43 @@ impl ExportCredentialsSource {
         }
     }
 
-    async fn read_profiles(&self) -> Result<Vec<ProfileInfo>, AppError> {
+    /// Read the config file. A missing or unreadable file is a state of the report, not an error, so
+    /// the UI can say which path was tried. Invalid UTF-8 is read lossily (only key names matter).
+    async fn read_report(&self) -> ProfileReport {
         let Some(path) = self.config.config_path() else {
-            return Ok(Vec::new());
+            return ProfileReport {
+                path: None,
+                state: ConfigFileState::NoPath,
+                profiles: Vec::new(),
+                skipped: Vec::new(),
+            };
         };
-        match tokio::fs::read_to_string(&path).await {
-            Ok(text) => Ok(parse_profiles(&text)),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
-            Err(e) => Err(AppError::credential_error(
-                "Could not read the AWS config file",
-                &e.to_string(),
-            )),
+        let shown = Some(path.display().to_string());
+        let (state, parsed) = match tokio::fs::read(&path).await {
+            Ok(bytes) => (
+                ConfigFileState::Read,
+                parse_config(&String::from_utf8_lossy(&bytes)),
+            ),
+            Err(e) => {
+                let state = if e.kind() == std::io::ErrorKind::NotFound {
+                    ConfigFileState::NotFound
+                } else {
+                    ConfigFileState::Unreadable
+                };
+                (
+                    state,
+                    ParsedConfig {
+                        profiles: Vec::new(),
+                        skipped: Vec::new(),
+                    },
+                )
+            }
+        };
+        ProfileReport {
+            path: shown,
+            state,
+            profiles: parsed.profiles,
+            skipped: parsed.skipped,
         }
     }
 }
@@ -114,7 +142,11 @@ fn parse_credentials(stdout: &[u8]) -> Result<Credentials, AppError> {
 
 impl CredentialSource for ExportCredentialsSource {
     async fn list_profiles(&self) -> Result<Vec<ProfileInfo>, AppError> {
-        self.read_profiles().await
+        Ok(self.read_report().await.profiles)
+    }
+
+    async fn profile_report(&self) -> Result<ProfileReport, AppError> {
+        Ok(self.read_report().await)
     }
 
     async fn resolve(
@@ -122,7 +154,7 @@ impl CredentialSource for ExportCredentialsSource {
         profile: &str,
         cancel: &CancellationToken,
     ) -> Result<Credentials, AppError> {
-        let profiles = self.read_profiles().await?;
+        let profiles = self.read_report().await.profiles;
         if profiles
             .iter()
             .any(|p| p.name == profile && p.kind == ProfileKind::MfaUnsupported)

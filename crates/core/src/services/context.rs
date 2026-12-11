@@ -6,7 +6,8 @@ use crate::domain::patterns::ContextPatterns;
 use crate::domain::region::{ProfileName, Region};
 use crate::error::{AppError, ErrorKind};
 use crate::ports::{
-    AuditSink, AwsApi, Clock, CredentialSource, Credentials, ProfileInfo, ProfileKind, Scope,
+    AuditSink, AwsApi, Clock, CredentialSource, Credentials, ProfileInfo, ProfileKind,
+    ProfileReport, Scope,
 };
 use std::sync::{Arc, Mutex, MutexGuard};
 use time::Duration;
@@ -95,6 +96,9 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> ContextService<A, C
 
     pub async fn list_profiles(&self) -> Result<Vec<ProfileInfo>, AppError> {
         self.creds.list_profiles().await
+    }
+    pub async fn profile_report(&self) -> Result<ProfileReport, AppError> {
+        self.creds.profile_report().await
     }
 
     /// Validate, cancel in-flight reads, bump the generation, resolve, verify identity.

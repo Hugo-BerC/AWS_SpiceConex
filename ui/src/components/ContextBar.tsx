@@ -1,10 +1,13 @@
 import { useState, type ReactNode } from 'react';
 import type { ContextDto } from '../generated/ContextDto';
 import type { ProfileDto } from '../generated/ProfileDto';
+import type { ProfileListDto } from '../generated/ProfileListDto';
+import { ProfileDiscovery } from './ProfileDiscovery';
 
 interface Props {
   context: ContextDto | null;
   profiles: ProfileDto[];
+  discovery?: ProfileListDto | null;
   signInPending: boolean;
   /** Compact indicator shown at the end of the switcher row (the marker notice). */
   notice?: ReactNode;
@@ -17,6 +20,7 @@ interface Props {
 export function ContextBar({
   context,
   profiles,
+  discovery = null,
   signInPending,
   notice,
   onSelect,
@@ -100,6 +104,7 @@ export function ContextBar({
         )}
         {notice}
       </form>
+      <ProfileDiscovery discovery={discovery} />
     </header>
   );
 }

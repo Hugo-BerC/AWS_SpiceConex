@@ -6,7 +6,7 @@ use crate::compose::SystemClock;
 use crate::connectivity_dto::{ConnectivityPlanRequest, ConnectivityResultDto};
 use crate::dto::{
     AuditVerifyDto, ContextDto, DiagnosisDto, FavouriteDto, FleetDto, OpenResultDto, PreflightDto,
-    ProfileDto, RunDto, SettingsDto, SettingsInput, TunnelRequest,
+    ProfileListDto, RunDto, SettingsDto, SettingsInput, TunnelRequest,
 };
 use crate::exec_dto::{CommandRunDto, ExecModeDto, OutputDto, PlanDto, PlanRequest};
 use auth::ExportCredentialsSource;
@@ -62,7 +62,7 @@ impl AppState {
         matches!(self.backend, Backend::Demo(_))
     }
 
-    pub async fn list_profiles(&self) -> ApiResult<Vec<ProfileDto>> {
+    pub async fn list_profiles(&self) -> ApiResult<ProfileListDto> {
         each!(self, a => a.list_profiles().await)
     }
     pub fn current_context(&self) -> Option<ContextDto> {

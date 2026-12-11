@@ -1407,3 +1407,12 @@ td {
     color: CanvasText;
   }
 }
+
+.profile-discovery {
+  padding: var(--sp-2) var(--sp-4);
+  font-size: var(--fs-sm);
+}
+.profile-discovery p,
+.profile-discovery ul {
+  margin: 0;
+}

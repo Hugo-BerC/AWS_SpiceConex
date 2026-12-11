@@ -10,6 +10,7 @@ import {
   fleet,
   mockBackend,
   node,
+  profileList,
   Reject,
   run,
   settings,
@@ -56,6 +57,33 @@ describe('production banner (spec production-safety 1.3)', () => {
   });
 });
 
+describe('profile discovery explanation', () => {
+  it('says which file was read, how many profiles were found and what was skipped', async () => {
+    await start({
+      list_profiles: {
+        ...profileList([{ name: 'dev', kind: 'sso' }]),
+        skipped: [
+          { header: '[sso-session corp]', reason: 'an sso-session section, not a profile' },
+        ],
+      },
+    });
+    const box = screen.getByRole('status', { name: 'Profile discovery' });
+    expect(box).toHaveTextContent('1 profile found in /Users/test/.aws/config.');
+    expect(box).toHaveTextContent('[sso-session corp]: an sso-session section, not a profile');
+  });
+  it('explains an empty list with the path that was tried', async () => {
+    await start({
+      list_profiles: { ...profileList([]), file_state: 'not_found' },
+    });
+    expect(screen.getByTestId('profile-discovery-text')).toHaveTextContent(
+      'No AWS config file was found at /Users/test/.aws/config',
+    );
+  });
+  it('shows nothing extra when profiles were found and none skipped', async () => {
+    await start();
+    expect(screen.queryByRole('status', { name: 'Profile discovery' })).toBeNull();
+  });
+});
 describe('context change clears data', () => {
   it('drops fleet, selection, runs and errors, and ignores a late fleet of the old generation', async () => {
     await start({ open_session: { runs: [], confirmation: null, warning: null } });
@@ -66,7 +94,7 @@ describe('context change clears data', () => {
     await userEvent.click(screen.getByLabelText('Select i-0000000000000001'));
     expect(screen.getByRole('button', { name: 'Open 1 session' })).toBeEnabled();
     // An error from the old context.
-    mockBackend({ list_profiles: [], load_fleet: new Error('x') });
+    mockBackend({ list_profiles: profileList([]), load_fleet: new Error('x') });
     await userEvent.click(screen.getByRole('button', { name: 'Load fleet' }));
     await screen.findByText('Unexpected error');
 
