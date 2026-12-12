@@ -150,6 +150,8 @@ dependencies = [
  "aws-credential-types",
  "aws-sdk-cloudwatch",
  "aws-sdk-ec2",
+ "aws-sdk-efs",
+ "aws-sdk-fsx",
  "aws-sdk-rds",
  "aws-sdk-ssm",
  "aws-sdk-sts",
@@ -276,6 +278,52 @@ dependencies = [
  "aws-types",
  "fastrand",
  "http",
+ "regex-lite",
+ "tracing",
+]
+
+[[package]]
+name = "aws-sdk-efs"
+version = "1.131.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "10f73fa89818966f54186ad6f7261fe1e3a1662dae0ca522a3c7dd455977a6dc"
+dependencies = [
+ "arc-swap",
+ "aws-credential-types",
+ "aws-runtime",
+ "aws-smithy-async",
+ "aws-smithy-http",
+ "aws-smithy-json",
+ "aws-smithy-observability",
+ "aws-smithy-runtime",
+ "aws-smithy-runtime-api",
+ "aws-smithy-schema",
+ "aws-smithy-types",
+ "aws-types",
+ "fastrand",
+ "regex-lite",
+ "tracing",
+]
+
+[[package]]
+name = "aws-sdk-fsx"
+version = "1.141.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0beeebe0c1d84c49241fb125d33d1d665c6aca9fa3530ab19a6e17224b04c170"
+dependencies = [
+ "arc-swap",
+ "aws-credential-types",
+ "aws-runtime",
+ "aws-smithy-async",
+ "aws-smithy-http",
+ "aws-smithy-json",
+ "aws-smithy-observability",
+ "aws-smithy-runtime",
+ "aws-smithy-runtime-api",
+ "aws-smithy-schema",
+ "aws-smithy-types",
+ "aws-types",
+ "fastrand",
  "regex-lite",
  "tracing",
 ]

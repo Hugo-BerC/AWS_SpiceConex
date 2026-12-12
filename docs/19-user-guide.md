@@ -247,3 +247,12 @@ The **Databases** area of the left rail lists the RDS DB instances and Aurora DB
 - Select an identifier to open the detail panel: storage type and size, IOPS and throughput where present, writer and reader endpoint, availability zone, VPC, subnet group, security groups, parameter group, backup retention, maintenance window, deletion protection, encryption, public accessibility and tags.
 - **Copy endpoint** copies the endpoint host name. **Tunnel to this endpoint** (clusters also offer the reader endpoint) opens the Tunnels screen with mode Remote host behind the node, the host and the port filled in. Choose the node to go through and press Start tunnel. The usual confirmations apply.
 - Read-only. Needs `rds:DescribeDBInstances` and `rds:DescribeDBClusters` on your own role. If one is denied, the screen shows which one and still lists the other. In demo mode a few sample databases are shown.
+
+
+## 19. Storage
+The **Storage** area of the left rail lists the EFS and FSx file systems of the selected profile and region. Switching context clears the list.
+
+- The table shows ID, name, service, type (EFS, WINDOWS, LUSTRE, ONTAP or OPENZFS), lifecycle, size, throughput, encryption and creation time. Search matches ID, name, type, lifecycle, DNS name and tags. The Service and Type lists filter the table.
+- Select an ID to open the detail panel. For EFS it shows performance mode, throughput mode and provisioned throughput, size, encryption, tags, the mount targets (subnet, availability zone, IP address, state) and the access points. For FSx it shows storage capacity and type, throughput capacity, deployment type, DNS name, VPC and subnets, encryption, tags and the properties of the type (for example the Active Directory of Windows File Server, the mount name of Lustre, the management endpoint of ONTAP). ONTAP and OpenZFS also list their volumes, and ONTAP its storage virtual machines.
+- **Copy DNS name** copies the file system DNS name.
+- Read-only. Needs the `Describe*` actions of `elasticfilesystem` and `fsx` on your own role. If a list is denied, the screen says which call and still shows the other service. If a detail call is denied, that part is replaced by a message. In demo mode one example of each type is shown.

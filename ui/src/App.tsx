@@ -7,6 +7,7 @@ import { ErrorList } from './components/DeniedNotice';
 import { Databases, type TunnelPrefill } from './components/Databases';
 import { DiskPerformance } from './components/DiskPerformance';
 import { Fleet } from './components/Fleet';
+import { Storage } from './components/Storage';
 import { MarkerNotice } from './components/MarkerNotice';
 import { Preflight } from './components/Preflight';
 import { QuitDialog } from './components/QuitDialog';
@@ -33,6 +34,7 @@ const AREAS: { area: string; tabs: { id: Tab; label: string }[] }[] = [
   },
   { area: 'Remote execution', tabs: [{ id: 'commands', label: 'Commands' }] },
   { area: 'Databases', tabs: [{ id: 'databases', label: 'Databases' }] },
+  { area: 'Storage', tabs: [{ id: 'storage', label: 'Storage' }] },
   { area: 'Performance', tabs: [{ id: 'disks', label: 'Disk performance' }] },
 ];
 const BOTTOM_TABS: { id: Tab; label: string }[] = [
@@ -209,6 +211,14 @@ export default function App() {
                 setPrefill(p);
                 dispatch({ type: 'tab', tab: 'tunnels' });
               }}
+            />
+          )}
+          {s.tab === 'storage' && (
+            <Storage
+              key={s.context?.generation ?? 0}
+              context={s.context}
+              onList={api.listStorage}
+              onDetail={api.getStorageDetail}
             />
           )}
           {s.tab === 'disks' && (

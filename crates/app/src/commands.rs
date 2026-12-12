@@ -10,6 +10,7 @@ use crate::dto::{
 };
 use crate::exec_dto::{CommandRunDto, ExecModeDto, OutputDto, PlanDto, PlanRequest};
 use crate::state::AppState;
+use crate::storage_dto::{StorageDetailDto, StorageListDto};
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, State};
 
@@ -78,6 +79,21 @@ pub fn diagnose_node(state: S<'_>, node_id: String) -> R<DiagnosisDto> {
 #[tauri::command(rename_all = "snake_case")]
 pub async fn list_databases(state: S<'_>) -> R<DatabasesDto> {
     state.list_databases().await
+}
+/// Inspect class: EFS and FSx DescribeFileSystems.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn list_storage(state: S<'_>) -> R<StorageListDto> {
+    state.list_storage().await
+}
+/// Inspect class: mount targets and access points, or volumes and SVMs, of one file system.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn get_storage_detail(
+    state: S<'_>,
+    service: String,
+    fs_id: String,
+    fs_type: String,
+) -> R<StorageDetailDto> {
+    state.get_storage_detail(&service, &fs_id, &fs_type).await
 }
 /// Inspect class: one DescribeVolumes call for one EC2 instance.
 #[tauri::command(rename_all = "snake_case")]

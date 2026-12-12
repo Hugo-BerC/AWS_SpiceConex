@@ -16,6 +16,7 @@ pub mod selfcheck;
 pub mod shell;
 pub mod startup;
 pub mod state;
+pub mod storage_dto;
 fn crate_of<T>() -> &'static str {
     std::any::type_name::<T>()
         .split("::")

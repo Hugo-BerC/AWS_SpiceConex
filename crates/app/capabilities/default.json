@@ -37,7 +37,9 @@
     "allow-create-dashboard",
     "allow-delete-dashboard",
     "allow-import-disk-csv",
-    "allow-list-databases"
+    "allow-list-databases",
+    "allow-list-storage",
+    "allow-get-storage-detail"
   ]
 }
 

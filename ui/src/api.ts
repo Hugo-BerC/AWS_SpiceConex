@@ -10,6 +10,8 @@ import type { ContextDto } from './generated/ContextDto';
 import type { FavouriteDto } from './generated/FavouriteDto';
 import type { DashboardDto } from './generated/DashboardDto';
 import type { DatabasesDto } from './generated/DatabasesDto';
+import type { StorageDetailDto } from './generated/StorageDetailDto';
+import type { StorageListDto } from './generated/StorageListDto';
 import type { DiskAnalysisDto } from './generated/DiskAnalysisDto';
 import type { VolumeDto } from './generated/VolumeDto';
 import type { DiagnosisDto } from './generated/DiagnosisDto';
@@ -43,6 +45,10 @@ export const api = {
     invoke<null>('delete_dashboard', { instance_id: instanceId }),
   // Databases (M10): read-only RDS and Aurora listing.
   listDatabases: () => invoke<DatabasesDto>('list_databases', {}),
+  // Storage (M11): read-only EFS and FSx listing and detail.
+  listStorage: () => invoke<StorageListDto>('list_storage', {}),
+  getStorageDetail: (service: string, fsId: string, fsType: string) =>
+    invoke<StorageDetailDto>('get_storage_detail', { service, fs_id: fsId, fs_type: fsType }),
   importDiskCsv: (text: string) => invoke<DiskAnalysisDto>('import_disk_csv', { text }),
   openSession: (nodeIds: string[], reason: string | null) =>
     invoke<OpenResultDto>('open_session', { node_ids: nodeIds, reason }),

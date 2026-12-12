@@ -95,6 +95,7 @@ describe('rail', () => {
       'Tunnels',
       'Commands',
       'Databases',
+      'Storage',
       'Disk performance',
       'Preflight',
       'Settings',

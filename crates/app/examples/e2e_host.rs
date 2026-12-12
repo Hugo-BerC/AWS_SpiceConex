@@ -178,6 +178,16 @@ async fn dispatch(state: &AppState, cmd: &str, args: &Value) -> Reply {
                 .await?,
         ),
         "list_databases" => to_value(state.list_databases().await?),
+        "list_storage" => to_value(state.list_storage().await?),
+        "get_storage_detail" => to_value(
+            state
+                .get_storage_detail(
+                    &arg::<String>(args, "service")?,
+                    &arg::<String>(args, "fs_id")?,
+                    &arg::<String>(args, "fs_type")?,
+                )
+                .await?,
+        ),
         "import_disk_csv" => to_value(state.import_disk_csv(&arg::<String>(args, "text")?)?),
         "diagnose_node" => to_value(state.diagnose_node(&arg::<String>(args, "node_id")?)?),
         _ => Err(bad("Unknown command")),
