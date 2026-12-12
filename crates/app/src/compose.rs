@@ -14,6 +14,7 @@ use spice_core::services::fleet::FleetService;
 use spice_core::services::preflight::PreflightService;
 use spice_core::services::remote_exec::RemoteExecService;
 use spice_core::services::session::SessionService;
+use spice_core::services::storage::StorageService;
 use spice_core::services::tunnel::TunnelService;
 use std::sync::Arc;
 use store::Settings;
@@ -43,6 +44,8 @@ pub struct Runtime<A, C, S, K, P: ProcessHost, Q, T> {
     pub disks: DiskService<A, C, S, K>,
     /// RDS and Aurora listing (M10).
     pub databases: DatabaseService<A, C, S, K>,
+    /// EFS and FSx listing (M11).
+    pub storage: StorageService<A, C, S, K>,
     /// True for the demo composition. The UI shows a banner for it.
     pub demo: bool,
 }
@@ -98,6 +101,7 @@ where
     );
     let disks = DiskService::new(context.clone(), aws.clone(), audit.clone());
     let databases = DatabaseService::new(context.clone(), aws.clone());
+    let storage = StorageService::new(context.clone(), aws.clone());
     let tunnels = TunnelService::new(
         context.clone(),
         fleet.clone(),
@@ -118,6 +122,7 @@ where
         remote_exec,
         disks,
         databases,
+        storage,
         demo: false,
     }
 }

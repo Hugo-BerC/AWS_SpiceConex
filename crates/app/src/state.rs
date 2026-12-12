@@ -11,6 +11,7 @@ use crate::dto::{
     ProfileListDto, RunDto, SettingsDto, SettingsInput, TunnelRequest,
 };
 use crate::exec_dto::{CommandRunDto, ExecModeDto, OutputDto, PlanDto, PlanRequest};
+use crate::storage_dto::{StorageDetailDto, StorageListDto};
 use auth::ExportCredentialsSource;
 use aws::SdkAws;
 use exec::{ExecHost, ExecToolProbe, TcpPortProbe};
@@ -84,6 +85,17 @@ impl AppState {
     }
     pub async fn list_databases(&self) -> ApiResult<DatabasesDto> {
         each!(self, a => a.list_databases().await)
+    }
+    pub async fn list_storage(&self) -> ApiResult<StorageListDto> {
+        each!(self, a => a.list_storage().await)
+    }
+    pub async fn get_storage_detail(
+        &self,
+        service: &str,
+        fs_id: &str,
+        fs_type: &str,
+    ) -> ApiResult<StorageDetailDto> {
+        each!(self, a => a.get_storage_detail(service, fs_id, fs_type).await)
     }
     pub async fn list_volumes(&self, instance_id: &str) -> ApiResult<Vec<VolumeDto>> {
         each!(self, a => a.list_volumes(instance_id).await)

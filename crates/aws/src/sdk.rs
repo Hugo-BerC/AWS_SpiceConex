@@ -11,6 +11,7 @@ use aws_types::SdkConfig;
 use core::domain::database::{DbCluster, DbInstance};
 use core::domain::fleet_inputs::{Ec2Instance, SsmInstance};
 use core::domain::readiness::PingStatus;
+use core::domain::storage::{StorageChild, StorageFs};
 use core::domain::tunnel::TunnelDocument;
 use core::domain::validate::validate_node_id;
 use core::error::{AppError, ErrorKind};
@@ -112,6 +113,40 @@ fn ping(status: Option<&aws_sdk_ssm::types::PingStatus>) -> PingStatus {
 }
 
 impl AwsApi for SdkAws {
+    async fn describe_efs_file_systems(&self, s: &Scope<'_>) -> Result<Vec<StorageFs>, AppError> {
+        self.do_describe_efs_file_systems(s).await
+    }
+    async fn describe_fsx_file_systems(&self, s: &Scope<'_>) -> Result<Vec<StorageFs>, AppError> {
+        self.do_describe_fsx_file_systems(s).await
+    }
+    async fn describe_efs_mount_targets(
+        &self,
+        s: &Scope<'_>,
+        fs_id: &str,
+    ) -> Result<Vec<StorageChild>, AppError> {
+        self.do_describe_efs_mount_targets(s, fs_id).await
+    }
+    async fn describe_efs_access_points(
+        &self,
+        s: &Scope<'_>,
+        fs_id: &str,
+    ) -> Result<Vec<StorageChild>, AppError> {
+        self.do_describe_efs_access_points(s, fs_id).await
+    }
+    async fn describe_fsx_volumes(
+        &self,
+        s: &Scope<'_>,
+        fs_id: &str,
+    ) -> Result<Vec<StorageChild>, AppError> {
+        self.do_describe_fsx_volumes(s, fs_id).await
+    }
+    async fn describe_fsx_svms(
+        &self,
+        s: &Scope<'_>,
+        fs_id: &str,
+    ) -> Result<Vec<StorageChild>, AppError> {
+        self.do_describe_fsx_svms(s, fs_id).await
+    }
     async fn describe_db_instances(&self, s: &Scope<'_>) -> Result<Vec<DbInstance>, AppError> {
         self.do_describe_db_instances(s).await
     }

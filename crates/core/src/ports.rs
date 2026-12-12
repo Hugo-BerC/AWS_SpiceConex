@@ -7,6 +7,7 @@ use crate::domain::disk::Volume;
 use crate::domain::fleet_inputs::{Ec2Instance, SsmInstance};
 use crate::domain::preflight::Tool;
 use crate::domain::region::Region;
+use crate::domain::storage::{StorageChild, StorageFs};
 use crate::error::AppError;
 use crate::secret::Secret;
 use std::collections::BTreeMap;
@@ -314,6 +315,40 @@ pub trait AwsApi: Send + Sync {
         &self,
         scope: &Scope<'_>,
     ) -> impl Future<Output = Result<Vec<DbCluster>, AppError>> + Send;
+    /// EFS `DescribeFileSystems`, all pages (M11). Read client.
+    fn describe_efs_file_systems(
+        &self,
+        scope: &Scope<'_>,
+    ) -> impl Future<Output = Result<Vec<StorageFs>, AppError>> + Send;
+    /// FSx `DescribeFileSystems`, all pages (M11). Read client.
+    fn describe_fsx_file_systems(
+        &self,
+        scope: &Scope<'_>,
+    ) -> impl Future<Output = Result<Vec<StorageFs>, AppError>> + Send;
+    /// EFS `DescribeMountTargets` of one file system (M11).
+    fn describe_efs_mount_targets(
+        &self,
+        scope: &Scope<'_>,
+        fs_id: &str,
+    ) -> impl Future<Output = Result<Vec<StorageChild>, AppError>> + Send;
+    /// EFS `DescribeAccessPoints` of one file system (M11).
+    fn describe_efs_access_points(
+        &self,
+        scope: &Scope<'_>,
+        fs_id: &str,
+    ) -> impl Future<Output = Result<Vec<StorageChild>, AppError>> + Send;
+    /// FSx `DescribeVolumes` of one file system (ONTAP and OpenZFS) (M11).
+    fn describe_fsx_volumes(
+        &self,
+        scope: &Scope<'_>,
+        fs_id: &str,
+    ) -> impl Future<Output = Result<Vec<StorageChild>, AppError>> + Send;
+    /// FSx `DescribeStorageVirtualMachines` of one file system (ONTAP) (M11).
+    fn describe_fsx_svms(
+        &self,
+        scope: &Scope<'_>,
+        fs_id: &str,
+    ) -> impl Future<Output = Result<Vec<StorageChild>, AppError>> + Send;
     /// `DescribeVolumes` filtered by the instance the volumes are attached to (M9). Read client.
     fn describe_volumes(
         &self,

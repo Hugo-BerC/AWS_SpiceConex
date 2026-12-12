@@ -20,5 +20,6 @@ pub mod readiness;
 pub mod region;
 pub mod remote_exec;
 pub mod session;
+pub mod storage;
 pub mod tunnel;
 pub mod validate;

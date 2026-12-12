@@ -4,6 +4,7 @@ use crate::domain::database::{ClusterMember, DbCluster, DbInstance};
 use crate::domain::disk::Volume;
 use crate::domain::fleet_inputs::{Ec2Instance, SsmInstance};
 use crate::domain::readiness::PingStatus;
+use crate::domain::storage::{StorageChild, StorageFs, StorageService};
 use crate::error::{AppError, ErrorKind};
 use crate::ports::{
     AwsApi, CommandInfo, CommandsPage, DocumentInfo, Identity, InvocationInfo, InvocationOutput,
@@ -275,6 +276,168 @@ fn demo_databases() -> (Vec<DbInstance>, Vec<DbCluster>) {
     (vec![pg, my, writer, reader], vec![cluster])
 }
 
+/// Storage state of `FakeAws` (M11): scripted file systems and detail children, error injection
+/// keyed by IAM action name.
+#[derive(Default)]
+struct StorageState {
+    efs: Vec<StorageFs>,
+    fsx: Vec<StorageFs>,
+    /// `(file system id, child)`. The child kind routes it to the call that returns it.
+    children: Vec<(String, StorageChild)>,
+    errors: Vec<(String, AppError)>,
+}
+
+impl StorageState {
+    fn fail(&self, action: &str) -> Option<AppError> {
+        self.errors
+            .iter()
+            .find(|(a, _)| a == action)
+            .map(|(_, e)| e.clone())
+    }
+    fn kids(&self, fs_id: &str, kind: &str) -> Vec<StorageChild> {
+        self.children
+            .iter()
+            .filter(|(id, c)| id == fs_id && c.kind == kind)
+            .map(|(_, c)| c.clone())
+            .collect()
+    }
+}
+
+fn demo_fs(service: StorageService, id: &str, name: &str, t: &str) -> StorageFs {
+    StorageFs {
+        service,
+        id: id.to_owned(),
+        name: Some(name.to_owned()),
+        fs_type: t.to_owned(),
+        lifecycle: "available".to_owned(),
+        vpc_id: Some("vpc-0demo0000000000a".to_owned()),
+        subnet_ids: vec!["subnet-0demo000000000a1".to_owned()],
+        encrypted: true,
+        created: Some("2026-03-01T09:30:00Z".to_owned()),
+        tags: vec!["env=demo".to_owned()],
+        ..StorageFs::default()
+    }
+}
+
+fn demo_child(kind: &str, id: &str, name: &str, details: &[&str]) -> StorageChild {
+    StorageChild {
+        kind: kind.to_owned(),
+        id: id.to_owned(),
+        name: Some(name.to_owned()),
+        status: Some("available".to_owned()),
+        details: details.iter().map(|d| (*d).to_owned()).collect(),
+    }
+}
+
+fn demo_storage() -> StorageState {
+    let mut efs = demo_fs(
+        StorageService::Efs,
+        "fs-0demo0000000001",
+        "shared-data",
+        "EFS",
+    );
+    efs.performance_mode = Some("generalPurpose".to_owned());
+    efs.throughput_mode = Some("elastic".to_owned());
+    efs.size_bytes = Some(52_428_800);
+    efs.dns_name = Some("fs-0demo0000000001.efs.eu-west-1.example.test".to_owned());
+    let mut win = demo_fs(
+        StorageService::Fsx,
+        "fs-0demo0000000002",
+        "win-shares",
+        "WINDOWS",
+    );
+    win.storage_capacity_gib = Some(1024);
+    win.storage_type = Some("SSD".to_owned());
+    win.throughput_capacity_mibps = Some(64);
+    win.deployment_type = Some("MULTI_AZ_1".to_owned());
+    win.dns_name = Some("amznfsxdemo.corp.example.test".to_owned());
+    win.props = vec![
+        "Active Directory: d-0demo00000".to_owned(),
+        "Preferred subnet: subnet-0demo000000000a1".to_owned(),
+    ];
+    let mut lustre = demo_fs(
+        StorageService::Fsx,
+        "fs-0demo0000000003",
+        "scratch",
+        "LUSTRE",
+    );
+    lustre.storage_capacity_gib = Some(1200);
+    lustre.storage_type = Some("SSD".to_owned());
+    lustre.deployment_type = Some("SCRATCH_2".to_owned());
+    lustre.dns_name = Some("fs-0demo0000000003.fsx.eu-west-1.example.test".to_owned());
+    lustre.props = vec!["Mount name: demo".to_owned()];
+    let mut ontap = demo_fs(StorageService::Fsx, "fs-0demo0000000004", "netapp", "ONTAP");
+    ontap.storage_capacity_gib = Some(1024);
+    ontap.storage_type = Some("SSD".to_owned());
+    ontap.throughput_capacity_mibps = Some(128);
+    ontap.deployment_type = Some("MULTI_AZ_1".to_owned());
+    ontap.props =
+        vec!["Management endpoint: management.fs-0demo0000000004.example.test".to_owned()];
+    let mut zfs = demo_fs(
+        StorageService::Fsx,
+        "fs-0demo0000000005",
+        "zfs-home",
+        "OPENZFS",
+    );
+    zfs.storage_capacity_gib = Some(512);
+    zfs.storage_type = Some("SSD".to_owned());
+    zfs.throughput_capacity_mibps = Some(160);
+    zfs.deployment_type = Some("SINGLE_AZ_1".to_owned());
+    zfs.props = vec!["Root volume: fsvol-0demo000000001".to_owned()];
+    let children = vec![
+        (
+            "fs-0demo0000000001".to_owned(),
+            demo_child(
+                "Mount target",
+                "fsmt-0demo0000000001",
+                "",
+                &[
+                    "Subnet: subnet-0demo000000000a1",
+                    "Availability zone: eu-west-1a",
+                    "IP address: 10.0.1.25",
+                ],
+            ),
+        ),
+        (
+            "fs-0demo0000000001".to_owned(),
+            demo_child(
+                "Access point",
+                "fsap-0demo0000000001",
+                "app-uploads",
+                &["Path: /uploads", "POSIX user: 1000:1000"],
+            ),
+        ),
+        (
+            "fs-0demo0000000004".to_owned(),
+            demo_child(
+                "Volume",
+                "fsvol-0demo000000002",
+                "vol1",
+                &["Junction path: /vol1", "Size (MiB): 102400"],
+            ),
+        ),
+        (
+            "fs-0demo0000000004".to_owned(),
+            demo_child("SVM", "svm-0demo0000000001", "svm1", &["Subtype: DEFAULT"]),
+        ),
+        (
+            "fs-0demo0000000005".to_owned(),
+            demo_child(
+                "Volume",
+                "fsvol-0demo000000001",
+                "root",
+                &["Parent volume: none", "Quota (GiB): 512"],
+            ),
+        ),
+    ];
+    StorageState {
+        efs: vec![efs],
+        fsx: vec![win, lustre, ontap, zfs],
+        children,
+        errors: Vec::new(),
+    }
+}
+
 /// Token text inside the fake `StartSession` response. Tests grep for it.
 pub const CANARY_START_SESSION_TOKEN: &str = "canary-start-session-token-0001";
 
@@ -315,6 +478,7 @@ pub struct FakeAws {
     exec: Mutex<ExecState>,
     disks: Mutex<DiskState>,
     dbs: Mutex<DbState>,
+    storage: Mutex<StorageState>,
     ssm_override: Mutex<Option<Vec<Vec<SsmInstance>>>>,
     log: Mutex<Vec<&'static str>>,
 }
@@ -358,6 +522,7 @@ impl FakeAws {
             }),
             disks: Mutex::new(DiskState::default()),
             dbs: Mutex::new(DbState::default()),
+            storage: Mutex::new(StorageState::default()),
             log: Mutex::new(Vec::new()),
             ssm_override: Mutex::new(None),
         }
@@ -414,6 +579,7 @@ impl FakeAws {
         aws.ssm_pages = ssm.chunks(50).map(<[SsmInstance]>::to_vec).collect();
         aws.ec2_instances = ec2;
         lock(&aws.disks).demo_volumes = true;
+        *lock(&aws.storage) = demo_storage();
         {
             let (instances, clusters) = demo_databases();
             let mut g = lock(&aws.dbs);
@@ -537,6 +703,26 @@ impl FakeAws {
         *lock(&self.ssm_override) = Some(pages);
     }
 
+    /// Script the file systems and detail children the fake returns.
+    pub fn set_storage(
+        &self,
+        efs: Vec<StorageFs>,
+        fsx: Vec<StorageFs>,
+        children: Vec<(String, StorageChild)>,
+    ) {
+        let mut g = lock(&self.storage);
+        g.efs = efs;
+        g.fsx = fsx;
+        g.children = children;
+    }
+    /// Make the storage call of one IAM action fail; `None` clears it.
+    pub fn set_storage_error(&self, action: &str, err: Option<AppError>) {
+        let mut g = lock(&self.storage);
+        g.errors.retain(|(a, _)| a != action);
+        if let Some(e) = err {
+            g.errors.push((action.to_owned(), e));
+        }
+    }
     /// Script the DB instances and clusters the fake returns.
     pub fn set_databases(&self, instances: Vec<DbInstance>, clusters: Vec<DbCluster>) {
         let mut g = lock(&self.dbs);
@@ -1014,6 +1200,58 @@ impl AwsApi for FakeAws {
         g.instances_error
             .clone()
             .map_or_else(|| Ok(g.instances.clone()), Err)
+    }
+    async fn describe_efs_file_systems(&self, _s: &Scope<'_>) -> Result<Vec<StorageFs>, AppError> {
+        self.note("describe_efs_file_systems");
+        let g = lock(&self.storage);
+        g.fail("elasticfilesystem:DescribeFileSystems")
+            .map_or_else(|| Ok(g.efs.clone()), Err)
+    }
+    async fn describe_fsx_file_systems(&self, _s: &Scope<'_>) -> Result<Vec<StorageFs>, AppError> {
+        self.note("describe_fsx_file_systems");
+        let g = lock(&self.storage);
+        g.fail("fsx:DescribeFileSystems")
+            .map_or_else(|| Ok(g.fsx.clone()), Err)
+    }
+    async fn describe_efs_mount_targets(
+        &self,
+        _s: &Scope<'_>,
+        fs_id: &str,
+    ) -> Result<Vec<StorageChild>, AppError> {
+        self.note("describe_efs_mount_targets");
+        let g = lock(&self.storage);
+        g.fail("elasticfilesystem:DescribeMountTargets")
+            .map_or_else(|| Ok(g.kids(fs_id, "Mount target")), Err)
+    }
+    async fn describe_efs_access_points(
+        &self,
+        _s: &Scope<'_>,
+        fs_id: &str,
+    ) -> Result<Vec<StorageChild>, AppError> {
+        self.note("describe_efs_access_points");
+        let g = lock(&self.storage);
+        g.fail("elasticfilesystem:DescribeAccessPoints")
+            .map_or_else(|| Ok(g.kids(fs_id, "Access point")), Err)
+    }
+    async fn describe_fsx_volumes(
+        &self,
+        _s: &Scope<'_>,
+        fs_id: &str,
+    ) -> Result<Vec<StorageChild>, AppError> {
+        self.note("describe_fsx_volumes");
+        let g = lock(&self.storage);
+        g.fail("fsx:DescribeVolumes")
+            .map_or_else(|| Ok(g.kids(fs_id, "Volume")), Err)
+    }
+    async fn describe_fsx_svms(
+        &self,
+        _s: &Scope<'_>,
+        fs_id: &str,
+    ) -> Result<Vec<StorageChild>, AppError> {
+        self.note("describe_fsx_svms");
+        let g = lock(&self.storage);
+        g.fail("fsx:DescribeStorageVirtualMachines")
+            .map_or_else(|| Ok(g.kids(fs_id, "SVM")), Err)
     }
     async fn describe_db_clusters(&self, _scope: &Scope<'_>) -> Result<Vec<DbCluster>, AppError> {
         self.note("describe_db_clusters");

@@ -13,6 +13,7 @@ use crate::dto::{
     RunDto, SettingsDto, SettingsInput, TerminalDataEvent, TunnelRequest,
 };
 use crate::exec_dto::{CommandRunDto, ExecModeDto, OutputDto, PlanDto, PlanRequest};
+use crate::storage_dto::{StorageDetailDto, StorageListDto};
 use spice_core::domain::audit::{AuditAction, OpClass, Outcome};
 use spice_core::domain::connectivity::ConnectivityRows;
 use spice_core::domain::disk::{dashboard_name, validate_instance_id};
@@ -22,6 +23,7 @@ use spice_core::domain::remote_exec::{
     MAX_TIMEOUT_SECONDS, MIN_TIMEOUT_SECONDS,
 };
 use spice_core::domain::session::RunId;
+use spice_core::domain::storage::{StorageService, FSX_TYPES};
 use spice_core::domain::tunnel::{TunnelMode, TunnelSpec};
 use spice_core::domain::validate::{
     validate_node_id, validate_node_ids, validate_reason, MAX_FAVOURITES,
@@ -102,6 +104,15 @@ fn check_instance_id(id: &str) -> ApiResult<()> {
     }
     validate_instance_id(id)?;
     Ok(())
+}
+/// `fs-` plus 1 to 17 letters or digits (EFS and FSx share the prefix).
+fn check_fs_id(id: &str) -> ApiResult<()> {
+    let body = id.strip_prefix("fs-").unwrap_or("");
+    if (1..=17).contains(&body.len()) && body.chars().all(|c| c.is_ascii_alphanumeric()) {
+        Ok(())
+    } else {
+        Err(bad("Invalid file system ID"))
+    }
 }
 fn has_control(s: &str) -> bool {
     s.chars().any(char::is_control)
@@ -247,6 +258,33 @@ where
     /// RDS instances and Aurora clusters of the context (Inspect): two list calls.
     pub async fn list_databases(&self) -> ApiResult<DatabasesDto> {
         Ok(DatabasesDto::from(&self.rt.databases.list().await?))
+    }
+
+    /// EFS and FSx file systems of the context (Inspect): two list calls.
+    pub async fn list_storage(&self) -> ApiResult<StorageListDto> {
+        Ok(StorageListDto::from(&self.rt.storage.list().await?))
+    }
+
+    /// Mount targets and access points (EFS), volumes and SVMs (FSx) of one file system (Inspect).
+    pub async fn get_storage_detail(
+        &self,
+        service: &str,
+        fs_id: &str,
+        fs_type: &str,
+    ) -> ApiResult<StorageDetailDto> {
+        let service =
+            StorageService::parse(service).ok_or_else(|| bad("Invalid storage service"))?;
+        check_fs_id(fs_id)?;
+        let type_ok = match service {
+            StorageService::Efs => fs_type == "EFS",
+            StorageService::Fsx => FSX_TYPES.contains(&fs_type),
+        };
+        if !type_ok {
+            return Err(bad("Invalid file system type"));
+        }
+        Ok(StorageDetailDto::from(
+            &self.rt.storage.detail(service, fs_id, fs_type).await?,
+        ))
     }
 
     /// Volumes of one EC2 instance (Inspect): DescribeVolumes filtered by the instance.

@@ -111,6 +111,7 @@ Done 2026-12-12 (builds on M9 navigation, PR #23).
 Done when: instances and clusters list with the properties in `evaluations/databases-rds-aurora.md`, pagination handled, detail panel, prefilled tunnel link, demo data, unit and component tests.
 
 ## M11. Storage: EFS and FSx (B80)
+Done 2026-12-12 (builds on M9 navigation and the M10 pattern).
 
 Done when: both lists with detail, demo data, unit and component tests (`evaluations/storage-efs-fsx.md`).
 

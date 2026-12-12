@@ -5,6 +5,8 @@ All notable changes to SpiceConex are listed here. The format follows [Keep a Ch
 ### Added
 - Navigation by area. Disk performance: Disks panel in Fleet, create and delete a CloudWatch dashboard per instance (`PutDashboard`, `DeleteDashboards`, audited), CSV import with recommended volume settings.
 
+- Storage area: EFS and FSx file systems (read-only), with search, service and type filters and a detail panel (mount targets, access points, volumes, SVMs) (`DescribeFileSystems` for both services, `DescribeMountTargets`, `DescribeAccessPoints`, `DescribeVolumes`, `DescribeStorageVirtualMachines`).
+
 - Databases area: RDS instances and Aurora clusters (read-only), with search, engine filter, detail panel and a tunnel prefill (`DescribeDBInstances`, `DescribeDBClusters`).
 
 ## [0.1.0-rc.1] - 2026-12-10

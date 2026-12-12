@@ -8,6 +8,7 @@ pub mod preflight;
 pub mod remote_exec;
 pub mod runs;
 pub mod session;
+pub mod storage;
 pub mod tunnel;
 
 #[cfg(all(test, feature = "fakes"))]
