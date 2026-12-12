@@ -8,6 +8,7 @@ use spice_core::ports::{
 };
 use spice_core::services::audit::AuditService;
 use spice_core::services::context::ContextService;
+use spice_core::services::disks::DiskService;
 use spice_core::services::fleet::FleetService;
 use spice_core::services::preflight::PreflightService;
 use spice_core::services::remote_exec::RemoteExecService;
@@ -37,6 +38,8 @@ pub struct Runtime<A, C, S, K, P: ProcessHost, Q, T> {
     pub tunnels: TunnelService<A, C, S, K, P, Q>,
     /// Run Command with execute mode (M8). Execute mode starts off and is never persisted.
     pub remote_exec: RemoteExecService<A, C, S, K>,
+    /// Volumes and performance dashboards (M9).
+    pub disks: DiskService<A, C, S, K>,
     /// True for the demo composition. The UI shows a banner for it.
     pub demo: bool,
 }
@@ -90,6 +93,7 @@ where
         audit.clone(),
         clock.clone(),
     );
+    let disks = DiskService::new(context.clone(), aws.clone(), audit.clone());
     let tunnels = TunnelService::new(
         context.clone(),
         fleet.clone(),
@@ -108,6 +112,7 @@ where
         sessions,
         tunnels,
         remote_exec,
+        disks,
         demo: false,
     }
 }

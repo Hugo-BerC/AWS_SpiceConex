@@ -23,6 +23,8 @@ pub enum AuditAction {
     CommandSent,
     CancelRequested,
     ExecutionFinished,
+    DashboardCreate,
+    DashboardDelete,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,6 +33,8 @@ pub enum OpClass {
     Inspect,
     Access,
     Execute,
+    /// A CloudWatch write outside Run Command (dashboards, M9).
+    Change,
     Local,
 }
 

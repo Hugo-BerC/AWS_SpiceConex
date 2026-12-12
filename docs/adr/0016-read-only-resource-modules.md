@@ -2,6 +2,7 @@
 
 - Status: Accepted (owner decision, 2026-12-11, in force when the PR merges). Supersedes the rejections of B17, B20 and the "performance dashboards, console clones or inventory" line of the product rules, for the modules named below only. ADR-0002 (VPC Flow Logs) stays in force.
 - Date: 2026-12-11
+- Amendment 2026-12-11 (owner decision, M9): CloudWatch `PutDashboard` and `DeleteDashboards` are allowed writes for the Disk performance module only. See decision 7.
 - Details: `docs/17-roadmap.md` (M9 to M14), `docs/evaluations/`, `docs/08-backlog.md` (B78 to B83)
 
 ## Context
@@ -17,6 +18,7 @@ The product was scoped as "connect and tunnel" (ADR-0003). The owner now asks fo
 5. Testing stays normal: unit tests for the pure logic and component tests for the screen, per feature. The owner tests against a real account and reports failures.
 6. Other rejections stay: Flow Logs (ADR-0002), compliance and reporting (B19), Organizations (B18), diagram and discovery graph, multi-service global inventory, CMDB export.
 
+7. Amendment (M9): the Disk performance module may call `cloudwatch:PutDashboard` and `cloudwatch:DeleteDashboards`, and only for a dashboard named `SpiceConex-<instance-id>` made by the app. Each call writes an audit record (action `dashboard_create` or `dashboard_delete`, class `change`) with the intent first and the outcome after. A read-only context refuses both. A production context asks for one confirmation click that names account, region and dashboard. Both calls make one attempt and are never retried. This replaces the text of decision 2 and of the last consequence for this module; decision 2 stays in force for every other module.
 ## Consequences
 
 - The vision statement "Not a re-implementation of the AWS Console" is narrowed: the app shows a few resource lists with their properties because they sit next to the connect workflow. It does not aim to cover the console.

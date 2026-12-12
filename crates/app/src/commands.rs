@@ -2,6 +2,7 @@
 //! the method of the same name, emits the event that goes with it and returns display data.
 //! The list is closed: `command_names::COMMAND_NAMES` and `tests/ipc_allowlist.rs` keep it so.
 use crate::connectivity_dto::{ConnectivityPlanRequest, ConnectivityResultDto};
+use crate::disk_dto::{DashboardDto, DiskAnalysisDto, VolumeDto};
 use crate::dto::{
     AppErrorDto, AuditVerifyDto, ContextDto, DiagnosisDto, FavouriteDto, FleetDto, OpenResultDto,
     PreflightDto, ProfileListDto, SettingsDto, SettingsInput, SigninProgressEvent, TunnelRequest,
@@ -72,6 +73,30 @@ pub async fn load_fleet(app: AppHandle, state: S<'_>, refresh: bool) -> R<Option
 pub fn diagnose_node(state: S<'_>, node_id: String) -> R<DiagnosisDto> {
     state.diagnose_node(&node_id)
 }
+/// Inspect class: one DescribeVolumes call for one EC2 instance.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn list_volumes(state: S<'_>, instance_id: String) -> R<Vec<VolumeDto>> {
+    state.list_volumes(&instance_id).await
+}
+
+/// PutDashboard for the dashboard of one instance. Audited, refused in a read-only context.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn create_dashboard(state: S<'_>, instance_id: String) -> R<DashboardDto> {
+    state.create_dashboard(&instance_id).await
+}
+
+/// DeleteDashboards for the dashboard of one instance and nothing else.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn delete_dashboard(state: S<'_>, instance_id: String) -> R<()> {
+    state.delete_dashboard(&instance_id).await
+}
+
+/// Local analysis of CSV text. No AWS call, no file access.
+#[tauri::command(rename_all = "snake_case")]
+pub fn import_disk_csv(state: S<'_>, text: String) -> R<DiskAnalysisDto> {
+    state.import_disk_csv(&text)
+}
+
 #[tauri::command(rename_all = "snake_case")]
 pub async fn open_session(
     state: S<'_>,

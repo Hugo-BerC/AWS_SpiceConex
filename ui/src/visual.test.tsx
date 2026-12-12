@@ -23,6 +23,10 @@ function renderFleet(rows: ReturnType<typeof node>[]) {
       onDiagnose={noop}
       onLoad={noop}
       onOpenSessions={noop}
+      context={null}
+      onListVolumes={noop}
+      onCreateDashboard={noop}
+      onDeleteDashboard={noop}
     />,
   );
 }
@@ -85,7 +89,15 @@ describe('rail', () => {
       within(nav)
         .getAllByRole('button')
         .map((b) => b.textContent),
-    ).toEqual(['Fleet', 'Sessions', 'Tunnels', 'Commands', 'Preflight', 'Settings']);
+    ).toEqual([
+      'Fleet',
+      'Sessions',
+      'Tunnels',
+      'Commands',
+      'Disk performance',
+      'Preflight',
+      'Settings',
+    ]);
   });
 
   it('shows a count badge as text, without changing the button name', async () => {

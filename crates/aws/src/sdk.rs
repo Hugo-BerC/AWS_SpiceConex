@@ -111,6 +111,19 @@ fn ping(status: Option<&aws_sdk_ssm::types::PingStatus>) -> PingStatus {
 }
 
 impl AwsApi for SdkAws {
+    async fn describe_volumes(
+        &self,
+        s: &Scope<'_>,
+        instance_id: &str,
+    ) -> Result<Vec<core::domain::disk::Volume>, AppError> {
+        self.do_describe_volumes(s, instance_id).await
+    }
+    async fn put_dashboard(&self, s: &Scope<'_>, name: &str, body: &str) -> Result<(), AppError> {
+        self.do_put_dashboard(s, name, body).await
+    }
+    async fn delete_dashboard(&self, s: &Scope<'_>, name: &str) -> Result<(), AppError> {
+        self.do_delete_dashboard(s, name).await
+    }
     async fn describe_document(&self, s: &Scope<'_>, name: &str) -> Result<DocumentInfo, AppError> {
         self.do_describe_document(s, name).await
     }

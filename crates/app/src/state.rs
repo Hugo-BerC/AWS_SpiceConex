@@ -4,6 +4,7 @@
 use crate::api::{Api, ApiResult, Tick};
 use crate::compose::SystemClock;
 use crate::connectivity_dto::{ConnectivityPlanRequest, ConnectivityResultDto};
+use crate::disk_dto::{DashboardDto, DiskAnalysisDto, VolumeDto};
 use crate::dto::{
     AuditVerifyDto, ContextDto, DiagnosisDto, FavouriteDto, FleetDto, OpenResultDto, PreflightDto,
     ProfileListDto, RunDto, SettingsDto, SettingsInput, TunnelRequest,
@@ -79,6 +80,18 @@ impl AppState {
     }
     pub fn diagnose_node(&self, node_id: &str) -> ApiResult<DiagnosisDto> {
         each!(self, a => a.diagnose_node(node_id))
+    }
+    pub async fn list_volumes(&self, instance_id: &str) -> ApiResult<Vec<VolumeDto>> {
+        each!(self, a => a.list_volumes(instance_id).await)
+    }
+    pub async fn create_dashboard(&self, instance_id: &str) -> ApiResult<DashboardDto> {
+        each!(self, a => a.create_dashboard(instance_id).await)
+    }
+    pub async fn delete_dashboard(&self, instance_id: &str) -> ApiResult<()> {
+        each!(self, a => a.delete_dashboard(instance_id).await)
+    }
+    pub fn import_disk_csv(&self, text: &str) -> ApiResult<DiskAnalysisDto> {
+        each!(self, a => a.import_disk_csv(text))
     }
     pub async fn open_session(
         &self,

@@ -32,7 +32,11 @@
     "allow-find-command",
     "allow-plan-connectivity-check",
     "allow-get-connectivity-result",
-    "allow-diagnose-node"
+    "allow-diagnose-node",
+    "allow-list-volumes",
+    "allow-create-dashboard",
+    "allow-delete-dashboard",
+    "allow-import-disk-csv"
   ]
 }
 

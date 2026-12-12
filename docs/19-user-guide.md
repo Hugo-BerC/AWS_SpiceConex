@@ -228,3 +228,14 @@ The headline is one of: the number of findings consistent with the node not bein
 Documentation links are shown as copyable text. The app does not open them. Instance profile names, transition reasons and agent versions come from AWS, are redacted and cut at 200 characters, and are shown as text only.
 
 Every message code has a row in `20-troubleshooting.md` with the action to take. In demo mode (section 9) eight scenario nodes named `demo-stopped`, `demo-ping-3d`, `demo-no-profile`, `demo-profile`, `demo-agent-old`, `demo-agent-no-remote-host`, `demo-hybrid-lost` and `demo-inactive` show every status. They replace the last eight of the 1,000 demo nodes.
+
+## 17. Disk performance
+The left rail is grouped by area: Connect (Fleet, Sessions, Tunnels), Remote execution (Commands), Performance (Disk performance), then Preflight and Settings.
+
+**Disks panel.** In Fleet, select one EC2 instance. A Disks panel lists its EBS volumes: volume ID, device, type, size, IOPS, throughput and state.
+- **Create performance dashboard** creates (or replaces) the CloudWatch dashboard `SpiceConex-<instance-id>` in the selected account and region, with read and write IOPS and read and write throughput in MiB/s per volume, and the provisioned IOPS and throughput as a reference line. The console link appears as text with a **Copy link** button. Open it in your browser.
+- **Delete dashboard** deletes only that dashboard.
+- Both are writes to the account. Each is recorded in the audit log. A read-only context disables them. A production context asks you to confirm once, naming account, region and dashboard.
+- Needs `ec2:DescribeVolumes`, `cloudwatch:PutDashboard` and `cloudwatch:DeleteDashboards` on your own role. The app does not check them. A denied call shows the denied action.
+
+**Import CSV.** In the console, open the graph, choose Download .csv, then open Performance > Disk performance and choose the file. The app shows the minimum, average, maximum, P95, P99, the ceiling (maximum plus 10%) and the microbursts above P99 for IOPS and MiB/s, and suggests a volume type, IOPS and throughput. Files up to 5 MiB are read. Headers, separators, timestamps and units are detected. If the headers are not recognised, column 2 is read as IOPS and column 3 as bytes per second, as in the legacy app. In demo mode, **Use sample CSV** loads a synthetic day.

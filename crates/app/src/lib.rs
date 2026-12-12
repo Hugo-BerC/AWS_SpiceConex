@@ -7,6 +7,7 @@ pub mod commands;
 pub mod compose;
 pub mod connectivity_dto;
 pub mod demo;
+pub mod disk_dto;
 pub mod dto;
 pub mod exec_dto;
 pub mod paths;

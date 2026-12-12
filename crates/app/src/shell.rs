@@ -77,6 +77,10 @@ pub fn run(state: AppState) -> Result<(), tauri::Error> {
             commands::plan_connectivity_check,
             commands::get_connectivity_result,
             commands::diagnose_node,
+            commands::list_volumes,
+            commands::create_dashboard,
+            commands::delete_dashboard,
+            commands::import_disk_csv,
         ])
         .run(tauri::generate_context!())
 }

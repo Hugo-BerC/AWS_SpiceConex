@@ -2,6 +2,7 @@
 //! Async methods return `impl Future + Send`; services are generic over the ports.
 use crate::domain::audit::{AuditEntry, AuditRecord};
 use crate::domain::context::Generation;
+use crate::domain::disk::Volume;
 use crate::domain::fleet_inputs::{Ec2Instance, SsmInstance};
 use crate::domain::preflight::Tool;
 use crate::domain::region::Region;
@@ -301,6 +302,25 @@ pub trait AwsApi: Send + Sync {
         scope: &Scope<'_>,
         command_id: &str,
         instance_ids: Option<&[String]>,
+    ) -> impl Future<Output = Result<(), AppError>> + Send;
+    /// `DescribeVolumes` filtered by the instance the volumes are attached to (M9). Read client.
+    fn describe_volumes(
+        &self,
+        scope: &Scope<'_>,
+        instance_id: &str,
+    ) -> impl Future<Output = Result<Vec<Volume>, AppError>> + Send;
+    /// `PutDashboard` (M9, ADR-0016). A write: never retried. `body` is the dashboard JSON.
+    fn put_dashboard(
+        &self,
+        scope: &Scope<'_>,
+        name: &str,
+        body: &str,
+    ) -> impl Future<Output = Result<(), AppError>> + Send;
+    /// `DeleteDashboards` for one dashboard (M9, ADR-0016). A write: never retried.
+    fn delete_dashboard(
+        &self,
+        scope: &Scope<'_>,
+        name: &str,
     ) -> impl Future<Output = Result<(), AppError>> + Send;
 }
 

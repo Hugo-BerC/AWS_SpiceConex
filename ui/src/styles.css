@@ -359,6 +359,31 @@ label > textarea {
   color: var(--accent);
   font-weight: 600;
 }
+.rail .rail-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: var(--sp-2);
+}
+.rail .rail-area {
+  padding: var(--sp-2) var(--sp-3) 2px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.disks-panel,
+.volume-result {
+  margin-top: var(--sp-3);
+}
+.inline-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  align-items: center;
+  padding: var(--sp-2);
+  border: 1px solid var(--border);
+}
 .rail .rail-gap {
   flex: 1;
 }
