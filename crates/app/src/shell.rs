@@ -81,6 +81,7 @@ pub fn run(state: AppState) -> Result<(), tauri::Error> {
             commands::create_dashboard,
             commands::delete_dashboard,
             commands::import_disk_csv,
+            commands::list_databases,
         ])
         .run(tauri::generate_context!())
 }

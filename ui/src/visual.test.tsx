@@ -94,6 +94,7 @@ describe('rail', () => {
       'Sessions',
       'Tunnels',
       'Commands',
+      'Databases',
       'Disk performance',
       'Preflight',
       'Settings',

@@ -106,6 +106,7 @@ Done when:
 - Open for the owner: check on a real CloudWatch CSV that the header and timestamps are read (the importer is tolerant and falls back to column positions).
 
 ## M10. Databases: RDS and Aurora (B81)
+Done 2026-12-12 (builds on M9 navigation, PR #23).
 
 Done when: instances and clusters list with the properties in `evaluations/databases-rds-aurora.md`, pagination handled, detail panel, prefilled tunnel link, demo data, unit and component tests.
 

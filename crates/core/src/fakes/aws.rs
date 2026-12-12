@@ -1,5 +1,6 @@
 use super::lock;
 use crate::domain::context::GenerationGate;
+use crate::domain::database::{ClusterMember, DbCluster, DbInstance};
 use crate::domain::disk::Volume;
 use crate::domain::fleet_inputs::{Ec2Instance, SsmInstance};
 use crate::domain::readiness::PingStatus;
@@ -184,6 +185,96 @@ fn demo_volume_set(instance_id: &str) -> Vec<Volume> {
     ]
 }
 
+/// Database state of `FakeAws` (M10): scripted instances and clusters, error injection.
+#[derive(Default)]
+struct DbState {
+    instances: Vec<DbInstance>,
+    clusters: Vec<DbCluster>,
+    instances_error: Option<AppError>,
+    clusters_error: Option<AppError>,
+}
+
+fn demo_db(id: &str, engine: &str, version: &str, class: &str, port: u16) -> DbInstance {
+    DbInstance {
+        identifier: id.to_owned(),
+        engine: engine.to_owned(),
+        engine_version: version.to_owned(),
+        status: "available".to_owned(),
+        class: class.to_owned(),
+        storage_type: Some("gp3".to_owned()),
+        endpoint: Some(format!("{id}.demo.eu-west-1.rds.example.test")),
+        port: Some(port),
+        availability_zone: Some("eu-west-1a".to_owned()),
+        vpc_id: Some("vpc-0demo0000000000a".to_owned()),
+        subnet_group: Some("demo-subnets".to_owned()),
+        security_groups: vec!["sg-0demo0000000000a".to_owned()],
+        parameter_group: Some(format!("default.{engine}")),
+        backup_retention_days: Some(7),
+        maintenance_window: Some("sun:03:00-sun:04:00".to_owned()),
+        encrypted: true,
+        tags: vec!["env=demo".to_owned()],
+        ..DbInstance::default()
+    }
+}
+
+fn demo_databases() -> (Vec<DbInstance>, Vec<DbCluster>) {
+    let mut pg = demo_db("orders-pg", "postgres", "16.3", "db.m6g.large", 5432);
+    pg.multi_az = true;
+    pg.allocated_gib = Some(200);
+    pg.iops = Some(3000);
+    pg.throughput_mibps = Some(125);
+    pg.deletion_protection = true;
+    let mut my = demo_db("reports-mysql", "mysql", "8.0.36", "db.t3.medium", 3306);
+    my.allocated_gib = Some(50);
+    my.backup_retention_days = Some(1);
+    let mut writer = demo_db(
+        "aurora-demo-1",
+        "aurora-postgresql",
+        "15.4",
+        "db.r6g.large",
+        5432,
+    );
+    writer.cluster_id = Some("aurora-demo".to_owned());
+    writer.storage_type = Some("aurora".to_owned());
+    writer.endpoint = Some("aurora-demo-1.demo.eu-west-1.rds.example.test".to_owned());
+    let mut reader = writer.clone();
+    reader.identifier = "aurora-demo-2".to_owned();
+    reader.endpoint = Some("aurora-demo-2.demo.eu-west-1.rds.example.test".to_owned());
+    let cluster = DbCluster {
+        identifier: "aurora-demo".to_owned(),
+        engine: "aurora-postgresql".to_owned(),
+        engine_version: "15.4".to_owned(),
+        engine_mode: Some("provisioned".to_owned()),
+        status: "available".to_owned(),
+        endpoint: Some("aurora-demo.cluster-demo.eu-west-1.rds.example.test".to_owned()),
+        reader_endpoint: Some("aurora-demo.cluster-ro-demo.eu-west-1.rds.example.test".to_owned()),
+        port: Some(5432),
+        multi_az: true,
+        storage_type: Some("aurora".to_owned()),
+        vpc_id: Some("vpc-0demo0000000000a".to_owned()),
+        subnet_group: Some("demo-subnets".to_owned()),
+        security_groups: vec!["sg-0demo0000000000a".to_owned()],
+        parameter_group: Some("default.aurora-postgresql15".to_owned()),
+        backup_retention_days: Some(14),
+        maintenance_window: Some("mon:02:00-mon:03:00".to_owned()),
+        deletion_protection: true,
+        encrypted: true,
+        members: vec![
+            ClusterMember {
+                identifier: "aurora-demo-1".to_owned(),
+                is_writer: true,
+            },
+            ClusterMember {
+                identifier: "aurora-demo-2".to_owned(),
+                is_writer: false,
+            },
+        ],
+        tags: vec!["env=demo".to_owned()],
+        ..DbCluster::default()
+    };
+    (vec![pg, my, writer, reader], vec![cluster])
+}
+
 /// Token text inside the fake `StartSession` response. Tests grep for it.
 pub const CANARY_START_SESSION_TOKEN: &str = "canary-start-session-token-0001";
 
@@ -223,6 +314,7 @@ pub struct FakeAws {
     ec2_calls: AtomicUsize,
     exec: Mutex<ExecState>,
     disks: Mutex<DiskState>,
+    dbs: Mutex<DbState>,
     ssm_override: Mutex<Option<Vec<Vec<SsmInstance>>>>,
     log: Mutex<Vec<&'static str>>,
 }
@@ -265,6 +357,7 @@ impl FakeAws {
                 ..ExecState::default()
             }),
             disks: Mutex::new(DiskState::default()),
+            dbs: Mutex::new(DbState::default()),
             log: Mutex::new(Vec::new()),
             ssm_override: Mutex::new(None),
         }
@@ -321,6 +414,12 @@ impl FakeAws {
         aws.ssm_pages = ssm.chunks(50).map(<[SsmInstance]>::to_vec).collect();
         aws.ec2_instances = ec2;
         lock(&aws.disks).demo_volumes = true;
+        {
+            let (instances, clusters) = demo_databases();
+            let mut g = lock(&aws.dbs);
+            g.instances = instances;
+            g.clusters = clusters;
+        }
         {
             let mut g = lock(&aws.exec);
             g.demo_script = true;
@@ -438,6 +537,18 @@ impl FakeAws {
         *lock(&self.ssm_override) = Some(pages);
     }
 
+    /// Script the DB instances and clusters the fake returns.
+    pub fn set_databases(&self, instances: Vec<DbInstance>, clusters: Vec<DbCluster>) {
+        let mut g = lock(&self.dbs);
+        g.instances = instances;
+        g.clusters = clusters;
+    }
+    /// Make `describe_db_instances` and `describe_db_clusters` fail; `None` clears it.
+    pub fn set_database_errors(&self, instances: Option<AppError>, clusters: Option<AppError>) {
+        let mut g = lock(&self.dbs);
+        g.instances_error = instances;
+        g.clusters_error = clusters;
+    }
     /// Script the volumes of one instance.
     pub fn set_volumes(&self, instance_id: &str, volumes: Vec<Volume>) {
         lock(&self.disks)
@@ -896,6 +1007,20 @@ impl AwsApi for FakeAws {
             Some(e) => Err(e),
             None => Ok(()),
         }
+    }
+    async fn describe_db_instances(&self, _scope: &Scope<'_>) -> Result<Vec<DbInstance>, AppError> {
+        self.note("describe_db_instances");
+        let g = lock(&self.dbs);
+        g.instances_error
+            .clone()
+            .map_or_else(|| Ok(g.instances.clone()), Err)
+    }
+    async fn describe_db_clusters(&self, _scope: &Scope<'_>) -> Result<Vec<DbCluster>, AppError> {
+        self.note("describe_db_clusters");
+        let g = lock(&self.dbs);
+        g.clusters_error
+            .clone()
+            .map_or_else(|| Ok(g.clusters.clone()), Err)
     }
     async fn describe_volumes(
         &self,

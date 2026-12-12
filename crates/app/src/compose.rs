@@ -8,6 +8,7 @@ use spice_core::ports::{
 };
 use spice_core::services::audit::AuditService;
 use spice_core::services::context::ContextService;
+use spice_core::services::databases::DatabaseService;
 use spice_core::services::disks::DiskService;
 use spice_core::services::fleet::FleetService;
 use spice_core::services::preflight::PreflightService;
@@ -40,6 +41,8 @@ pub struct Runtime<A, C, S, K, P: ProcessHost, Q, T> {
     pub remote_exec: RemoteExecService<A, C, S, K>,
     /// Volumes and performance dashboards (M9).
     pub disks: DiskService<A, C, S, K>,
+    /// RDS and Aurora listing (M10).
+    pub databases: DatabaseService<A, C, S, K>,
     /// True for the demo composition. The UI shows a banner for it.
     pub demo: bool,
 }
@@ -94,6 +97,7 @@ where
         clock.clone(),
     );
     let disks = DiskService::new(context.clone(), aws.clone(), audit.clone());
+    let databases = DatabaseService::new(context.clone(), aws.clone());
     let tunnels = TunnelService::new(
         context.clone(),
         fleet.clone(),
@@ -113,6 +117,7 @@ where
         tunnels,
         remote_exec,
         disks,
+        databases,
         demo: false,
     }
 }

@@ -2,6 +2,7 @@
 //! the method of the same name, emits the event that goes with it and returns display data.
 //! The list is closed: `command_names::COMMAND_NAMES` and `tests/ipc_allowlist.rs` keep it so.
 use crate::connectivity_dto::{ConnectivityPlanRequest, ConnectivityResultDto};
+use crate::database_dto::DatabasesDto;
 use crate::disk_dto::{DashboardDto, DiskAnalysisDto, VolumeDto};
 use crate::dto::{
     AppErrorDto, AuditVerifyDto, ContextDto, DiagnosisDto, FavouriteDto, FleetDto, OpenResultDto,
@@ -72,6 +73,11 @@ pub async fn load_fleet(app: AppHandle, state: S<'_>, refresh: bool) -> R<Option
 #[tauri::command(rename_all = "snake_case")]
 pub fn diagnose_node(state: S<'_>, node_id: String) -> R<DiagnosisDto> {
     state.diagnose_node(&node_id)
+}
+/// Inspect class: DescribeDBInstances and DescribeDBClusters.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn list_databases(state: S<'_>) -> R<DatabasesDto> {
+    state.list_databases().await
 }
 /// Inspect class: one DescribeVolumes call for one EC2 instance.
 #[tauri::command(rename_all = "snake_case")]

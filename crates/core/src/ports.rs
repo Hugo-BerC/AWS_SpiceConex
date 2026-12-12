@@ -2,6 +2,7 @@
 //! Async methods return `impl Future + Send`; services are generic over the ports.
 use crate::domain::audit::{AuditEntry, AuditRecord};
 use crate::domain::context::Generation;
+use crate::domain::database::{DbCluster, DbInstance};
 use crate::domain::disk::Volume;
 use crate::domain::fleet_inputs::{Ec2Instance, SsmInstance};
 use crate::domain::preflight::Tool;
@@ -303,6 +304,16 @@ pub trait AwsApi: Send + Sync {
         command_id: &str,
         instance_ids: Option<&[String]>,
     ) -> impl Future<Output = Result<(), AppError>> + Send;
+    /// `DescribeDBInstances`, all pages (M10). Read client.
+    fn describe_db_instances(
+        &self,
+        scope: &Scope<'_>,
+    ) -> impl Future<Output = Result<Vec<DbInstance>, AppError>> + Send;
+    /// `DescribeDBClusters`, all pages (M10). Read client.
+    fn describe_db_clusters(
+        &self,
+        scope: &Scope<'_>,
+    ) -> impl Future<Output = Result<Vec<DbCluster>, AppError>> + Send;
     /// `DescribeVolumes` filtered by the instance the volumes are attached to (M9). Read client.
     fn describe_volumes(
         &self,

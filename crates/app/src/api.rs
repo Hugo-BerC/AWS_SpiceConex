@@ -5,6 +5,7 @@
 //! functions the UI reaches.
 use crate::compose::Runtime;
 use crate::connectivity_dto::{ConnectivityPlanRequest, ConnectivityResultDto};
+use crate::database_dto::DatabasesDto;
 use crate::disk_dto::{DashboardDto, DiskAnalysisDto, VolumeDto};
 use crate::dto::{
     base64, AppErrorDto, AuditVerifyDto, ConfirmationPromptDto, ConfirmationRequiredDto,
@@ -241,6 +242,11 @@ where
         validate_node_id(node_id)?;
         let diagnosis = self.rt.fleet.diagnose(node_id, &self.rt.context.gate())?;
         Ok(DiagnosisDto::from(&diagnosis))
+    }
+
+    /// RDS instances and Aurora clusters of the context (Inspect): two list calls.
+    pub async fn list_databases(&self) -> ApiResult<DatabasesDto> {
+        Ok(DatabasesDto::from(&self.rt.databases.list().await?))
     }
 
     /// Volumes of one EC2 instance (Inspect): DescribeVolumes filtered by the instance.

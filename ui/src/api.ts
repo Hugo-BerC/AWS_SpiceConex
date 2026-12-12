@@ -9,6 +9,7 @@ import type { ConnectivityResultDto } from './generated/ConnectivityResultDto';
 import type { ContextDto } from './generated/ContextDto';
 import type { FavouriteDto } from './generated/FavouriteDto';
 import type { DashboardDto } from './generated/DashboardDto';
+import type { DatabasesDto } from './generated/DatabasesDto';
 import type { DiskAnalysisDto } from './generated/DiskAnalysisDto';
 import type { VolumeDto } from './generated/VolumeDto';
 import type { DiagnosisDto } from './generated/DiagnosisDto';
@@ -40,6 +41,8 @@ export const api = {
     invoke<DashboardDto>('create_dashboard', { instance_id: instanceId }),
   deleteDashboard: (instanceId: string) =>
     invoke<null>('delete_dashboard', { instance_id: instanceId }),
+  // Databases (M10): read-only RDS and Aurora listing.
+  listDatabases: () => invoke<DatabasesDto>('list_databases', {}),
   importDiskCsv: (text: string) => invoke<DiskAnalysisDto>('import_disk_csv', { text }),
   openSession: (nodeIds: string[], reason: string | null) =>
     invoke<OpenResultDto>('open_session', { node_ids: nodeIds, reason }),

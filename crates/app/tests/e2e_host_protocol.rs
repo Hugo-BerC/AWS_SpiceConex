@@ -140,7 +140,7 @@ fn host_answers_known_command() {
     assert_eq!(r["ok"]["demo"], true);
     let info = h.call(3, json!({"op": "info"}));
     assert_eq!(info["ok"]["demo"], true);
-    assert_eq!(info["ok"]["commands"].as_array().unwrap().len(), 33);
+    assert_eq!(info["ok"]["commands"].as_array().unwrap().len(), 34);
 }
 
 #[test]
