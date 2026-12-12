@@ -239,3 +239,11 @@ The left rail is grouped by area: Connect (Fleet, Sessions, Tunnels), Remote exe
 - Needs `ec2:DescribeVolumes`, `cloudwatch:PutDashboard` and `cloudwatch:DeleteDashboards` on your own role. The app does not check them. A denied call shows the denied action.
 
 **Import CSV.** In the console, open the graph, choose Download .csv, then open Performance > Disk performance and choose the file. The app shows the minimum, average, maximum, P95, P99, the ceiling (maximum plus 10%) and the microbursts above P99 for IOPS and MiB/s, and suggests a volume type, IOPS and throughput. Files up to 5 MiB are read. Headers, separators, timestamps and units are detected. If the headers are not recognised, column 2 is read as IOPS and column 3 as bytes per second, as in the legacy app. In demo mode, **Use sample CSV** loads a synthetic day.
+
+## 18. Databases
+The **Databases** area of the left rail lists the RDS DB instances and Aurora DB clusters of the selected profile and region. Switching context clears the list.
+
+- The table shows identifier, type, engine and version, status, class, Multi-AZ, endpoint and port. Aurora instances appear under their cluster (as members with a Writer or Reader role), not as separate rows. Search matches identifier, engine, status, endpoint, tags and member names. The Engine list filters by engine.
+- Select an identifier to open the detail panel: storage type and size, IOPS and throughput where present, writer and reader endpoint, availability zone, VPC, subnet group, security groups, parameter group, backup retention, maintenance window, deletion protection, encryption, public accessibility and tags.
+- **Copy endpoint** copies the endpoint host name. **Tunnel to this endpoint** (clusters also offer the reader endpoint) opens the Tunnels screen with mode Remote host behind the node, the host and the port filled in. Choose the node to go through and press Start tunnel. The usual confirmations apply.
+- Read-only. Needs `rds:DescribeDBInstances` and `rds:DescribeDBClusters` on your own role. If one is denied, the screen shows which one and still lists the other. In demo mode a few sample databases are shown.

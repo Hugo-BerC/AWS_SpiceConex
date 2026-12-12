@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FavouriteDto } from '../generated/FavouriteDto';
 import type { FleetDto } from '../generated/FleetDto';
 import type { RunDto } from '../generated/RunDto';
@@ -7,6 +7,9 @@ import { runState, StateChip } from './StateChip';
 import { mstscCommand, rdpAddress, RDP_PORT, sshCommand, SSH_PORT } from './tunnelCommands';
 
 interface Props {
+  /** Remote host and port from the Databases screen. The user still picks the node. */
+  prefill?: { host: string; port: number } | null;
+  onPrefillUsed?: () => void;
   fleet: FleetDto | null;
   runs: RunDto[];
   favourites: FavouriteDto[];
@@ -73,12 +76,16 @@ function num(text: string): number | null {
 
 export function Tunnels(p: Props) {
   const [nodeId, setNodeId] = useState('');
-  const [mode, setMode] = useState<'Port' | 'RemoteHost'>('Port');
-  const [host, setHost] = useState('');
-  const [remotePort, setRemotePort] = useState('');
+  const [mode, setMode] = useState<'Port' | 'RemoteHost'>(p.prefill ? 'RemoteHost' : 'Port');
+  const [host, setHost] = useState(p.prefill?.host ?? '');
+  const [remotePort, setRemotePort] = useState(p.prefill ? String(p.prefill.port) : '');
   const [localPort, setLocalPort] = useState('');
   const [name, setName] = useState('');
   const [user, setUser] = useState('');
+  const used = p.onPrefillUsed;
+  useEffect(() => {
+    if (p.prefill) used?.();
+  }, [p.prefill, used]);
   const preset = (port: number) => {
     setMode('Port');
     setHost('');

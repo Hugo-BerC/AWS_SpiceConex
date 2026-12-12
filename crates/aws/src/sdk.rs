@@ -8,6 +8,7 @@ use aws_smithy_types::retry::RetryConfig;
 use aws_smithy_types::timeout::TimeoutConfig;
 use aws_types::region::Region as SdkRegion;
 use aws_types::SdkConfig;
+use core::domain::database::{DbCluster, DbInstance};
 use core::domain::fleet_inputs::{Ec2Instance, SsmInstance};
 use core::domain::readiness::PingStatus;
 use core::domain::tunnel::TunnelDocument;
@@ -111,6 +112,12 @@ fn ping(status: Option<&aws_sdk_ssm::types::PingStatus>) -> PingStatus {
 }
 
 impl AwsApi for SdkAws {
+    async fn describe_db_instances(&self, s: &Scope<'_>) -> Result<Vec<DbInstance>, AppError> {
+        self.do_describe_db_instances(s).await
+    }
+    async fn describe_db_clusters(&self, s: &Scope<'_>) -> Result<Vec<DbCluster>, AppError> {
+        self.do_describe_db_clusters(s).await
+    }
     async fn describe_volumes(
         &self,
         s: &Scope<'_>,

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { detectPlatform, matchSelfCheck, parseArgs, pickInstaller } from './run.mjs';
 
 const GOOD = [
-  'self-check: 33 allowlisted commands',
+  'self-check: 34 allowlisted commands',
   'self-check: demo banner state = visible',
   'self-check: context demo 123456789012 us-east-1, fleet 3 of 3 nodes',
   'self-check: preflight connect_allowed = true',
@@ -33,7 +33,7 @@ test('matchSelfCheck accepts the real output shape (LF and CRLF)', () => {
 
 test('matchSelfCheck flags a missing banner, a wrong command count and a truncated output', () => {
   assert.ok(matchSelfCheck(GOOD.replace('= visible', '= MISSING')).length >= 1);
-  assert.ok(matchSelfCheck(GOOD.replace('33 allowlisted', '32 allowlisted')).length === 1);
+  assert.ok(matchSelfCheck(GOOD.replace('34 allowlisted', '33 allowlisted')).length === 1);
   assert.ok(matchSelfCheck('self-check: ok').length >= 3);
 });
 

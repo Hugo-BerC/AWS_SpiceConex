@@ -36,7 +36,8 @@
     "allow-list-volumes",
     "allow-create-dashboard",
     "allow-delete-dashboard",
-    "allow-import-disk-csv"
+    "allow-import-disk-csv",
+    "allow-list-databases"
   ]
 }
 

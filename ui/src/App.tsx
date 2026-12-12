@@ -4,6 +4,7 @@ import { Commands } from './components/commands/Commands';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { ContextBar } from './components/ContextBar';
 import { ErrorList } from './components/DeniedNotice';
+import { Databases, type TunnelPrefill } from './components/Databases';
 import { DiskPerformance } from './components/DiskPerformance';
 import { Fleet } from './components/Fleet';
 import { MarkerNotice } from './components/MarkerNotice';
@@ -31,6 +32,7 @@ const AREAS: { area: string; tabs: { id: Tab; label: string }[] }[] = [
     ],
   },
   { area: 'Remote execution', tabs: [{ id: 'commands', label: 'Commands' }] },
+  { area: 'Databases', tabs: [{ id: 'databases', label: 'Databases' }] },
   { area: 'Performance', tabs: [{ id: 'disks', label: 'Disk performance' }] },
 ];
 const BOTTOM_TABS: { id: Tab; label: string }[] = [
@@ -68,6 +70,7 @@ export default function App() {
     };
   }, [fail]);
 
+  const [prefill, setPrefill] = useState<TunnelPrefill | null>(null);
   const reloadFavourites = useCallback(() => {
     api.listFavourites().then(setFavourites, fail);
   }, [fail]);
@@ -197,6 +200,17 @@ export default function App() {
               }}
             />
           )}
+          {s.tab === 'databases' && (
+            <Databases
+              key={s.context?.generation ?? 0}
+              context={s.context}
+              onList={api.listDatabases}
+              onTunnel={(p) => {
+                setPrefill(p);
+                dispatch({ type: 'tab', tab: 'tunnels' });
+              }}
+            />
+          )}
           {s.tab === 'disks' && (
             <DiskPerformance
               key={s.context?.generation ?? 0}
@@ -217,6 +231,8 @@ export default function App() {
           )}
           {s.tab === 'tunnels' && (
             <Tunnels
+              prefill={prefill}
+              onPrefillUsed={() => setPrefill(null)}
               fleet={s.fleet}
               runs={s.runs}
               favourites={s.context === null ? [] : favourites}
