@@ -1450,3 +1450,22 @@ tr.problem td:first-child {
   background: var(--bad-soft);
   color: var(--bad);
 }
+
+.profile-select {
+  max-width: 28rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.profile-detail {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  align-items: center;
+  max-width: 100%;
+}
+.profile-full-name {
+  overflow-wrap: anywhere;
+}
+.profile-kind {
+  color: var(--text-muted, inherit);
+}

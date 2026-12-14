@@ -53,6 +53,8 @@ The window follows your operating system's light or dark setting (there is no sw
 
 The bar at the top is always visible. Row 1 shows profile, account ID (full), region and principal ARN. Row 2 has the switcher. It shows profile, account ID (full), region and principal ARN. Choose a profile, type a region such as `us-east-1`, press **Select context**.
 
+The profile list is the output of `aws configure list-profiles`, sorted alphabetically (case-insensitive) with `default` first. Each entry is the exact name after `profile ` in a `[profile NAME]` header (`[sso-session]` blocks are not profiles). The app does not read the config file itself. The kind (sso, role, process, static, mfa-unsupported) comes from `aws configure get` for each profile. Below the switcher the full name of the chosen profile is shown with its kind and a **Copy name** button. With more than 8 profiles a **Filter** field narrows the list by substring. If the AWS CLI is missing, the list fails with an error instead of falling back to the file.
+
 - The backend resolves credentials with the AWS CLI, then asks AWS who you are (`sts:GetCallerIdentity`). The account and ARN shown come from that answer, not from the profile file.
 - Changing the context clears the fleet, the selection and any pending dialog.
 - A context matching a **production pattern** shows a red banner with the text "PRODUCTION" and warning marks, and a red edge on the context bar. A context matching a **read-only pattern** shows "READ-ONLY context" and sessions and tunnels are disabled. Colour is never the only signal.
