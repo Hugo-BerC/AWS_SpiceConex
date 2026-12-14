@@ -7,6 +7,7 @@ use spice_core::ports::{
     AuditSink, AwsApi, Clock, CredentialSource, PortProbe, ProcessHost, ToolProbe,
 };
 use spice_core::services::audit::AuditService;
+use spice_core::services::automation::AutomationService;
 use spice_core::services::containers::ContainerService;
 use spice_core::services::context::ContextService;
 use spice_core::services::databases::DatabaseService;
@@ -42,7 +43,9 @@ pub struct Runtime<A, C, S, K, P: ProcessHost, Q, T> {
     pub sessions: SessionService<A, C, S, K, P>,
     pub tunnels: TunnelService<A, C, S, K, P, Q>,
     /// Run Command with execute mode (M8). Execute mode starts off and is never persisted.
-    pub remote_exec: RemoteExecService<A, C, S, K>,
+    pub remote_exec: Arc<RemoteExecService<A, C, S, K>>,
+    /// SSM Automation runbooks (M20, ADR-0018). Shares the execute mode of `remote_exec`.
+    pub automation: AutomationService<A, C, S, K>,
     /// Volumes and performance dashboards (M9).
     pub disks: DiskService<A, C, S, K>,
     /// RDS and Aurora listing (M10).
@@ -112,9 +115,16 @@ where
         host.clone(),
     )
     .with_gate(gate.clone());
-    let remote_exec = RemoteExecService::new(
+    let remote_exec = Arc::new(RemoteExecService::new(
         context.clone(),
         fleet.clone(),
+        aws.clone(),
+        audit.clone(),
+        clock.clone(),
+    ));
+    let automation = AutomationService::new(
+        context.clone(),
+        remote_exec.clone(),
         aws.clone(),
         audit.clone(),
         clock.clone(),
@@ -142,6 +152,7 @@ where
         sessions,
         tunnels,
         remote_exec,
+        automation,
         disks,
         databases,
         storage,

@@ -14,6 +14,10 @@ interface Props {
   readOnly: boolean;
   hasContext: boolean;
   onMode: (m: ExecModeDto) => void;
+  /** Defaults to the backend command. Automation passes its own (injected) API. */
+  toggle?: (on: boolean) => Promise<ExecModeDto>;
+  /** Replaces the first sentence of the note. */
+  note?: string;
 }
 
 /** Execute mode bar (design section 1). The state is text first (`OFF`, `ON, m:ss left`) with a
@@ -30,7 +34,7 @@ export function ModeBar(p: Props) {
   const toggle = () => {
     setBusy(true);
     setError(null);
-    api.setExecuteMode(!on).then(
+    (p.toggle ?? api.setExecuteMode)(!on).then(
       (m) => {
         setBusy(false);
         p.onMode(m);
@@ -49,7 +53,8 @@ export function ModeBar(p: Props) {
         {p.production && <span className="prod-tag">PRODUCTION</span>}
       </p>
       <p className="exec-mode-note">
-        Commands can run as root or SYSTEM on nodes. Off at every start and context change.
+        {p.note ?? 'Commands can run as root or SYSTEM on nodes.'} Off at every start and context
+        change.
         {p.production ? ' In production it ends after 5 minutes.' : ' It ends after 15 minutes.'}
       </p>
       <div className="exec-mode-action">

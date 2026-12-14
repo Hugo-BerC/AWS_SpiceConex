@@ -99,6 +99,13 @@ pub fn run(state: AppState) -> Result<(), tauri::Error> {
             commands::inventory_more,
             commands::inventory_view,
             commands::inventory_get_item,
+            commands::automation_list_documents,
+            commands::automation_describe_document,
+            commands::automation_plan,
+            commands::automation_execute,
+            commands::automation_poll,
+            commands::automation_list_executions,
+            commands::automation_stop,
         ])
         .run(tauri::generate_context!())
 }

@@ -94,6 +94,7 @@ describe('rail', () => {
       'Sessions',
       'Tunnels',
       'Commands',
+      'Automation',
       'Databases',
       'Storage',
       'Network',

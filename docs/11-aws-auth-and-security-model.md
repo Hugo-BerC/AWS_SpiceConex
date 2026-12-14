@@ -70,6 +70,8 @@ Shell sessions are arbitrary command execution on the node. They are treated as 
 
 ## 6. Impactful operations: confirmation design (post-MVP: Run Command F11, Automation)
 
+> **Automation (M20):** ADR-0018 applies the ADR-0014 flow to Automation: one Execute button, no typed text, the shared execute mode, a repeat with the same `ClientToken` only after a network error, Mode Auto only, no `TargetLocations`. The Automation rows below stand except where ADR-0018 decision 5 names them.
+
 Applies to `SendCommand`, `StartAutomationExecution`, `CancelCommand`, `StopAutomationExecution`. The flow is plan, confirm, execute, monitor, cancel (ADR-0009). The backend holds the request. The UI gets a display model and can only return a `plan_id` plus a confirmation.
 
 ### 6.1 Preconditions

@@ -54,7 +54,14 @@
     "allow-inventory-run",
     "allow-inventory-more",
     "allow-inventory-view",
-    "allow-inventory-get-item"
+    "allow-inventory-get-item",
+    "allow-automation-list-documents",
+    "allow-automation-describe-document",
+    "allow-automation-plan",
+    "allow-automation-execute",
+    "allow-automation-poll",
+    "allow-automation-list-executions",
+    "allow-automation-stop"
   ]
 }
 

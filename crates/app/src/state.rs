@@ -2,6 +2,10 @@
 //! the two compositions have different types. This enum is the only place that names both, and
 //! the macro forwards every method to the variant in use (no feature flags inside services).
 use crate::api::{Api, ApiResult, Tick};
+use crate::automation_dto::{
+    AutomationDocDto, AutomationDocListDto, AutomationExecutionDto, AutomationExecutionListDto,
+    AutomationListRequest, AutomationPlanDto, AutomationPlanRequest, AutomationStartDto,
+};
 use crate::compose::SystemClock;
 use crate::connectivity_dto::{ConnectivityPlanRequest, ConnectivityResultDto};
 use crate::container_dto::{
@@ -280,6 +284,42 @@ impl AppState {
         each!(self, a => a.get_connectivity_result(run_id, node_id).await)
     }
 
+    pub async fn automation_list_documents(
+        &self,
+        owner: &str,
+        search: &str,
+        next_token: Option<&str>,
+    ) -> ApiResult<AutomationDocListDto> {
+        each!(self, a => a.automation_list_documents(owner, search, next_token).await)
+    }
+    pub async fn automation_describe_document(
+        &self,
+        name: &str,
+        version: &str,
+    ) -> ApiResult<AutomationDocDto> {
+        each!(self, a => a.automation_describe_document(name, version).await)
+    }
+    pub async fn automation_plan(
+        &self,
+        req: AutomationPlanRequest,
+    ) -> ApiResult<AutomationPlanDto> {
+        each!(self, a => a.automation_plan(req).await)
+    }
+    pub async fn automation_execute(&self, plan_id: &str) -> ApiResult<AutomationStartDto> {
+        each!(self, a => a.automation_execute(plan_id).await)
+    }
+    pub async fn automation_poll(&self, execution_id: &str) -> ApiResult<AutomationExecutionDto> {
+        each!(self, a => a.automation_poll(execution_id).await)
+    }
+    pub async fn automation_list_executions(
+        &self,
+        req: AutomationListRequest,
+    ) -> ApiResult<AutomationExecutionListDto> {
+        each!(self, a => a.automation_list_executions(req).await)
+    }
+    pub async fn automation_stop(&self, execution_id: &str) -> ApiResult<AutomationExecutionDto> {
+        each!(self, a => a.automation_stop(execution_id).await)
+    }
     pub async fn tick(&self) -> Tick {
         each!(self, a => a.tick().await)
     }

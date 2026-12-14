@@ -270,6 +270,17 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> RemoteExecService<A
         Ok(self.mode_status_for(&ctx, self.clock.now()))
     }
 
+    /// The current context when execute mode is on for it, for other Execute-class services
+    /// (Automation, ADR-0018) that share this one switch. Refuses a read-only context.
+    pub async fn require_execute_mode(&self) -> Result<Context, AppError> {
+        let ctx = self.sync().await.ok_or_else(no_context)?;
+        if ctx.read_only {
+            return Err(AppError::read_only_context());
+        }
+        self.require_mode(&ctx)?;
+        Ok(ctx)
+    }
+
     // ------------------------------------------------------------ plan
 
     /// Resolve document and targets, store an immutable plan and return the review model.

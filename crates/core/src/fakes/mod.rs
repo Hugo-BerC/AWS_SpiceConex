@@ -1,5 +1,6 @@
 //! Test doubles for the ports. Enabled by the `fakes` cargo feature.
 mod audit;
+mod automation;
 mod aws;
 mod clock;
 mod containers;
@@ -10,6 +11,10 @@ mod process;
 mod tool_probe;
 
 pub use audit::MemoryAudit;
+pub use automation::{
+    FakeDoc, DEMO_DOC_PATCH, DEMO_DOC_RESTART, DEMO_EXEC_CHILD, DEMO_EXEC_FAILED,
+    DEMO_EXEC_RUNNING, DEMO_EXEC_SUCCESS,
+};
 pub use aws::{
     CallCounts, ExecCallCounts, ExecOp, FakeAws, CANARY_START_SESSION_TOKEN,
     DIAGNOSTIC_SCENARIO_NAMES,

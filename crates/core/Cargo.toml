@@ -12,6 +12,7 @@ fakes = []
 [dependencies]
 zeroize = "1"
 serde = { version = "1", features = ["derive"] }
+regex = "1"
 serde_json = "1"
 sha2 = "0.10"
 time = { version = "0.3", features = ["formatting"] }

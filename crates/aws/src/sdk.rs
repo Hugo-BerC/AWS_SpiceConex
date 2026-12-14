@@ -8,6 +8,7 @@ use aws_smithy_types::retry::RetryConfig;
 use aws_smithy_types::timeout::TimeoutConfig;
 use aws_types::region::Region as SdkRegion;
 use aws_types::SdkConfig;
+use core::domain::automation::DocOwner;
 use core::domain::container::{
     EcsCluster, EcsService, EcsTask, EksAddon, EksCluster, EksFargateProfile, EksNodegroup,
 };
@@ -21,9 +22,11 @@ use core::domain::tunnel::TunnelDocument;
 use core::domain::validate::validate_node_id;
 use core::error::{AppError, ErrorKind};
 use core::ports::{
-    AwsApi, CommandInfo, CommandsPage, ConfigQueryPage, DocumentInfo, Identity, InvocationOutput,
-    InvocationsPage, ListCommandsRequest, Scope, SendCommandRequest, SsmPage, StartSessionRequest,
-    StartedSession,
+    AutomationDocsPage, AutomationDocument, AutomationExecution, AutomationExecutionsPage,
+    AutomationStepsPage, AwsApi, CommandInfo, CommandsPage, ConfigQueryPage, DocumentInfo,
+    Identity, InvocationOutput, InvocationsPage, ListAutomationExecutionsRequest,
+    ListCommandsRequest, Scope, SendCommandRequest, SsmPage, StartAutomationRequest,
+    StartSessionRequest, StartedSession,
 };
 use core::secret::Secret;
 use std::collections::BTreeMap;
@@ -119,6 +122,60 @@ fn ping(status: Option<&aws_sdk_ssm::types::PingStatus>) -> PingStatus {
 }
 
 impl AwsApi for SdkAws {
+    async fn list_automation_documents(
+        &self,
+        s: &Scope<'_>,
+        owner: DocOwner,
+        next_token: Option<&str>,
+    ) -> Result<AutomationDocsPage, AppError> {
+        self.do_list_automation_documents(s, owner, next_token)
+            .await
+    }
+    async fn describe_automation_document(
+        &self,
+        s: &Scope<'_>,
+        name: &str,
+        version: &str,
+    ) -> Result<AutomationDocument, AppError> {
+        self.do_describe_automation_document(s, name, version).await
+    }
+    async fn start_automation_execution(
+        &self,
+        s: &Scope<'_>,
+        r: &StartAutomationRequest,
+    ) -> Result<String, AppError> {
+        self.do_start_automation_execution(s, r).await
+    }
+    async fn get_automation_execution(
+        &self,
+        s: &Scope<'_>,
+        execution_id: &str,
+    ) -> Result<AutomationExecution, AppError> {
+        self.do_get_automation_execution(s, execution_id).await
+    }
+    async fn describe_automation_step_executions(
+        &self,
+        s: &Scope<'_>,
+        execution_id: &str,
+        next_token: Option<&str>,
+    ) -> Result<AutomationStepsPage, AppError> {
+        self.do_describe_automation_step_executions(s, execution_id, next_token)
+            .await
+    }
+    async fn list_automation_executions(
+        &self,
+        s: &Scope<'_>,
+        r: &ListAutomationExecutionsRequest,
+    ) -> Result<AutomationExecutionsPage, AppError> {
+        self.do_list_automation_executions(s, r).await
+    }
+    async fn stop_automation_execution(
+        &self,
+        s: &Scope<'_>,
+        execution_id: &str,
+    ) -> Result<(), AppError> {
+        self.do_stop_automation_execution(s, execution_id).await
+    }
     async fn describe_config_aggregators(
         &self,
         s: &Scope<'_>,

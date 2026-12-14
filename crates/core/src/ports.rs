@@ -1,6 +1,7 @@
 //! Ports: traits with a real adapter and a fake (docs/10 section 2).
 //! Async methods return `impl Future + Send`; services are generic over the ports.
 use crate::domain::audit::{AuditEntry, AuditRecord};
+use crate::domain::automation::{DocOwner, ParamSpec};
 use crate::domain::container::{
     EcsCluster, EcsService, EcsTask, EksAddon, EksCluster, EksFargateProfile, EksNodegroup,
 };
@@ -245,6 +246,93 @@ pub struct ConfigQueryPage {
     pub next_token: Option<String>,
 }
 
+/// One document of `ListDocuments` (DocumentType Automation).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AutomationDocSummary {
+    pub name: String,
+    /// `Amazon` or an account ID.
+    pub owner: String,
+    pub document_version: String,
+    pub platform_types: Vec<String>,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct AutomationDocsPage {
+    pub items: Vec<AutomationDocSummary>,
+    pub next_token: Option<String>,
+}
+/// A document as `DescribeDocument` and `GetDocument` return it. `content` is the JSON text of
+/// the document, `None` when `GetDocument` was denied. `described_params` is what
+/// `DescribeDocument` lists (name, type, default, description only).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AutomationDocument {
+    pub name: String,
+    /// Numeric version resolved by the service.
+    pub version: String,
+    pub hash: String,
+    pub hash_type: String,
+    pub document_type: String,
+    pub owner: String,
+    pub status: String,
+    pub description: String,
+    pub platform_types: Vec<String>,
+    pub described_params: Vec<ParamSpec>,
+    pub content: Option<String>,
+}
+/// Input of `StartAutomationExecution`. Built from a stored plan only: `Mode` is Auto, and no
+/// targets, target locations, tags or maps are ever sent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StartAutomationRequest {
+    pub document_name: String,
+    pub document_version: String,
+    pub parameters: BTreeMap<String, Vec<String>>,
+    pub client_token: String,
+}
+/// An execution as `GetAutomationExecution` or `DescribeAutomationExecutions` returns it.
+/// Untrusted text from AWS and from the runbook.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct AutomationExecution {
+    pub execution_id: String,
+    pub document_name: String,
+    pub document_version: String,
+    pub status: String,
+    pub failure_message: Option<String>,
+    pub start: Option<OffsetDateTime>,
+    pub end: Option<OffsetDateTime>,
+    pub executed_by: Option<String>,
+    pub parent_execution_id: Option<String>,
+    pub current_step: Option<String>,
+    pub current_action: Option<String>,
+    pub outputs: BTreeMap<String, Vec<String>>,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct AutomationExecutionsPage {
+    pub items: Vec<AutomationExecution>,
+    pub next_token: Option<String>,
+}
+/// One step of an execution (`DescribeAutomationStepExecutions`).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct AutomationStep {
+    pub name: String,
+    pub action: String,
+    pub status: String,
+    pub start: Option<OffsetDateTime>,
+    pub end: Option<OffsetDateTime>,
+    pub failure_message: Option<String>,
+    pub outputs: BTreeMap<String, Vec<String>>,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct AutomationStepsPage {
+    pub items: Vec<AutomationStep>,
+    pub next_token: Option<String>,
+}
+/// Input of `DescribeAutomationExecutions`: an `ExecutionStatus` filter with one or more values
+/// and a `DocumentNamePrefix` filter.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ListAutomationExecutionsRequest {
+    pub statuses: Vec<String>,
+    pub document_prefix: Option<String>,
+    pub next_token: Option<String>,
+}
 /// AWS operations: reads (M2), the two session calls (M3) and Run Command (M8). `StartSession`,
 /// `TerminateSession`, `SendCommand` and `CancelCommand` are never retried.
 pub trait AwsApi: Send + Sync {
@@ -482,6 +570,50 @@ pub trait AwsApi: Send + Sync {
         aggregator: &str,
         key: &ResourceKey,
     ) -> impl Future<Output = Result<serde_json::Value, AppError>> + Send;
+    /// `ListDocuments` with `DocumentType` Automation and the `Owner` filter, one page (M20).
+    fn list_automation_documents(
+        &self,
+        scope: &Scope<'_>,
+        owner: DocOwner,
+        next_token: Option<&str>,
+    ) -> impl Future<Output = Result<AutomationDocsPage, AppError>> + Send;
+    /// `DescribeDocument` and `GetDocument` for one document. `version` is `$DEFAULT`, `$LATEST`
+    /// or a number. The result carries the numeric version.
+    fn describe_automation_document(
+        &self,
+        scope: &Scope<'_>,
+        name: &str,
+        version: &str,
+    ) -> impl Future<Output = Result<AutomationDocument, AppError>> + Send;
+    /// `StartAutomationExecution`. One attempt: an ambiguous failure reaches the caller as
+    /// `Network`, and the service may repeat the call once with the same `client_token`.
+    fn start_automation_execution(
+        &self,
+        scope: &Scope<'_>,
+        request: &StartAutomationRequest,
+    ) -> impl Future<Output = Result<String, AppError>> + Send;
+    fn get_automation_execution(
+        &self,
+        scope: &Scope<'_>,
+        execution_id: &str,
+    ) -> impl Future<Output = Result<AutomationExecution, AppError>> + Send;
+    fn describe_automation_step_executions(
+        &self,
+        scope: &Scope<'_>,
+        execution_id: &str,
+        next_token: Option<&str>,
+    ) -> impl Future<Output = Result<AutomationStepsPage, AppError>> + Send;
+    fn list_automation_executions(
+        &self,
+        scope: &Scope<'_>,
+        request: &ListAutomationExecutionsRequest,
+    ) -> impl Future<Output = Result<AutomationExecutionsPage, AppError>> + Send;
+    /// `StopAutomationExecution` with `Type` Cancel. Never retried.
+    fn stop_automation_execution(
+        &self,
+        scope: &Scope<'_>,
+        execution_id: &str,
+    ) -> impl Future<Output = Result<(), AppError>> + Send;
 }
 
 pub trait CredentialSource: Send + Sync {

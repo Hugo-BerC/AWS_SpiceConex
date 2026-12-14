@@ -1,5 +1,6 @@
 //! Domain types. No I/O, no adapters.
 pub mod audit;
+pub mod automation;
 pub mod confirm;
 pub mod connectivity;
 #[cfg(test)]
