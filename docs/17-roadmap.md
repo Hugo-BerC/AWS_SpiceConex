@@ -121,6 +121,7 @@ Done 2026-12-12 (Network area: hosted zones and records, Profiles, Resolver rule
 Done when: part A (private zones and records) first, then part B (Profiles and Resolver rules). Each part has demo data and tests (`evaluations/route53.md`).
 
 ## M13. Containers: ECS, then EKS (B83)
+Done 2026-12-14 (Containers area: ECS clusters, services and task health, EKS clusters, node groups, Fargate profiles and add-ons).
 
 Done when: ECS clusters, services and tasks with health, then EKS clusters and node groups. Demo data and tests (`evaluations/containers-ecs-eks.md`).
 

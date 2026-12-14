@@ -9,6 +9,11 @@ import type { ConnectivityResultDto } from './generated/ConnectivityResultDto';
 import type { ContextDto } from './generated/ContextDto';
 import type { FavouriteDto } from './generated/FavouriteDto';
 import type { DashboardDto } from './generated/DashboardDto';
+import type { EcsClusterListDto } from './generated/EcsClusterListDto';
+import type { EcsServiceListDto } from './generated/EcsServiceListDto';
+import type { EcsTaskListDto } from './generated/EcsTaskListDto';
+import type { EksClusterListDto } from './generated/EksClusterListDto';
+import type { EksDetailDto } from './generated/EksDetailDto';
 import type { DatabasesDto } from './generated/DatabasesDto';
 import type { DnsRegionalDto } from './generated/DnsRegionalDto';
 import type { DnsZoneDetailDto } from './generated/DnsZoneDetailDto';
@@ -53,6 +58,13 @@ export const api = {
   getDnsZoneDetail: (zoneId: string, isPrivate: boolean) =>
     invoke<DnsZoneDetailDto>('get_dns_zone_detail', { zone_id: zoneId, private: isPrivate }),
   listDnsRegional: () => invoke<DnsRegionalDto>('list_dns_regional', {}),
+  // Containers (M13): read-only ECS clusters, services and tasks, EKS clusters and their parts.
+  listEcsClusters: () => invoke<EcsClusterListDto>('list_ecs_clusters', {}),
+  listEcsServices: (cluster: string) => invoke<EcsServiceListDto>('list_ecs_services', { cluster }),
+  listEcsTasks: (cluster: string, service: string) =>
+    invoke<EcsTaskListDto>('list_ecs_tasks', { cluster, service }),
+  listEksClusters: () => invoke<EksClusterListDto>('list_eks_clusters', {}),
+  getEksDetail: (cluster: string) => invoke<EksDetailDto>('get_eks_detail', { cluster }),
   // Storage (M11): read-only EFS and FSx listing and detail.
   listStorage: () => invoke<StorageListDto>('list_storage', {}),
   getStorageDetail: (service: string, fsId: string, fsType: string) =>

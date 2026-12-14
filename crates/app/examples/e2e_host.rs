@@ -188,6 +188,26 @@ async fn dispatch(state: &AppState, cmd: &str, args: &Value) -> Reply {
                 .await?,
         ),
         "list_dns_regional" => to_value(state.list_dns_regional().await?),
+        "list_ecs_clusters" => to_value(state.list_ecs_clusters().await?),
+        "list_ecs_services" => to_value(
+            state
+                .list_ecs_services(&arg::<String>(args, "cluster")?)
+                .await?,
+        ),
+        "list_ecs_tasks" => to_value(
+            state
+                .list_ecs_tasks(
+                    &arg::<String>(args, "cluster")?,
+                    &arg::<String>(args, "service")?,
+                )
+                .await?,
+        ),
+        "list_eks_clusters" => to_value(state.list_eks_clusters().await?),
+        "get_eks_detail" => to_value(
+            state
+                .get_eks_detail(&arg::<String>(args, "cluster")?)
+                .await?,
+        ),
         "list_storage" => to_value(state.list_storage().await?),
         "get_storage_detail" => to_value(
             state

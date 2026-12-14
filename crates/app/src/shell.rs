@@ -87,6 +87,11 @@ pub fn run(state: AppState) -> Result<(), tauri::Error> {
             commands::list_dns_zones,
             commands::get_dns_zone_detail,
             commands::list_dns_regional,
+            commands::list_ecs_clusters,
+            commands::list_ecs_services,
+            commands::list_ecs_tasks,
+            commands::list_eks_clusters,
+            commands::get_eks_detail,
         ])
         .run(tauri::generate_context!())
 }

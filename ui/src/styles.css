@@ -1441,3 +1441,12 @@ td {
 .profile-discovery ul {
   margin: 0;
 }
+
+tr.problem td:first-child {
+  box-shadow: inset 3px 0 0 var(--bad);
+  background: var(--bad-soft);
+}
+.badge.badge-bad {
+  background: var(--bad-soft);
+  color: var(--bad);
+}

@@ -2,7 +2,7 @@
 // build the Tauri app manifest, `commands.rs` registers exactly these handlers, and
 // `tests/ipc_allowlist.rs` checks that the capability file grants exactly these and nothing else.
 /// Every command the UI may call, in registration order.
-pub const COMMAND_NAMES: [&str; 39] = [
+pub const COMMAND_NAMES: [&str; 44] = [
     "list_profiles",
     "select_context",
     "sign_in",
@@ -42,4 +42,9 @@ pub const COMMAND_NAMES: [&str; 39] = [
     "list_dns_zones",
     "get_dns_zone_detail",
     "list_dns_regional",
+    "list_ecs_clusters",
+    "list_ecs_services",
+    "list_ecs_tasks",
+    "list_eks_clusters",
+    "get_eks_detail",
 ];
