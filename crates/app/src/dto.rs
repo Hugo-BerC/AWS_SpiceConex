@@ -41,7 +41,8 @@ pub struct ContextDto {
 impl ContextDto {
     pub fn new(c: &Context, demo: bool) -> Self {
         Self {
-            profile: redact(c.profile.as_str()),
+            // A profile name is not a secret. The base64-run rule would mask a long name.
+            profile: c.profile.as_str().to_owned(),
             account_id: c.account_id.clone(),
             region: c.region.as_str().to_owned(),
             principal_arn: redact(&c.principal_arn),
@@ -71,7 +72,7 @@ impl From<&ProfileInfo> for ProfileDto {
             ProfileKind::MfaUnsupported => "mfa-unsupported",
         };
         Self {
-            name: redact(&p.name),
+            name: p.name.clone(),
             kind: kind.to_owned(),
         }
     }
