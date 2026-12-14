@@ -1915,3 +1915,136 @@ tr.problem td:first-child {
   outline: 1px solid var(--warn);
   border-radius: 2px;
 }
+
+/* Automation runbooks (M20, ADR-0018). Built on the Commands styles; tokens only, so every theme
+ * applies. */
+main > section.automation {
+  display: block;
+  flex: none;
+}
+.auto-host:not([hidden]) {
+  display: block;
+}
+.auto-browse {
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) minmax(0, 2fr);
+  gap: var(--sp-3);
+  margin-top: var(--sp-3);
+}
+.auto-docs,
+.auto-execs {
+  padding: var(--sp-3);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: var(--edge);
+}
+.auto-execs {
+  margin-top: var(--sp-3);
+}
+.auto-doc-controls,
+.auto-exec-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-2);
+}
+.auto-search {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--sp-2);
+}
+.auto-doc-list {
+  max-height: 480px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.auto-doc-list button {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+}
+.auto-doc-list button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.auto-detail {
+  min-width: 0;
+}
+.auto-desc {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.auto-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+.auto-field .note,
+.auto-field code {
+  overflow-wrap: anywhere;
+}
+.auto-required {
+  color: var(--warn);
+  font-weight: 600;
+}
+.auto-field-error {
+  margin: 0;
+  color: var(--bad);
+}
+.auto-pick {
+  display: flex;
+  gap: var(--sp-2);
+}
+.auto-role {
+  padding: var(--sp-2);
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+}
+.auto-role-arn code {
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+.auto-params dt,
+.auto-outputs dt {
+  margin-top: var(--sp-2);
+}
+.auto-params dd,
+.auto-outputs dd {
+  margin: var(--sp-1) 0 0;
+}
+.auto-steps {
+  margin: 0;
+  padding-left: var(--sp-4);
+}
+.auto-steps li {
+  padding: var(--sp-1) 0;
+  border-bottom: 1px solid var(--border);
+}
+.auto-steps p {
+  margin: 0;
+}
+.auto-exec-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.auto-exec-table th,
+.auto-exec-table td {
+  padding: var(--sp-1) var(--sp-2);
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+@media (max-width: 900px) {
+  .auto-browse {
+    grid-template-columns: 1fr;
+  }
+}

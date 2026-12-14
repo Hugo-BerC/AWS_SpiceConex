@@ -3,6 +3,10 @@
 //! The handlers in `commands.rs` only forward to these methods, and the tests in
 //! `tests/commands.rs` call them directly with the demo runtime, so the tests exercise the same
 //! functions the UI reaches.
+use crate::automation_dto::{
+    AutomationDocDto, AutomationDocListDto, AutomationExecutionDto, AutomationExecutionListDto,
+    AutomationListRequest, AutomationPlanDto, AutomationPlanRequest, AutomationStartDto,
+};
 use crate::compose::Runtime;
 use crate::connectivity_dto::{ConnectivityPlanRequest, ConnectivityResultDto};
 use crate::container_dto::{
@@ -23,6 +27,11 @@ use crate::inventory_dto::{
 };
 use crate::storage_dto::{StorageDetailDto, StorageListDto};
 use spice_core::domain::audit::{AuditAction, OpClass, Outcome};
+use spice_core::domain::automation::{
+    validate_document_name, validate_execution_id, validate_page_token, validate_search,
+    validate_status_filter, validate_version_choice, DocOwner, MAX_JSON_CHARS,
+    MAX_PARAMETERS as MAX_AUTOMATION_PARAMETERS,
+};
 use spice_core::domain::connectivity::ConnectivityRows;
 use spice_core::domain::disk::{dashboard_name, validate_instance_id};
 use spice_core::domain::disk_perf::{analyze_csv, MAX_CSV_BYTES};
@@ -45,6 +54,7 @@ use spice_core::ports::{
     AuditSink, AwsApi, Clock, CredentialSource, PortProbe, ProcessHost, ToolProbe,
 };
 use spice_core::services::audit::AuditRequest;
+use spice_core::services::automation::AutomationPlanInput;
 use spice_core::services::remote_exec::{ConnectivityPlanInput, PlanInput};
 use spice_core::services::session::{OpenSessions, MAX_INPUT_BYTES, MAX_TERMINAL_DIMENSION};
 use spice_core::services::tunnel::OpenTunnel;
@@ -872,6 +882,128 @@ where
         ))
     }
 
+    // ------------------------------------------------------------ automation (M20, ADR-0018)
+
+    /// Inspect: Automation documents of one owner (`amazon`, `self` or `shared`).
+    pub async fn automation_list_documents(
+        &self,
+        owner: &str,
+        search: &str,
+        next_token: Option<&str>,
+    ) -> ApiResult<AutomationDocListDto> {
+        DocOwner::parse(owner)?;
+        validate_search(search)?;
+        if let Some(t) = next_token {
+            validate_page_token(t)?;
+        }
+        Ok(AutomationDocListDto::from(
+            &self
+                .rt
+                .automation
+                .list_documents(owner, search, next_token)
+                .await?,
+        ))
+    }
+
+    /// Inspect: description and parameter schema of one document version.
+    pub async fn automation_describe_document(
+        &self,
+        name: &str,
+        version: &str,
+    ) -> ApiResult<AutomationDocDto> {
+        validate_document_name(name)?;
+        validate_version_choice(version)?;
+        Ok(AutomationDocDto::from(
+            &self.rt.automation.describe_document(name, version).await?,
+        ))
+    }
+
+    /// Resolve and store a plan. Execute mode must be on. Values are checked against the schema
+    /// in the domain, here only their size and count.
+    pub async fn automation_plan(
+        &self,
+        req: AutomationPlanRequest,
+    ) -> ApiResult<AutomationPlanDto> {
+        validate_document_name(&req.document)?;
+        validate_version_choice(&req.version)?;
+        if req.parameters.len() > MAX_AUTOMATION_PARAMETERS {
+            return Err(bad("Too many parameters"));
+        }
+        for p in &req.parameters {
+            if p.name.is_empty() || p.name.len() > 128 || has_control(&p.name) {
+                return Err(bad("Invalid parameter name"));
+            }
+            if p.value.chars().count() > MAX_JSON_CHARS {
+                return Err(bad("A parameter value is too long"));
+            }
+        }
+        let input = AutomationPlanInput {
+            document: req.document,
+            version: req.version,
+            parameters: req
+                .parameters
+                .into_iter()
+                .map(|p| (p.name, p.value))
+                .collect(),
+        };
+        Ok(AutomationPlanDto::from(
+            &self.rt.automation.plan(&input).await?,
+        ))
+    }
+
+    /// Run a stored plan once. The plan id is the only input (ADR-0014, ADR-0018).
+    pub async fn automation_execute(&self, plan_id: &str) -> ApiResult<AutomationStartDto> {
+        PlanId::parse(plan_id)?;
+        Ok(AutomationStartDto::from(
+            &self.rt.automation.execute(plan_id).await?,
+        ))
+    }
+
+    /// Inspect: open or poll an execution. The service holds the schedule.
+    pub async fn automation_poll(&self, execution_id: &str) -> ApiResult<AutomationExecutionDto> {
+        validate_execution_id(execution_id)?;
+        Ok(AutomationExecutionDto::from(
+            &self.rt.automation.poll(execution_id).await?,
+        ))
+    }
+
+    /// Inspect: recent executions with filters.
+    pub async fn automation_list_executions(
+        &self,
+        req: AutomationListRequest,
+    ) -> ApiResult<AutomationExecutionListDto> {
+        if let Some(s) = &req.status {
+            validate_status_filter(s)?;
+        }
+        if let Some(t) = &req.next_token {
+            validate_page_token(t)?;
+        }
+        let prefix = req
+            .document_prefix
+            .as_deref()
+            .filter(|p| !p.trim().is_empty());
+        Ok(AutomationExecutionListDto::from(
+            &self
+                .rt
+                .automation
+                .list_executions(
+                    req.status.as_deref(),
+                    prefix.map(str::trim),
+                    req.problems_only,
+                    req.next_token.as_deref(),
+                )
+                .await?,
+        ))
+    }
+
+    /// Ask AWS to cancel an opened execution. A request, not a guarantee.
+    pub async fn automation_stop(&self, execution_id: &str) -> ApiResult<AutomationExecutionDto> {
+        validate_execution_id(execution_id)?;
+        Ok(AutomationExecutionDto::from(
+            &self.rt.automation.stop(execution_id).await?,
+        ))
+    }
+
     /// Warnings from best-effort audit writes of the Run Command service, for the warning event.
     fn exec_warnings(&self) -> Vec<String> {
         self.rt.remote_exec.take_warnings()
@@ -909,6 +1041,7 @@ where
         warnings.extend(self.rt.sessions.take_warnings());
         warnings.extend(self.rt.tunnels.take_warnings());
         warnings.extend(self.exec_warnings());
+        warnings.extend(self.rt.automation.take_warnings());
         Tick {
             runs: changed.then_some(runs),
             terminal,

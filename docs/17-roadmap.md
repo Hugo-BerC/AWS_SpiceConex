@@ -87,7 +87,7 @@ Milestones M0 to M8 stay as written above. From M9 the roadmap is organised by p
 |---|---|---|
 | Connect | Context and sign-in (M2), Sessions and Tunnels (M3), SSH and RDP presets (B6) | Done, except B6: in PR #21 (not merged) |
 | Fleet and diagnostics | Fleet (M2), "why not reachable" diagnostics (B3), network-side checks (B3b) | Done, B3b later |
-| Remote execution | Run Command (M8), Connectivity check (B2) | Done, owner checklists open |
+| Remote execution | Run Command (M8), Connectivity check (B2), Automation runbooks (B11, ADR-0018) | M8 and B2 done, owner checklists open; Automation M20 |
 | Platform | Safety, preflight, demo (M4), CI and packaging (M7), profile discovery fix (merged, PR #20) | Done |
 | Performance | Disk performance analysis (B79) | M9, M14 |
 | Databases | RDS and Aurora (B81) | M10 |
@@ -129,6 +129,10 @@ Done when: ECS clusters, services and tasks with health, then EKS clusters and n
 ## M15. Inventory: AWS Config aggregator (B84, ADR-0017)
 
 Done 2026-12-14 (Inventory area). Its own context for the aggregator account, aggregator and resource type chosen from what Config has discovered, optional account and region, advanced query built by the backend and paged by 100 with a row limit, column picker, CSV export and a configuration item viewer. Demo data: two aggregators, six resource types, 330 EC2 instances in three accounts.
+
+## M20. Automation runbooks (B11, ADR-0018)
+Done 2026-12-14 against fakes (Remote execution area, beside Commands). Automation documents by owner with search, a parameter form built from the document schema, the assumed role shown, a review with one Execute button under the shared execute mode, StartAutomationExecution with Mode Auto and one client token per plan, a step timeline with outputs, recent executions with filters, and cancel. Demo data: four runbooks and four executions.
+Done when: plan, review, execute, monitor and cancel work in demo mode, with core, adapter and component tests. Open for the owner: run one runbook on a real account (macOS).
 
 ## M14. Disk performance, phase 2 (B79)
 

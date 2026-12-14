@@ -20,6 +20,7 @@ export type Tab =
   | 'sessions'
   | 'tunnels'
   | 'commands'
+  | 'automation'
   | 'disks'
   | 'databases'
   | 'storage'

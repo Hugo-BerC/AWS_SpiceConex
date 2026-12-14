@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useReducer, useState } from 'react';
 import { api, toAppError } from './api';
+import { Automation } from './components/automation/Automation';
 import { Commands } from './components/commands/Commands';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { ContextBar } from './components/ContextBar';
@@ -35,7 +36,13 @@ const AREAS: { area: string; tabs: { id: Tab; label: string }[] }[] = [
       { id: 'tunnels', label: 'Tunnels' },
     ],
   },
-  { area: 'Remote execution', tabs: [{ id: 'commands', label: 'Commands' }] },
+  {
+    area: 'Remote execution',
+    tabs: [
+      { id: 'commands', label: 'Commands' },
+      { id: 'automation', label: 'Automation' },
+    ],
+  },
   { area: 'Databases', tabs: [{ id: 'databases', label: 'Databases' }] },
   { area: 'Storage', tabs: [{ id: 'storage', label: 'Storage' }] },
   { area: 'Network', tabs: [{ id: 'network', label: 'Network' }] },
@@ -97,6 +104,10 @@ export default function App() {
     if (r.warning !== null) dispatch({ type: 'warning', text: r.warning });
   };
 
+  // Automation makes no AWS call until its screen is opened for the current context.
+  const generation = s.context?.generation ?? 0;
+  const [autoGen, setAutoGen] = useState<number | null>(null);
+  if (s.tab === 'automation' && autoGen !== generation) setAutoGen(generation);
   const blocked = connectBlockedReason(s);
   const demo = s.settings?.demo_enabled === true || s.context?.demo === true;
   const counts: Partial<Record<Tab, number>> = {
@@ -299,6 +310,13 @@ export default function App() {
               exec={s.exec}
               dispatch={dispatch}
             />
+          )}
+          {/* Mounted once opened for this context and then kept, so a plan or a monitored
+              execution survives a screen change. A context change clears it. */}
+          {autoGen === generation && (
+            <div className="auto-host" hidden={s.tab !== 'automation'}>
+              <Automation key={generation} context={s.context} fleet={s.fleet} api={api} />
+            </div>
           )}
           {s.tab === 'preflight' && (
             <Preflight

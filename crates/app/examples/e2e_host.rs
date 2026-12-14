@@ -235,6 +235,44 @@ async fn dispatch(state: &AppState, cmd: &str, args: &Value) -> Reply {
         ),
         "inventory_view" => to_value(state.inventory_view(&arg::<Vec<String>>(args, "fields")?)?),
         "inventory_get_item" => to_value(state.inventory_get_item(arg(args, "index")?).await?),
+        "automation_list_documents" => to_value(
+            state
+                .automation_list_documents(
+                    &arg::<String>(args, "owner")?,
+                    &arg::<String>(args, "search")?,
+                    arg::<Option<String>>(args, "next_token")?.as_deref(),
+                )
+                .await?,
+        ),
+        "automation_describe_document" => to_value(
+            state
+                .automation_describe_document(
+                    &arg::<String>(args, "name")?,
+                    &arg::<String>(args, "version")?,
+                )
+                .await?,
+        ),
+        "automation_plan" => to_value(state.automation_plan(arg(args, "request")?).await?),
+        "automation_execute" => to_value(
+            state
+                .automation_execute(&arg::<String>(args, "plan_id")?)
+                .await?,
+        ),
+        "automation_poll" => to_value(
+            state
+                .automation_poll(&arg::<String>(args, "execution_id")?)
+                .await?,
+        ),
+        "automation_list_executions" => to_value(
+            state
+                .automation_list_executions(arg(args, "request")?)
+                .await?,
+        ),
+        "automation_stop" => to_value(
+            state
+                .automation_stop(&arg::<String>(args, "execution_id")?)
+                .await?,
+        ),
         "list_storage" => to_value(state.list_storage().await?),
         "get_storage_detail" => to_value(
             state

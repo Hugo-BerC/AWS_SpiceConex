@@ -3,6 +3,14 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { AppErrorDto } from './generated/AppErrorDto';
 import type { AuditVerifyDto } from './generated/AuditVerifyDto';
+import type { AutomationDocDto } from './generated/AutomationDocDto';
+import type { AutomationDocListDto } from './generated/AutomationDocListDto';
+import type { AutomationExecutionDto } from './generated/AutomationExecutionDto';
+import type { AutomationExecutionListDto } from './generated/AutomationExecutionListDto';
+import type { AutomationListRequest } from './generated/AutomationListRequest';
+import type { AutomationPlanDto } from './generated/AutomationPlanDto';
+import type { AutomationPlanRequest } from './generated/AutomationPlanRequest';
+import type { AutomationStartDto } from './generated/AutomationStartDto';
 import type { CommandRunDto } from './generated/CommandRunDto';
 import type { ConnectivityPlanRequest } from './generated/ConnectivityPlanRequest';
 import type { ConnectivityResultDto } from './generated/ConnectivityResultDto';
@@ -132,6 +140,26 @@ export const api = {
     invoke<PlanDto>('plan_connectivity_check', { request }),
   getConnectivityResult: (runId: string, nodeId: string) =>
     invoke<ConnectivityResultDto>('get_connectivity_result', { run_id: runId, node_id: nodeId }),
+  // Automation runbooks (M20, ADR-0018). Execute takes the plan id only; values go as typed text
+  // and are validated by the backend against the document schema.
+  automationListDocuments: (owner: string, search: string, nextToken: string | null) =>
+    invoke<AutomationDocListDto>('automation_list_documents', {
+      owner,
+      search,
+      next_token: nextToken,
+    }),
+  automationDescribeDocument: (name: string, version: string) =>
+    invoke<AutomationDocDto>('automation_describe_document', { name, version }),
+  automationPlan: (request: AutomationPlanRequest) =>
+    invoke<AutomationPlanDto>('automation_plan', { request }),
+  automationExecute: (planId: string) =>
+    invoke<AutomationStartDto>('automation_execute', { plan_id: planId }),
+  automationPoll: (executionId: string) =>
+    invoke<AutomationExecutionDto>('automation_poll', { execution_id: executionId }),
+  automationListExecutions: (request: AutomationListRequest) =>
+    invoke<AutomationExecutionListDto>('automation_list_executions', { request }),
+  automationStop: (executionId: string) =>
+    invoke<AutomationExecutionDto>('automation_stop', { execution_id: executionId }),
 } as const;
 
 /** Normalise whatever `invoke` rejected with into the error display type. */

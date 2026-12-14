@@ -76,6 +76,13 @@ test('aws_api_method_list_snapshot', () => {
     'aggregate_resource_counts',
     'select_aggregate_resource_config',
     'get_aggregate_resource_config',
+    'list_automation_documents',
+    'describe_automation_document',
+    'start_automation_execution',
+    'get_automation_execution',
+    'describe_automation_step_executions',
+    'list_automation_executions',
+    'stop_automation_execution',
   ]);
 });
 

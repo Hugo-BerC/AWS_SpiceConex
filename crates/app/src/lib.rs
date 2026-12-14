@@ -2,6 +2,7 @@
 //! lives in `api` and is tested without a window. `commands` and `shell` are the thin Tauri layer.
 #![forbid(unsafe_code)]
 pub mod api;
+pub mod automation_dto;
 pub mod command_names;
 pub mod commands;
 pub mod compose;

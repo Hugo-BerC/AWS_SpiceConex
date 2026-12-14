@@ -19,7 +19,7 @@ Verdicts: **NEXT** (plan after MVP), **LATER** (worth doing if the gate is met),
 | B8 | MFA-prompt profiles | LATER | Prompt UI design. |
 | B9 | Signed auto-update | LATER | Signing pipeline proven in MVP. |
 | B10 | Fleet CSV export | LATER | Reuse formula-safe CSV idea. |
-| B11 | Automation runbook execution | EVALUATE | B1 usage shows demand for runbooks. |
+| B11 | Automation runbook execution | DONE (M20, ADR-0018) | Owner request 2026-12-14. |
 | B12 | Resource-group and tag targets for Run Command | EVALUATE | Part of B1 design review. |
 | B13 | Reachability Analyzer action | EVALUATE | B3 shows network-path gaps. Per-run charge. |
 | B14 | Headless CLI on the same core | EVALUATE | Core API stable. |
@@ -113,7 +113,7 @@ Reuse the legacy idea: neutralise cells that start with `=`, `+`, `-`, `@`, tab 
 ## EVALUATE
 
 ### B11 Automation runbooks
-Automation can run across accounts, Regions and OUs from a central account (AWS docs), which makes it powerful and dangerous. The console already offers it with the approval and rate-control UI. Do not build until B1 usage shows people want runbooks in this app, and only with the same execute-mode controls.
+Built in M20 on owner request (2026-12-14, ADR-0018) with the Run Command execute-mode controls: Mode Auto only, no TargetLocations or rate control, one client token per plan. Multi-account and multi-Region runs, Interactive mode and rate control stay out. Automation can run across accounts, Regions and OUs from a central account (AWS docs); the console keeps that, with its approval and rate-control UI.
 
 ### B12 Resource groups and tag targets
 Tag targets are in the B1 design. Resource-group targeting adds an API surface and few teams rely on it. Decide during the B1 design review.

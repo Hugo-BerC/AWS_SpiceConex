@@ -82,6 +82,13 @@ The only backend entry points (MVP). Input validation is enforced in `app` befor
 | `inventory_run`, `inventory_more`, `inventory_view` | aggregator, resource type, optional account and region as above, row limit 100 to 20000, at most 30 fields `configuration.<key>[.<key>]`. No SQL: the backend builds the query. `inventory_view` makes no AWS call | loaded rows with projected columns, the query text, call count | Inspect |
 | `inventory_get_item` | `index` of a loaded row (u32) | the configuration item as redacted JSON text | Inspect |
 | `get_connectivity_result` | `run_id` of a connectivity run of this session, `node_id` a target of it | one result per row (OK, TIMEOUT, REFUSED, UNREACHABLE, NO_RESULT, UNKNOWN), the node status, the raw output as redacted text | Inspect (one `GetCommandInvocation`) |
+| `automation_list_documents` | `owner` `amazon`, `self` or `shared`; `search` 0 to 128 chars, no control characters; `next_token` opaque, at most 4096 chars | runbook names, owner, version, the name to call with (ARN when shared) | Inspect |
+| `automation_describe_document` | `name` 3 to 256 chars of `[A-Za-z0-9_.:/-]`; `version` `$DEFAULT`, `$LATEST` or a number | description and the parameter schema (type, default, allowed values and pattern) | Inspect |
+| `automation_plan` | `document` and `version` as above; at most 50 `parameters` of name and text, each at most 16 KiB; values checked against the schema in the domain (ADR-0018). Execute mode on, context not read-only | the review model with the numeric version, every value, the assumed role and the client token | Execute (plan only) |
+| `automation_execute` | `plan_id` of a stored plan (UUID, single use, 5-minute expiry). No other input (ADR-0014) | execution ID, or outcome unknown | Execute |
+| `automation_poll` | `execution_id` (UUID) | status, steps and outputs as redacted text, on the backend's schedule | Inspect |
+| `automation_list_executions` | `status` from the API's list or none; `document_prefix` letters, digits, `_-.`; `problems_only`; `next_token` | recent executions | Inspect |
+| `automation_stop` | `execution_id` of an execution opened in this session; context not read-only | the execution with "cancel requested" | Execute |
 
 Events to the UI: `context_changed`, `fleet_loaded`, `run_state_changed`, `terminal_data` (channel), `signin_progress`, `warning`. Event payloads contain no secret type by construction.
 

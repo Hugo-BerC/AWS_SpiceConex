@@ -1,6 +1,10 @@
 //! Tauri handlers: thin wrappers over `AppState` (docs/10 section 6). Each handler forwards to
 //! the method of the same name, emits the event that goes with it and returns display data.
 //! The list is closed: `command_names::COMMAND_NAMES` and `tests/ipc_allowlist.rs` keep it so.
+use crate::automation_dto::{
+    AutomationDocDto, AutomationDocListDto, AutomationExecutionDto, AutomationExecutionListDto,
+    AutomationListRequest, AutomationPlanDto, AutomationPlanRequest, AutomationStartDto,
+};
 use crate::connectivity_dto::{ConnectivityPlanRequest, ConnectivityResultDto};
 use crate::container_dto::{
     EcsClusterListDto, EcsServiceListDto, EcsTaskListDto, EksClusterListDto, EksDetailDto,
@@ -366,4 +370,56 @@ pub async fn list_eks_clusters(state: S<'_>) -> R<EksClusterListDto> {
 #[tauri::command(rename_all = "snake_case")]
 pub async fn get_eks_detail(state: S<'_>, cluster: String) -> R<EksDetailDto> {
     state.get_eks_detail(&cluster).await
+}
+
+// ---------------------------------------------------------------- Automation (M20, ADR-0018)
+
+/// Inspect class: SSM `ListDocuments` (Automation, one owner).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn automation_list_documents(
+    state: S<'_>,
+    owner: String,
+    search: String,
+    next_token: Option<String>,
+) -> R<AutomationDocListDto> {
+    state
+        .automation_list_documents(&owner, &search, next_token.as_deref())
+        .await
+}
+/// Inspect class: SSM `DescribeDocument` and `GetDocument`.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn automation_describe_document(
+    state: S<'_>,
+    name: String,
+    version: String,
+) -> R<AutomationDocDto> {
+    state.automation_describe_document(&name, &version).await
+}
+/// Execute class (plan only): resolve and store an Automation plan. Execute mode must be on.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn automation_plan(state: S<'_>, request: AutomationPlanRequest) -> R<AutomationPlanDto> {
+    state.automation_plan(request).await
+}
+/// Execute class: `StartAutomationExecution` of a stored plan. The plan id is the only input.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn automation_execute(state: S<'_>, plan_id: String) -> R<AutomationStartDto> {
+    state.automation_execute(&plan_id).await
+}
+/// Inspect class: `GetAutomationExecution` and `DescribeAutomationStepExecutions`, on schedule.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn automation_poll(state: S<'_>, execution_id: String) -> R<AutomationExecutionDto> {
+    state.automation_poll(&execution_id).await
+}
+/// Inspect class: `DescribeAutomationExecutions` with filters.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn automation_list_executions(
+    state: S<'_>,
+    request: AutomationListRequest,
+) -> R<AutomationExecutionListDto> {
+    state.automation_list_executions(request).await
+}
+/// Execute class: `StopAutomationExecution` with Type Cancel. A request, not a guarantee.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn automation_stop(state: S<'_>, execution_id: String) -> R<AutomationExecutionDto> {
+    state.automation_stop(&execution_id).await
 }

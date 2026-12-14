@@ -1,6 +1,8 @@
+use super::automation::{demo_automation, AutomationState};
 use super::containers::{demo_containers, ContainerState};
 use super::inventory::{demo_inventory, FakeResource, InventoryState};
 use super::lock;
+use crate::domain::automation::DocOwner;
 use crate::domain::container::{
     EcsCluster, EcsService, EcsTask, EksAddon, EksCluster, EksFargateProfile, EksNodegroup,
 };
@@ -14,8 +16,10 @@ use crate::domain::readiness::PingStatus;
 use crate::domain::storage::{StorageChild, StorageFs, StorageService};
 use crate::error::{AppError, ErrorKind};
 use crate::ports::{
-    AwsApi, CommandInfo, CommandsPage, ConfigQueryPage, DocumentInfo, Identity, InvocationInfo,
-    InvocationOutput, InvocationsPage, ListCommandsRequest, Scope, SendCommandRequest, SsmPage,
+    AutomationDocsPage, AutomationDocument, AutomationExecution, AutomationExecutionsPage,
+    AutomationStepsPage, AwsApi, CommandInfo, CommandsPage, ConfigQueryPage, DocumentInfo,
+    Identity, InvocationInfo, InvocationOutput, InvocationsPage, ListAutomationExecutionsRequest,
+    ListCommandsRequest, Scope, SendCommandRequest, SsmPage, StartAutomationRequest,
     StartSessionRequest, StartedSession,
 };
 use crate::secret::Secret;
@@ -666,6 +670,7 @@ pub struct FakeAws {
     dns: Mutex<DnsState>,
     containers: Mutex<ContainerState>,
     inventory: Mutex<InventoryState>,
+    automation: Mutex<AutomationState>,
     ssm_override: Mutex<Option<Vec<Vec<SsmInstance>>>>,
     log: Mutex<Vec<&'static str>>,
 }
@@ -713,6 +718,7 @@ impl FakeAws {
             dns: Mutex::new(DnsState::default()),
             containers: Mutex::new(ContainerState::default()),
             inventory: Mutex::new(InventoryState::default()),
+            automation: Mutex::new(AutomationState::default()),
             log: Mutex::new(Vec::new()),
             ssm_override: Mutex::new(None),
         }
@@ -773,6 +779,7 @@ impl FakeAws {
         *lock(&aws.dns) = demo_dns();
         *lock(&aws.containers) = demo_containers();
         *lock(&aws.inventory) = demo_inventory();
+        *lock(&aws.automation) = demo_automation();
         {
             let (instances, clusters) = demo_databases();
             let mut g = lock(&aws.dbs);
@@ -1157,6 +1164,36 @@ impl FakeAws {
     /// Change the identity returned from now on (account change after refresh).
     pub fn set_identity(&self, identity: Identity) {
         *lock(&self.identity_override) = Some(identity);
+    }
+    /// Demo Automation documents and executions, for tests that do not use the demo fleet.
+    pub fn use_demo_automation(&self) {
+        *lock(&self.automation) = demo_automation();
+    }
+    /// Fail every call of this IAM action (for example `ssm:GetDocument`), or stop failing.
+    pub fn set_automation_error(&self, action: &str, err: Option<AppError>) {
+        let mut g = lock(&self.automation);
+        g.errors.retain(|(a, _)| a != action);
+        if let Some(e) = err {
+            g.errors.push((action.to_owned(), e));
+        }
+    }
+    /// Make the next start fail with `err`. When `took_effect` is true the execution exists anyway.
+    pub fn push_start_automation_failure(&self, err: AppError, took_effect: bool) {
+        lock(&self.automation)
+            .start_failures
+            .push((err, took_effect));
+    }
+    pub fn automation_starts(&self) -> Vec<StartAutomationRequest> {
+        lock(&self.automation).started.clone()
+    }
+    pub fn automation_stops(&self) -> Vec<String> {
+        lock(&self.automation).stopped.clone()
+    }
+    pub fn set_automation_page_size(&self, n: usize) {
+        lock(&self.automation).page_size = n.max(1);
+    }
+    pub fn add_automation_document(&self, doc: super::automation::FakeDoc) {
+        lock(&self.automation).docs.push(doc);
     }
     pub fn set_identity_account(&mut self, account_id: &str) {
         self.identity.account_id = account_id.to_owned();
@@ -1747,6 +1784,66 @@ impl AwsApi for FakeAws {
     ) -> Result<serde_json::Value, AppError> {
         self.note("get_aggregate_resource_config");
         lock(&self.inventory).item(aggregator, key)
+    }
+    async fn list_automation_documents(
+        &self,
+        _s: &Scope<'_>,
+        owner: DocOwner,
+        next_token: Option<&str>,
+    ) -> Result<AutomationDocsPage, AppError> {
+        self.note("list_automation_documents");
+        let account = self.identity.account_id.clone();
+        lock(&self.automation).list_docs(&account, owner, next_token)
+    }
+    async fn describe_automation_document(
+        &self,
+        _s: &Scope<'_>,
+        name: &str,
+        version: &str,
+    ) -> Result<AutomationDocument, AppError> {
+        self.note("describe_automation_document");
+        lock(&self.automation).describe(name, version)
+    }
+    async fn start_automation_execution(
+        &self,
+        _s: &Scope<'_>,
+        request: &StartAutomationRequest,
+    ) -> Result<String, AppError> {
+        self.note("start_automation_execution");
+        lock(&self.automation).start(request)
+    }
+    async fn get_automation_execution(
+        &self,
+        _s: &Scope<'_>,
+        execution_id: &str,
+    ) -> Result<AutomationExecution, AppError> {
+        self.note("get_automation_execution");
+        lock(&self.automation).get(execution_id)
+    }
+    async fn describe_automation_step_executions(
+        &self,
+        _s: &Scope<'_>,
+        execution_id: &str,
+        next_token: Option<&str>,
+    ) -> Result<AutomationStepsPage, AppError> {
+        self.note("describe_automation_step_executions");
+        lock(&self.automation).steps(execution_id, next_token)
+    }
+    async fn list_automation_executions(
+        &self,
+        _s: &Scope<'_>,
+        request: &ListAutomationExecutionsRequest,
+    ) -> Result<AutomationExecutionsPage, AppError> {
+        self.note("list_automation_executions");
+        lock(&self.automation).list(request)
+    }
+    async fn stop_automation_execution(
+        &self,
+        _s: &Scope<'_>,
+        execution_id: &str,
+    ) -> Result<(), AppError> {
+        self.note("stop_automation_execution");
+        lock(&self.automation).stop(execution_id)
     }
 }
 
