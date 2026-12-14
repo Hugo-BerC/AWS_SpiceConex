@@ -323,4 +323,25 @@ mfa_serial = arn:aws:iam::123456789012:mfa/me
             }
         );
     }
+
+    #[test]
+    fn many_profiles_with_long_names_and_sso_sessions_keep_name_and_kind() {
+        let long = "corp-production-AdministratorAccess-123456789012-eu-west-1";
+        let mut text =
+            String::from("[sso-session corp]\nsso_start_url = https://example.invalid/s\n");
+        for i in 0..40 {
+            text.push_str(&format!(
+                "\n[profile {long}-{i}]\nsso_session = corp\nsso_account_id = 123456789012\n"
+            ));
+        }
+        text.push_str("\n[profile 123456789012]\nrole_arn = arn:aws:iam::123456789012:role/A\n");
+        let got = parse_profiles(&text);
+        assert_eq!(got.len(), 41);
+        assert_eq!(got[7].name, format!("{long}-7"));
+        assert!(got[..40].iter().all(|p| p.kind == ProfileKind::Sso));
+        assert_eq!(
+            (got[40].name.as_str(), got[40].kind),
+            ("123456789012", ProfileKind::Role)
+        );
+    }
 }
