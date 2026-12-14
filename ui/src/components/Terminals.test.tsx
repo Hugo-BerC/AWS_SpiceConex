@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetTerminalBus, pushTerminalData } from '../terminalBus';
 import { run } from '../test-utils';
@@ -97,5 +97,36 @@ describe('Terminals', () => {
     expect(screen.getAllByRole('tab')).toHaveLength(1);
     screen.getByRole('button', { name: /Stop i-0123456789abcdef0/ }).click();
     expect(onStop).toHaveBeenCalledWith('s-run-1');
+  });
+  const props = (onStop: () => void) => ({
+    activeRun: 's-run-1',
+    onActivate: vi.fn(),
+    onStop,
+    onError: vi.fn(),
+  });
+  it('X stops an active session and removes the tab once it is Ended', () => {
+    const onStop = vi.fn();
+    const active = run({ state: 'Active' });
+    const { rerender } = render(<Terminals runs={[active]} {...props(onStop)} />);
+    act(() => screen.getByRole('button', { name: 'Close session i-0123456789abcdef0' }).click());
+    expect(onStop).toHaveBeenCalledWith('s-run-1');
+    expect(screen.getAllByRole('tab')).toHaveLength(1);
+    rerender(<Terminals runs={[run({ state: 'Ended' })]} {...props(onStop)} />);
+    expect(screen.queryAllByRole('tab')).toHaveLength(0);
+  });
+  it('Stop closes the tab once the session has ended', () => {
+    const onStop = vi.fn();
+    const { rerender } = render(<Terminals runs={[run({ state: 'Active' })]} {...props(onStop)} />);
+    act(() => screen.getByRole('button', { name: /Stop i-0123456789abcdef0/ }).click());
+    expect(onStop).toHaveBeenCalledTimes(1);
+    rerender(<Terminals runs={[run({ state: 'Failed(Terminate)' })]} {...props(onStop)} />);
+    expect(screen.queryAllByRole('tab')).toHaveLength(0);
+  });
+  it('X on an already ended session only removes the tab', () => {
+    const onStop = vi.fn();
+    render(<Terminals runs={[run({ state: 'Ended' })]} {...props(onStop)} />);
+    act(() => screen.getByRole('button', { name: /Close session/ }).click());
+    expect(onStop).not.toHaveBeenCalled();
+    expect(screen.queryAllByRole('tab')).toHaveLength(0);
   });
 });

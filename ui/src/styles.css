@@ -626,6 +626,30 @@ td.id {
   font-size: var(--fs-sm);
   white-space: nowrap;
 }
+.tab-wrap {
+  display: inline-flex;
+  align-items: stretch;
+}
+.tab-wrap [role='tab'] {
+  border-right: 0;
+  border-top-right-radius: 0;
+}
+.tab-close {
+  min-height: var(--control-h);
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-left: 0;
+  border-radius: 0 4px 0 0;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: var(--fs-md, 1rem);
+  line-height: 1;
+}
+.tab-close:hover,
+.tab-close:focus-visible {
+  color: var(--text, currentColor);
+}
 .tabstrip [role='tab'][aria-selected='true'] {
   background: var(--term-bg);
   border-color: var(--term-bg);

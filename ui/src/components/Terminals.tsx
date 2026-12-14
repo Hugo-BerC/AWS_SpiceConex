@@ -1,7 +1,7 @@
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, toAppError } from '../api';
 import type { AppErrorDto } from '../generated/AppErrorDto';
 import type { RunDto } from '../generated/RunDto';
@@ -18,6 +18,9 @@ export const TERMINAL_OPTIONS = {
   convertEol: false,
 } as const;
 
+function isFinished(state: string): boolean {
+  return state === 'Ended' || state.startsWith('Failed');
+}
 function TerminalView({ runId, onError }: { runId: string; onError: (e: AppErrorDto) => void }) {
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -58,7 +61,16 @@ interface Props {
 }
 
 export function Terminals({ runs, activeRun, onActivate, onStop, onError }: Props) {
-  const sessions = runs.filter((r) => r.kind === 'session');
+  // A closed tab is hidden once its run is finished. The run stays in the backend registry and
+  // the audit log.
+  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
+  const sessions = runs.filter(
+    (r) => r.kind === 'session' && !(closed.has(r.run_id) && isFinished(r.state)),
+  );
+  const close = (r: RunDto) => {
+    setClosed((c) => new Set([...c, r.run_id]));
+    if (!isFinished(r.state)) onStop(r.run_id);
+  };
   const active = sessions.find((r) => r.run_id === activeRun) ?? sessions[0];
   return (
     <section aria-label="Sessions">
@@ -89,7 +101,7 @@ export function Terminals({ runs, activeRun, onActivate, onStop, onError }: Prop
                       <span className="sub">
                         {r.account_id} · {r.region}
                       </span>
-                      <button type="button" className="row-stop" onClick={() => onStop(r.run_id)}>
+                      <button type="button" className="row-stop" onClick={() => close(r)}>
                         Stop {r.node_id}
                       </button>
                     </td>
@@ -104,15 +116,24 @@ export function Terminals({ runs, activeRun, onActivate, onStop, onError }: Prop
           <div className="sessions-main">
             <div role="tablist" className="tabstrip">
               {sessions.map((r) => (
-                <button
-                  key={r.run_id}
-                  role="tab"
-                  type="button"
-                  aria-selected={r.run_id === active?.run_id}
-                  onClick={() => onActivate(r.run_id)}
-                >
-                  {r.node_id} ({r.state})
-                </button>
+                <span key={r.run_id} className="tab-wrap">
+                  <button
+                    role="tab"
+                    type="button"
+                    aria-selected={r.run_id === active?.run_id}
+                    onClick={() => onActivate(r.run_id)}
+                  >
+                    {r.node_id} ({r.state})
+                  </button>
+                  <button
+                    type="button"
+                    className="tab-close"
+                    aria-label={`Close session ${r.node_id}`}
+                    onClick={() => close(r)}
+                  >
+                    ×
+                  </button>
+                </span>
               ))}
             </div>
             {active !== undefined && (
