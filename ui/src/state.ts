@@ -23,6 +23,7 @@ export type Tab =
   | 'disks'
   | 'databases'
   | 'storage'
+  | 'network'
   | 'preflight'
   | 'settings';
 

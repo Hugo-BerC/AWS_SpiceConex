@@ -4,6 +4,7 @@ use crate::domain::audit::{AuditEntry, AuditRecord};
 use crate::domain::context::Generation;
 use crate::domain::database::{DbCluster, DbInstance};
 use crate::domain::disk::Volume;
+use crate::domain::dns::{DnsRecord, HostedZone, ResolverEndpoint, ResolverRule, Route53Profile};
 use crate::domain::fleet_inputs::{Ec2Instance, SsmInstance};
 use crate::domain::preflight::Tool;
 use crate::domain::region::Region;
@@ -349,6 +350,38 @@ pub trait AwsApi: Send + Sync {
         scope: &Scope<'_>,
         fs_id: &str,
     ) -> impl Future<Output = Result<Vec<StorageChild>, AppError>> + Send;
+    /// Route 53 `ListHostedZones`, all pages (M12). Global service. Read client.
+    fn list_hosted_zones(
+        &self,
+        scope: &Scope<'_>,
+    ) -> impl Future<Output = Result<Vec<HostedZone>, AppError>> + Send;
+    /// Route 53 `GetHostedZone`: the VPCs of a private zone as `vpc-id (region)` (M12).
+    fn get_hosted_zone_vpcs(
+        &self,
+        scope: &Scope<'_>,
+        zone_id: &str,
+    ) -> impl Future<Output = Result<Vec<String>, AppError>> + Send;
+    /// Route 53 `ListResourceRecordSets` of one zone, all pages (M12).
+    fn list_record_sets(
+        &self,
+        scope: &Scope<'_>,
+        zone_id: &str,
+    ) -> impl Future<Output = Result<Vec<DnsRecord>, AppError>> + Send;
+    /// Route 53 Profiles with associated VPCs and resources (M12). Regional.
+    fn list_route53_profiles(
+        &self,
+        scope: &Scope<'_>,
+    ) -> impl Future<Output = Result<Vec<Route53Profile>, AppError>> + Send;
+    /// Resolver rules with their VPC associations (M12). Regional.
+    fn list_resolver_rules(
+        &self,
+        scope: &Scope<'_>,
+    ) -> impl Future<Output = Result<Vec<ResolverRule>, AppError>> + Send;
+    /// Resolver endpoints with their IP addresses (M12). Regional.
+    fn list_resolver_endpoints(
+        &self,
+        scope: &Scope<'_>,
+    ) -> impl Future<Output = Result<Vec<ResolverEndpoint>, AppError>> + Send;
     /// `DescribeVolumes` filtered by the instance the volumes are attached to (M9). Read client.
     fn describe_volumes(
         &self,

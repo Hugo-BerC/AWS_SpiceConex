@@ -11,6 +11,7 @@ pub mod diagnose;
 mod diagnose_tests;
 pub mod disk;
 pub mod disk_perf;
+pub mod dns;
 pub mod fleet;
 pub mod fleet_inputs;
 pub mod node;

@@ -7,6 +7,7 @@ import { ErrorList } from './components/DeniedNotice';
 import { Databases, type TunnelPrefill } from './components/Databases';
 import { DiskPerformance } from './components/DiskPerformance';
 import { Fleet } from './components/Fleet';
+import { Network } from './components/Network';
 import { Storage } from './components/Storage';
 import { MarkerNotice } from './components/MarkerNotice';
 import { Preflight } from './components/Preflight';
@@ -35,6 +36,7 @@ const AREAS: { area: string; tabs: { id: Tab; label: string }[] }[] = [
   { area: 'Remote execution', tabs: [{ id: 'commands', label: 'Commands' }] },
   { area: 'Databases', tabs: [{ id: 'databases', label: 'Databases' }] },
   { area: 'Storage', tabs: [{ id: 'storage', label: 'Storage' }] },
+  { area: 'Network', tabs: [{ id: 'network', label: 'Network' }] },
   { area: 'Performance', tabs: [{ id: 'disks', label: 'Disk performance' }] },
 ];
 const BOTTOM_TABS: { id: Tab; label: string }[] = [
@@ -211,6 +213,15 @@ export default function App() {
                 setPrefill(p);
                 dispatch({ type: 'tab', tab: 'tunnels' });
               }}
+            />
+          )}
+          {s.tab === 'network' && (
+            <Network
+              key={s.context?.generation ?? 0}
+              context={s.context}
+              onZones={api.listDnsZones}
+              onZoneDetail={api.getDnsZoneDetail}
+              onRegional={api.listDnsRegional}
             />
           )}
           {s.tab === 'storage' && (

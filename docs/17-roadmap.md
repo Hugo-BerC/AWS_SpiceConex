@@ -116,6 +116,7 @@ Done 2026-12-12 (builds on M9 navigation and the M10 pattern).
 Done when: both lists with detail, demo data, unit and component tests (`evaluations/storage-efs-fsx.md`).
 
 ## M12. Route 53 (B82)
+Done 2026-12-12 (Network area: hosted zones and records, Profiles, Resolver rules and endpoints).
 
 Done when: part A (private zones and records) first, then part B (Profiles and Resolver rules). Each part has demo data and tests (`evaluations/route53.md`).
 

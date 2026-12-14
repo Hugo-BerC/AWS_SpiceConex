@@ -4,6 +4,7 @@
 use crate::connectivity_dto::{ConnectivityPlanRequest, ConnectivityResultDto};
 use crate::database_dto::DatabasesDto;
 use crate::disk_dto::{DashboardDto, DiskAnalysisDto, VolumeDto};
+use crate::dns_dto::{DnsRegionalDto, DnsZoneDetailDto, DnsZoneListDto};
 use crate::dto::{
     AppErrorDto, AuditVerifyDto, ContextDto, DiagnosisDto, FavouriteDto, FleetDto, OpenResultDto,
     PreflightDto, ProfileListDto, SettingsDto, SettingsInput, SigninProgressEvent, TunnelRequest,
@@ -247,4 +248,26 @@ pub async fn get_connectivity_result(
     node_id: String,
 ) -> R<ConnectivityResultDto> {
     state.get_connectivity_result(&run_id, &node_id).await
+}
+
+/// Inspect class: Route 53 `ListHostedZones` (global service).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn list_dns_zones(state: S<'_>) -> R<DnsZoneListDto> {
+    state.list_dns_zones().await
+}
+
+/// Inspect class: associated VPCs and records of one hosted zone.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn get_dns_zone_detail(
+    state: S<'_>,
+    zone_id: String,
+    private: bool,
+) -> R<DnsZoneDetailDto> {
+    state.get_dns_zone_detail(&zone_id, private).await
+}
+
+/// Inspect class: Route 53 Profiles, Resolver rules and Resolver endpoints of the region.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn list_dns_regional(state: S<'_>) -> R<DnsRegionalDto> {
+    state.list_dns_regional().await
 }

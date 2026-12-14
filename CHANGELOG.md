@@ -6,6 +6,7 @@ All notable changes to SpiceConex are listed here. The format follows [Keep a Ch
 - Navigation by area. Disk performance: Disks panel in Fleet, create and delete a CloudWatch dashboard per instance (`PutDashboard`, `DeleteDashboards`, audited), CSV import with recommended volume settings.
 
 - Storage area: EFS and FSx file systems (read-only), with search, service and type filters and a detail panel (mount targets, access points, volumes, SVMs) (`DescribeFileSystems` for both services, `DescribeMountTargets`, `DescribeAccessPoints`, `DescribeVolumes`, `DescribeStorageVirtualMachines`).
+- Network area: Route 53 hosted zones with records and VPCs (private by default), Route 53 Profiles, Resolver rules and endpoints (read-only; oute53, oute53profiles, oute53resolver list calls).
 
 - Databases area: RDS instances and Aurora clusters (read-only), with search, engine filter, detail panel and a tunnel prefill (`DescribeDBInstances`, `DescribeDBClusters`).
 

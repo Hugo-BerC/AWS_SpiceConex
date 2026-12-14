@@ -6,6 +6,7 @@ use crate::compose::SystemClock;
 use crate::connectivity_dto::{ConnectivityPlanRequest, ConnectivityResultDto};
 use crate::database_dto::DatabasesDto;
 use crate::disk_dto::{DashboardDto, DiskAnalysisDto, VolumeDto};
+use crate::dns_dto::{DnsRegionalDto, DnsZoneDetailDto, DnsZoneListDto};
 use crate::dto::{
     AuditVerifyDto, ContextDto, DiagnosisDto, FavouriteDto, FleetDto, OpenResultDto, PreflightDto,
     ProfileListDto, RunDto, SettingsDto, SettingsInput, TunnelRequest,
@@ -88,6 +89,19 @@ impl AppState {
     }
     pub async fn list_storage(&self) -> ApiResult<StorageListDto> {
         each!(self, a => a.list_storage().await)
+    }
+    pub async fn list_dns_zones(&self) -> ApiResult<DnsZoneListDto> {
+        each!(self, a => a.list_dns_zones().await)
+    }
+    pub async fn get_dns_zone_detail(
+        &self,
+        zone_id: &str,
+        private: bool,
+    ) -> ApiResult<DnsZoneDetailDto> {
+        each!(self, a => a.get_dns_zone_detail(zone_id, private).await)
+    }
+    pub async fn list_dns_regional(&self) -> ApiResult<DnsRegionalDto> {
+        each!(self, a => a.list_dns_regional().await)
     }
     pub async fn get_storage_detail(
         &self,

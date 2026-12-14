@@ -10,6 +10,7 @@ use spice_core::services::audit::AuditService;
 use spice_core::services::context::ContextService;
 use spice_core::services::databases::DatabaseService;
 use spice_core::services::disks::DiskService;
+use spice_core::services::dns::DnsService;
 use spice_core::services::fleet::FleetService;
 use spice_core::services::preflight::PreflightService;
 use spice_core::services::remote_exec::RemoteExecService;
@@ -46,6 +47,8 @@ pub struct Runtime<A, C, S, K, P: ProcessHost, Q, T> {
     pub databases: DatabaseService<A, C, S, K>,
     /// EFS and FSx listing (M11).
     pub storage: StorageService<A, C, S, K>,
+    /// Route 53 zones, Profiles and Resolver (M12).
+    pub dns: DnsService<A, C, S, K>,
     /// True for the demo composition. The UI shows a banner for it.
     pub demo: bool,
 }
@@ -102,6 +105,7 @@ where
     let disks = DiskService::new(context.clone(), aws.clone(), audit.clone());
     let databases = DatabaseService::new(context.clone(), aws.clone());
     let storage = StorageService::new(context.clone(), aws.clone());
+    let dns = DnsService::new(context.clone(), aws.clone());
     let tunnels = TunnelService::new(
         context.clone(),
         fleet.clone(),
@@ -123,6 +127,7 @@ where
         disks,
         databases,
         storage,
+        dns,
         demo: false,
     }
 }

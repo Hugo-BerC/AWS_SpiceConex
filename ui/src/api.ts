@@ -10,6 +10,9 @@ import type { ContextDto } from './generated/ContextDto';
 import type { FavouriteDto } from './generated/FavouriteDto';
 import type { DashboardDto } from './generated/DashboardDto';
 import type { DatabasesDto } from './generated/DatabasesDto';
+import type { DnsRegionalDto } from './generated/DnsRegionalDto';
+import type { DnsZoneDetailDto } from './generated/DnsZoneDetailDto';
+import type { DnsZoneListDto } from './generated/DnsZoneListDto';
 import type { StorageDetailDto } from './generated/StorageDetailDto';
 import type { StorageListDto } from './generated/StorageListDto';
 import type { DiskAnalysisDto } from './generated/DiskAnalysisDto';
@@ -45,6 +48,11 @@ export const api = {
     invoke<null>('delete_dashboard', { instance_id: instanceId }),
   // Databases (M10): read-only RDS and Aurora listing.
   listDatabases: () => invoke<DatabasesDto>('list_databases', {}),
+  // Network (M12): read-only Route 53 zones and records (global), Profiles and Resolver (regional).
+  listDnsZones: () => invoke<DnsZoneListDto>('list_dns_zones', {}),
+  getDnsZoneDetail: (zoneId: string, isPrivate: boolean) =>
+    invoke<DnsZoneDetailDto>('get_dns_zone_detail', { zone_id: zoneId, private: isPrivate }),
+  listDnsRegional: () => invoke<DnsRegionalDto>('list_dns_regional', {}),
   // Storage (M11): read-only EFS and FSx listing and detail.
   listStorage: () => invoke<StorageListDto>('list_storage', {}),
   getStorageDetail: (service: string, fsId: string, fsType: string) =>

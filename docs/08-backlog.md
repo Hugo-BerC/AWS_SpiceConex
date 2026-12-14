@@ -43,7 +43,7 @@ The owner widened the scope with read-only modules. They supersede the earlier r
 | B79 | Disk performance: Disks panel in Fleet, CloudWatch dashboard create and delete, CSV import with the legacy formula and volume settings advice | DONE (M9, owner-redefined, ADR-0016 decision 7). Metric fetch without CSV (M14) is no longer needed | M | B78, `aws-sdk-cloudwatch` |
 | B80 | Storage: EFS and FSx file systems | DONE (M11): Storage screen, EFS and FSx lists with search and service and type filters, detail with mount targets, access points, volumes and SVMs | M | B78, `aws-sdk-efs`, `aws-sdk-fsx` |
 | B81 | Databases: RDS instances and Aurora clusters | DONE (M10): Databases screen, instances and clusters with search, engine filter and detail, tunnel prefill | M | B78, `aws-sdk-rds`. Tunnel link uses the tunnel flow |
-| B82 | Route 53: private zones and records, Profiles and Resolver rules | PLANNED (M12) | M + M | B78, `aws-sdk-route53`, `-route53resolver`, `-route53profiles` |
+| B82 | Route 53: private zones and records, Profiles and Resolver rules | DONE (M12): Network screen, hosted zones (private by default, public optional) with VPCs and records, Route 53 Profiles, Resolver rules and endpoints | M + M | B78, `aws-sdk-route53`, `-route53resolver`, `-route53profiles` |
 | B83 | Containers: ECS clusters, services, task health, EKS clusters | PLANNED (M13) | L | B78, `aws-sdk-ecs`, `aws-sdk-eks` |
 | B6 | SSH and RDP tunnel presets (existing item, row above) | IN PR #21, not merged. Placement: Connect area | S | Tunnels (M3) |
 ## NEXT
