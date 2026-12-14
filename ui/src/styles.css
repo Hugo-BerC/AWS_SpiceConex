@@ -1469,3 +1469,60 @@ tr.problem td:first-child {
 .profile-kind {
   color: var(--text-muted, inherit);
 }
+.combo {
+  display: inline-flex;
+  flex-direction: column;
+  gap: var(--sp-1, 0.25rem);
+}
+.combo-box {
+  position: relative;
+  display: inline-block;
+}
+.combo-box input {
+  width: 100%;
+  box-sizing: border-box;
+}
+.combo-list {
+  position: absolute;
+  z-index: 20;
+  left: 0;
+  min-width: 100%;
+  max-width: 36rem;
+  max-height: 16rem;
+  overflow: auto;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  background: var(--surface, Canvas);
+  color: var(--text, CanvasText);
+  border: 1px solid var(--border, currentColor);
+  border-radius: 4px;
+}
+.combo-option,
+.combo-empty {
+  padding: 0.3rem 0.6rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.combo-option.is-active {
+  background: var(--pri);
+  color: var(--pri-fg);
+  outline: 1px dotted currentColor;
+  outline-offset: -2px;
+}
+.combo-option[aria-selected='true'] {
+  font-weight: 600;
+}
+.combo-empty {
+  cursor: default;
+  font-style: italic;
+}
+.combo-hint {
+  opacity: 0.75;
+}
+.profile-select input {
+  width: 24rem;
+  max-width: 100%;
+}

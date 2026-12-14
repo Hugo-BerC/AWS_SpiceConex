@@ -31,7 +31,7 @@ const nav = (page, name) => page.getByRole('navigation', { name: 'Screens' }).ge
 
 async function selectDemoContext(env) {
   const { page } = env;
-  await poll(async () => (await page.locator('select option').count()) > 0, 'profile list loaded');
+  await poll(async () => (await page.getByRole('combobox', { name: 'Profile' }).inputValue()) !== '', 'profile list loaded');
   await page.getByLabel('Region').fill('us-east-1');
   await page.getByRole('button', { name: 'Select context' }).click();
   await poll(async () => (await page.getByTestId('ctx-account').innerText()) === '123456789012', 'context bar shows the demo account');

@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import type { ContextDto } from '../generated/ContextDto';
 import type { ProfileDto } from '../generated/ProfileDto';
 import type { ProfileListDto } from '../generated/ProfileListDto';
+import { Combobox } from './Combobox';
 import { ProfileDiscovery } from './ProfileDiscovery';
 
 interface Props {
@@ -29,13 +30,11 @@ export function ContextBar({
 }: Props) {
   const [profile, setProfile] = useState('');
   const [region, setRegion] = useState('');
-  const [filter, setFilter] = useState('');
-  const needle = filter.trim().toLowerCase();
-  const matching = profiles.filter((p) => p.name.toLowerCase().includes(needle));
-  const picked = profile !== '' ? profile : (profiles[0]?.name ?? '');
-  // While a filter hides the picked profile, the first match is the choice.
-  const chosen = matching.some((p) => p.name === picked) ? picked : (matching[0]?.name ?? '');
-  const visible = matching;
+  const chosen = profile !== '' ? profile : (profiles[0]?.name ?? '');
+  const profileOptions = useMemo(
+    () => profiles.map((p) => ({ value: p.name, label: p.name })),
+    [profiles],
+  );
   const chosenInfo = profiles.find((p) => p.name === chosen);
   return (
     <header
@@ -79,21 +78,14 @@ export function ContextBar({
           if (chosen !== '' && region.trim() !== '') onSelect(chosen, region.trim());
         }}
       >
-        <label>
-          Profile
-          <select
-            value={chosen}
-            title={chosen}
-            className="profile-select"
-            onChange={(e) => setProfile(e.target.value)}
-          >
-            {visible.map((p) => (
-              <option key={p.name} value={p.name} title={p.name}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Combobox
+          label="Profile"
+          className="profile-select"
+          options={profileOptions}
+          value={chosen}
+          placeholder="type to search"
+          onChange={setProfile}
+        />
         <label>
           Region
           <input
@@ -115,17 +107,6 @@ export function ContextBar({
           </button>
         )}
         {notice}
-        {profiles.length > 8 && (
-          <label>
-            Filter
-            <input
-              type="search"
-              value={filter}
-              placeholder="part of a name"
-              onChange={(e) => setFilter(e.target.value)}
-            />
-          </label>
-        )}
         {chosenInfo !== undefined && (
           <span className="profile-detail" data-testid="profile-detail">
             <code className="profile-full-name">{chosenInfo.name}</code>{' '}
