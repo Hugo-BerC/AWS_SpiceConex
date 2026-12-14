@@ -45,6 +45,8 @@ The owner widened the scope with read-only modules. They supersede the earlier r
 | B81 | Databases: RDS instances and Aurora clusters | DONE (M10): Databases screen, instances and clusters with search, engine filter and detail, tunnel prefill | M | B78, `aws-sdk-rds`. Tunnel link uses the tunnel flow |
 | B82 | Route 53: private zones and records, Profiles and Resolver rules | DONE (M12): Network screen, hosted zones (private by default, public optional) with VPCs and records, Route 53 Profiles, Resolver rules and endpoints | M + M | B78, `aws-sdk-route53`, `-route53resolver`, `-route53profiles` |
 | B83 | Containers: ECS clusters, services, task health, EKS clusters | DONE (M13): Containers screen, ECS clusters, services and task health with problem highlighting, EKS clusters with node groups, Fargate profiles and add-ons (read-only, AWS APIs only) | L | B78, `aws-sdk-ecs`, `aws-sdk-eks` |
+| B84 | Inventory: resources of an AWS Config aggregator through advanced query (ADR-0017) | DONE (M15): Inventory area with its own aggregator-account context, aggregator, resource type, account and region pickers with counts, paged listing with row limit, column picker over configuration fields, search, sort, CSV export, configuration item viewer | M | B78, `aws-sdk-config` |
+| B85 | Inventory follow-ups: saved inventory views, more than one resource type per query, relationship navigation from the detail | NEXT (not planned) | M | B84 |
 | B6 | SSH and RDP tunnel presets (existing item, row above) | IN PR #21, not merged. Placement: Connect area | S | Tunnels (M3) |
 ## NEXT
 

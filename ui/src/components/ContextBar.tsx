@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import type { ContextDto } from '../generated/ContextDto';
 import type { ProfileDto } from '../generated/ProfileDto';
 import type { ProfileListDto } from '../generated/ProfileListDto';
+import { Combobox } from './Combobox';
 import { ProfileDiscovery } from './ProfileDiscovery';
 
 interface Props {
@@ -30,6 +31,11 @@ export function ContextBar({
   const [profile, setProfile] = useState('');
   const [region, setRegion] = useState('');
   const chosen = profile !== '' ? profile : (profiles[0]?.name ?? '');
+  const profileOptions = useMemo(
+    () => profiles.map((p) => ({ value: p.name, label: p.name })),
+    [profiles],
+  );
+  const chosenInfo = profiles.find((p) => p.name === chosen);
   return (
     <header
       className={context?.production === true ? 'context-bar production-frame' : 'context-bar'}
@@ -72,16 +78,14 @@ export function ContextBar({
           if (chosen !== '' && region.trim() !== '') onSelect(chosen, region.trim());
         }}
       >
-        <label>
-          Profile
-          <select value={chosen} onChange={(e) => setProfile(e.target.value)}>
-            {profiles.map((p) => (
-              <option key={p.name} value={p.name}>
-                {p.name} ({p.kind})
-              </option>
-            ))}
-          </select>
-        </label>
+        <Combobox
+          label="Profile"
+          className="profile-select"
+          options={profileOptions}
+          value={chosen}
+          placeholder="type to search"
+          onChange={setProfile}
+        />
         <label>
           Region
           <input
@@ -103,6 +107,18 @@ export function ContextBar({
           </button>
         )}
         {notice}
+        {chosenInfo !== undefined && (
+          <span className="profile-detail" data-testid="profile-detail">
+            <code className="profile-full-name">{chosenInfo.name}</code>{' '}
+            <span className="profile-kind">{chosenInfo.kind}</span>{' '}
+            <button
+              type="button"
+              onClick={() => void navigator.clipboard?.writeText(chosenInfo.name)}
+            >
+              Copy name
+            </button>
+          </span>
+        )}{' '}
       </form>
       <ProfileDiscovery discovery={discovery} />
     </header>

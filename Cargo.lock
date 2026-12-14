@@ -149,6 +149,7 @@ version = "0.1.0-rc.1"
 dependencies = [
  "aws-credential-types",
  "aws-sdk-cloudwatch",
+ "aws-sdk-config",
  "aws-sdk-ec2",
  "aws-sdk-ecs",
  "aws-sdk-efs",
@@ -257,6 +258,29 @@ dependencies = [
  "http",
  "http-body",
  "http-body-util",
+ "regex-lite",
+ "tracing",
+]
+
+[[package]]
+name = "aws-sdk-config"
+version = "1.138.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "50681d12aecd833d5544440b971daa00a0bb2126e4e98ba6fe19573561d0ebb4"
+dependencies = [
+ "arc-swap",
+ "aws-credential-types",
+ "aws-runtime",
+ "aws-smithy-async",
+ "aws-smithy-http",
+ "aws-smithy-json",
+ "aws-smithy-observability",
+ "aws-smithy-runtime",
+ "aws-smithy-runtime-api",
+ "aws-smithy-schema",
+ "aws-smithy-types",
+ "aws-types",
+ "fastrand",
  "regex-lite",
  "tracing",
 ]

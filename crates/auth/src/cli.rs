@@ -54,6 +54,7 @@ pub fn find_in_path(path_var: &OsString) -> Option<PathBuf> {
 /// is the home directory), else `<home>/.aws/config`. Home is `HOME` (macOS and Linux) or, on
 /// Windows, `USERPROFILE`, then `HOME`, then `HOMEDRIVE` plus `HOMEPATH`. Empty values count as unset.
 /// `get` reads the environment, so tests pass fixed values.
+#[allow(dead_code)] // the profile list no longer reads the file; the path rules stay tested for diagnostics
 pub(crate) fn resolve_config_path(
     get: impl Fn(&str) -> Option<OsString>,
     windows: bool,
@@ -126,6 +127,7 @@ impl AwsCliConfig {
         }
     }
 
+    #[allow(dead_code)]
     pub(crate) fn config_path(&self) -> Option<PathBuf> {
         if let Some(p) = &self.config_file {
             return Some(p.clone());

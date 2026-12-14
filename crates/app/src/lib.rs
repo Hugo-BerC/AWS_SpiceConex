@@ -13,6 +13,7 @@ pub mod disk_dto;
 pub mod dns_dto;
 pub mod dto;
 pub mod exec_dto;
+pub mod inventory_dto;
 pub mod paths;
 pub mod selfcheck;
 pub mod shell;

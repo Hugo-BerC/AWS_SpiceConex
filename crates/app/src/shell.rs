@@ -92,6 +92,13 @@ pub fn run(state: AppState) -> Result<(), tauri::Error> {
             commands::list_ecs_tasks,
             commands::list_eks_clusters,
             commands::get_eks_detail,
+            commands::inventory_select_context,
+            commands::inventory_list_aggregators,
+            commands::inventory_counts,
+            commands::inventory_run,
+            commands::inventory_more,
+            commands::inventory_view,
+            commands::inventory_get_item,
         ])
         .run(tauri::generate_context!())
 }

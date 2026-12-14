@@ -4,7 +4,7 @@ mod common;
 
 use auth::{AwsCliConfig, ExportCredentialsSource};
 use core::error::ErrorKind;
-use core::ports::{ConfigFileState, CredentialSource, ProfileKind, SkipReason};
+use core::ports::{CredentialSource, ProfileKind};
 use std::ffi::OsString;
 use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
@@ -162,22 +162,16 @@ fn missing_cli_is_credential_error() {
 fn mfa_profile_unsupported() {
     common::run(async {
         let dir = common::temp_dir("mfa");
-        let config = dir.join("config");
-        std::fs::write(
-        &config,
-        "[profile mfa]\nrole_arn = arn:aws:iam::123456789012:role/Dev\nmfa_serial = arn:aws:iam::123456789012:mfa/me\n",
-    )
-    .unwrap();
-        let mut cfg = stub_config(&["aws-export", "--exit", "1", "must not run"]);
-        cfg.config_file = Some(config);
-        let src = ExportCredentialsSource::new(cfg);
+        let listing = dir.join("list.txt");
+        std::fs::write(&listing, "mfa\nmfa|mfa_serial\n").unwrap();
+        // Credentials fail (stub exits 1 for every mode but the listing), then `get mfa_serial` finds a value.
+        let src = source(&["aws-list", listing.to_str().unwrap()]);
         let e = src.resolve("mfa", &token()).await.err().unwrap();
         assert_eq!(e.kind, ErrorKind::Unsupported);
         let profiles = src.list_profiles().await.unwrap();
         assert_eq!(profiles[0].kind, ProfileKind::MfaUnsupported);
     });
 }
-
 #[test]
 fn sign_in_succeeds_and_fails_by_exit_code() {
     common::run(async {
@@ -255,78 +249,89 @@ fn real_cli_with_fake_credential_process() {
     });
 }
 
-fn report_for(config_text: Option<&[u8]>, name: &str) -> core::ports::ProfileReport {
-    // A macOS-style layout under a temporary directory: <tmp>/Users/test/.aws/config
-    let dir = common::temp_dir(name)
-        .join("Users")
-        .join("test")
-        .join(".aws");
-    std::fs::create_dir_all(&dir).unwrap();
-    let config = dir.join("config");
-    if let Some(bytes) = config_text {
-        std::fs::write(&config, bytes).unwrap();
-    }
-    let mut cfg = stub_config(&[]);
-    cfg.config_file = Some(config);
-    common::run(async {
-        ExportCredentialsSource::new(cfg)
-            .profile_report()
-            .await
-            .unwrap()
-    })
+fn listing_source(lines: &str, name: &str) -> ExportCredentialsSource {
+    let dir = common::temp_dir(name);
+    let listing = dir.join("list.txt");
+    std::fs::write(&listing, lines).unwrap();
+    source(&["aws-list", listing.to_str().unwrap()])
 }
 
-const SSO_CONFIG: &str = "[default]\nregion = us-east-1\n\n[profile dev]\nsso_session = corp\nsso_account_id = 123456789012\nsso_role_name = Dev\n\n[sso-session corp]\nsso_start_url = https://example.invalid/start\nsso_region = us-east-1\n";
-
-#[test]
-fn report_for_a_sso_session_config_in_a_mac_layout() {
-    for text in [
-        SSO_CONFIG.to_owned(),
-        SSO_CONFIG.replace('\n', "\r\n"),
-        format!("\u{feff}{SSO_CONFIG}"),
+/// Synthetic Identity Center layout as the CLI would list it: `default` and many
+/// `<prefix>-<12 digits>-<PermissionSet>` profiles. `sso-session` blocks never appear in the listing.
+fn synthetic_listing() -> String {
+    let mut out = String::new();
+    for set in [
+        "PowerUserAccess",
+        "AWSReadOnlyAccess",
+        "AWSAdministratorAccess",
     ] {
-        let r = report_for(Some(text.as_bytes()), "report-sso");
-        assert_eq!(r.state, ConfigFileState::Read);
-        assert!(r.path.as_deref().unwrap().ends_with("config"));
-        let got: Vec<_> = r
-            .profiles
-            .iter()
-            .map(|p| (p.name.as_str(), p.kind))
-            .collect();
-        assert_eq!(
-            got,
-            [("default", ProfileKind::Static), ("dev", ProfileKind::Sso)]
-        );
-        assert_eq!(r.skipped.len(), 1);
-        assert_eq!(r.skipped[0].reason, SkipReason::SsoSession);
+        for n in [3, 1, 2] {
+            let name = format!("spiceconex-12345678{n:04}-{set}");
+            out.push_str(&format!("{name}\n{name}|sso_session\n"));
+        }
     }
+    out.push_str("default\nzeta\nAlpha\nrole-one\nrole-one|role_arn\n");
+    out
 }
 
 #[test]
-fn report_for_missing_and_unreadable_files_names_the_path() {
-    let r = report_for(None, "report-missing");
-    assert_eq!(r.state, ConfigFileState::NotFound);
-    assert!(r.profiles.is_empty());
-    assert!(r.path.is_some());
-    // A directory where the file should be: exists, cannot be read as a file.
-    let dir = common::temp_dir("report-dir");
-    std::fs::create_dir_all(dir.join("config")).unwrap();
-    let mut cfg = stub_config(&[]);
-    cfg.config_file = Some(dir.join("config"));
-    let r = common::run(async {
-        ExportCredentialsSource::new(cfg)
-            .profile_report()
+fn profile_list_is_the_cli_names_sorted_case_insensitively_with_default_first() {
+    common::run(async {
+        let list = listing_source(&synthetic_listing(), "cli-list")
+            .list_profiles()
             .await
-            .unwrap()
+            .unwrap();
+        let names: Vec<&str> = list.iter().map(|p| p.name.as_str()).collect();
+        let mut expected: Vec<String> = names.iter().map(|n| (*n).to_owned()).collect();
+        expected.sort_by_key(|n| (n != "default", n.to_lowercase()));
+        assert_eq!(names, expected);
+        assert_eq!(names.len(), 13);
+        assert_eq!(names[0], "default");
+        assert_eq!(names[1], "Alpha");
+        assert_eq!(names[2], "role-one");
+        assert_eq!(names[3], "spiceconex-123456780001-AWSAdministratorAccess");
+        assert!(names.iter().all(|n| !n.contains("REDACTED")));
+        let kind = |n: &str| list.iter().find(|p| p.name == n).unwrap().kind;
+        assert_eq!(
+            kind("spiceconex-123456780002-PowerUserAccess"),
+            ProfileKind::Sso
+        );
+        assert_eq!(kind("role-one"), ProfileKind::Role);
+        assert_eq!(kind("zeta"), ProfileKind::Static);
     });
-    assert_eq!(r.state, ConfigFileState::Unreadable);
 }
 
 #[test]
-fn report_never_carries_secret_values_from_the_file() {
-    let text = "[profile a]\naws_access_key_id = AKIACANARY0000000001\naws_secret_access_key = canary-secret-access-key-0001\n[weird AKIACANARY0000000001]\n";
-    let r = report_for(Some(text.as_bytes()), "report-canary");
-    assert_eq!(r.profiles.len(), 1);
-    let dump = format!("{:?}", r.profiles);
-    assert!(!dump.contains("canary-secret") && !dump.contains("AKIACANARY0000000001"));
+fn profile_list_does_not_read_the_config_file() {
+    common::run(async {
+        let dir = common::temp_dir("no-file");
+        let config = dir.join("config");
+        std::fs::write(&config, "[profile from-file]\nregion = x\n").unwrap();
+        let listing = dir.join("list.txt");
+        std::fs::write(&listing, "from-cli\n").unwrap();
+        let mut cfg = stub_config(&["aws-list", listing.to_str().unwrap()]);
+        cfg.config_file = Some(config);
+        let list = ExportCredentialsSource::new(cfg)
+            .list_profiles()
+            .await
+            .unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].name, "from-cli");
+    });
+}
+
+#[test]
+fn profile_list_without_the_cli_is_an_error_not_a_file_fallback() {
+    common::run(async {
+        let cfg = AwsCliConfig {
+            program: Some(std::path::PathBuf::from("/nonexistent/aws")),
+            ..AwsCliConfig::default()
+        };
+        let e = ExportCredentialsSource::new(cfg)
+            .list_profiles()
+            .await
+            .err()
+            .unwrap();
+        assert_eq!(e.kind, ErrorKind::CredentialError);
+    });
 }

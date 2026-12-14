@@ -25,6 +25,11 @@ import type { VolumeDto } from './generated/VolumeDto';
 import type { DiagnosisDto } from './generated/DiagnosisDto';
 import type { ExecModeDto } from './generated/ExecModeDto';
 import type { FleetDto } from './generated/FleetDto';
+import type { InventoryAggregatorListDto } from './generated/InventoryAggregatorListDto';
+import type { InventoryCountListDto } from './generated/InventoryCountListDto';
+import type { InventoryItemDto } from './generated/InventoryItemDto';
+import type { InventoryListingDto } from './generated/InventoryListingDto';
+import type { InventoryRunRequest } from './generated/InventoryRunRequest';
 import type { OpenResultDto } from './generated/OpenResultDto';
 import type { OutputDto } from './generated/OutputDto';
 import type { PlanDto } from './generated/PlanDto';
@@ -65,7 +70,29 @@ export const api = {
     invoke<EcsTaskListDto>('list_ecs_tasks', { cluster, service }),
   listEksClusters: () => invoke<EksClusterListDto>('list_eks_clusters', {}),
   getEksDetail: (cluster: string) => invoke<EksDetailDto>('get_eks_detail', { cluster }),
-  // Storage (M11): read-only EFS and FSx listing and detail.
+  // Inventory (ADR-0017): AWS Config aggregator, own context. The backend builds the query from
+  // validated parts; no SQL text goes from here. Rows are addressed by index for the detail.
+  inventorySelectContext: (profile: string, region: string) =>
+    invoke<ContextDto>('inventory_select_context', { profile, region }),
+  inventoryListAggregators: () =>
+    invoke<InventoryAggregatorListDto>('inventory_list_aggregators', {}),
+  inventoryCounts: (
+    aggregator: string,
+    groupBy: 'resource_type' | 'account_id' | 'aws_region',
+    resourceType: string | null,
+    accountId: string | null,
+  ) =>
+    invoke<InventoryCountListDto>('inventory_counts', {
+      aggregator,
+      group_by: groupBy,
+      resource_type: resourceType,
+      account_id: accountId,
+    }),
+  inventoryRun: (request: InventoryRunRequest) =>
+    invoke<InventoryListingDto>('inventory_run', { request }),
+  inventoryMore: (fields: string[]) => invoke<InventoryListingDto>('inventory_more', { fields }),
+  inventoryView: (fields: string[]) => invoke<InventoryListingDto>('inventory_view', { fields }),
+  inventoryGetItem: (index: number) => invoke<InventoryItemDto>('inventory_get_item', { index }), // Storage (M11): read-only EFS and FSx listing and detail.
   listStorage: () => invoke<StorageListDto>('list_storage', {}),
   getStorageDetail: (service: string, fsId: string, fsType: string) =>
     invoke<StorageDetailDto>('get_storage_detail', { service, fs_id: fsId, fs_type: fsType }),

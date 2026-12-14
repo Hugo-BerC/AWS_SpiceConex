@@ -47,7 +47,14 @@
     "allow-list-ecs-services",
     "allow-list-ecs-tasks",
     "allow-list-eks-clusters",
-    "allow-get-eks-detail"
+    "allow-get-eks-detail",
+    "allow-inventory-select-context",
+    "allow-inventory-list-aggregators",
+    "allow-inventory-counts",
+    "allow-inventory-run",
+    "allow-inventory-more",
+    "allow-inventory-view",
+    "allow-inventory-get-item"
   ]
 }
 

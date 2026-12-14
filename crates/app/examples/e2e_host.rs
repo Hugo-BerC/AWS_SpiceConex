@@ -208,6 +208,33 @@ async fn dispatch(state: &AppState, cmd: &str, args: &Value) -> Reply {
                 .get_eks_detail(&arg::<String>(args, "cluster")?)
                 .await?,
         ),
+        "inventory_select_context" => to_value(
+            state
+                .inventory_select_context(
+                    &arg::<String>(args, "profile")?,
+                    &arg::<String>(args, "region")?,
+                )
+                .await?,
+        ),
+        "inventory_list_aggregators" => to_value(state.inventory_list_aggregators().await?),
+        "inventory_counts" => to_value(
+            state
+                .inventory_counts(
+                    &arg::<String>(args, "aggregator")?,
+                    &arg::<String>(args, "group_by")?,
+                    arg::<Option<String>>(args, "resource_type")?.as_deref(),
+                    arg::<Option<String>>(args, "account_id")?.as_deref(),
+                )
+                .await?,
+        ),
+        "inventory_run" => to_value(state.inventory_run(&arg(args, "request")?).await?),
+        "inventory_more" => to_value(
+            state
+                .inventory_more(&arg::<Vec<String>>(args, "fields")?)
+                .await?,
+        ),
+        "inventory_view" => to_value(state.inventory_view(&arg::<Vec<String>>(args, "fields")?)?),
+        "inventory_get_item" => to_value(state.inventory_get_item(arg(args, "index")?).await?),
         "list_storage" => to_value(state.list_storage().await?),
         "get_storage_detail" => to_value(
             state

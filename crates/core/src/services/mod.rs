@@ -6,6 +6,7 @@ pub mod databases;
 pub mod disks;
 pub mod dns;
 pub mod fleet;
+pub mod inventory;
 pub mod preflight;
 pub mod remote_exec;
 pub mod runs;
@@ -13,6 +14,8 @@ pub mod session;
 pub mod storage;
 pub mod tunnel;
 
+#[cfg(all(test, feature = "fakes"))]
+mod inventory_tests;
 #[cfg(all(test, feature = "fakes"))]
 mod remote_exec_tests;
 #[cfg(all(test, feature = "fakes"))]

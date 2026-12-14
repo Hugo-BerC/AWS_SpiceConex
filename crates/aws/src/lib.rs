@@ -3,6 +3,7 @@
 //! Run Command calls: docs/aws/m8-run-command.md. `SendCommand` and `CancelCommand` make one attempt too.
 //! Reads retry up to 3 attempts. The session calls make exactly one attempt and are never retried.
 #![forbid(unsafe_code)]
+mod config;
 mod containers;
 mod databases;
 mod disks;
@@ -11,6 +12,7 @@ mod errors;
 mod run_command;
 mod sdk;
 mod storage;
+pub use config::INVENTORY_ACTIONS;
 pub use containers::CONTAINER_ACTIONS;
 pub use databases::DATABASE_ACTIONS;
 pub use disks::DISK_ACTIONS;

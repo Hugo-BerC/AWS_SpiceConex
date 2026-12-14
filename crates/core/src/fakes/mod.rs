@@ -4,6 +4,7 @@ mod aws;
 mod clock;
 mod containers;
 mod credentials;
+mod inventory;
 mod probe;
 mod process;
 mod tool_probe;
@@ -17,6 +18,7 @@ pub use clock::FakeClock;
 pub use credentials::{
     FakeCredentials, CANARY_ACCESS_KEY_ID, CANARY_SECRET_KEY, CANARY_SESSION_TOKEN,
 };
+pub use inventory::{FakeResource, DEMO_ACCOUNTS};
 pub use probe::FakePortProbe;
 pub use process::{FakeHandleControl, FakeProcess, RecordedLaunch, RESPONSE_ENV};
 pub use tool_probe::FakeToolProbe;

@@ -25,6 +25,7 @@ export type Tab =
   | 'storage'
   | 'network'
   | 'containers'
+  | 'inventory'
   | 'preflight'
   | 'settings';
 

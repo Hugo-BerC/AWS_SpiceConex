@@ -13,6 +13,7 @@ use spice_core::services::databases::DatabaseService;
 use spice_core::services::disks::DiskService;
 use spice_core::services::dns::DnsService;
 use spice_core::services::fleet::FleetService;
+use spice_core::services::inventory::InventoryService;
 use spice_core::services::preflight::PreflightService;
 use spice_core::services::remote_exec::RemoteExecService;
 use spice_core::services::session::SessionService;
@@ -52,6 +53,8 @@ pub struct Runtime<A, C, S, K, P: ProcessHost, Q, T> {
     pub dns: DnsService<A, C, S, K>,
     /// ECS and EKS (M13).
     pub containers: ContainerService<A, C, S, K>,
+    /// AWS Config aggregator inventory, with its own context (ADR-0017).
+    pub inventory: InventoryService<A, C, S, K>,
     /// True for the demo composition. The UI shows a banner for it.
     pub demo: bool,
 }
@@ -81,6 +84,17 @@ where
 {
     let gate = ConnectGate::new();
     let audit = Arc::new(AuditService::new(sink, clock.clone()));
+    // The inventory context is separate: the aggregator lives in the delegated admin account.
+    let inventory = InventoryService::new(
+        Arc::new(ContextService::new(
+            aws.clone(),
+            creds.clone(),
+            audit.clone(),
+            clock.clone(),
+            patterns.clone(),
+        )),
+        aws.clone(),
+    );
     let context = Arc::new(ContextService::new(
         aws.clone(),
         creds,
@@ -133,6 +147,7 @@ where
         storage,
         dns,
         containers,
+        inventory,
         demo: false,
     }
 }

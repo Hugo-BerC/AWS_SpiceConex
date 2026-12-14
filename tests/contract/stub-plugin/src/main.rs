@@ -203,7 +203,59 @@ fn cred_mode() -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// `configure list-profiles` and `configure get <key> --profile <p>`, answered from the file in
+/// `AWS_CONFIG_FILE` as the real CLI would (section names after `profile `, and `[default]`).
+fn cli_config_mode(args: &[String]) -> Option<ExitCode> {
+    let list = args.iter().any(|a| a == "list-profiles");
+    let get = args.iter().position(|a| a == "get");
+    if !list && get.is_none() {
+        return None;
+    }
+    let text = std::env::var_os("AWS_CONFIG_FILE")
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .unwrap_or_default();
+    let mut sections: Vec<(String, Vec<String>)> = Vec::new();
+    for line in text.lines().map(str::trim) {
+        if let Some(h) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+            let name = if h == "default" {
+                Some("default".to_owned())
+            } else {
+                h.strip_prefix("profile ").map(|n| n.trim().to_owned())
+            };
+            if let Some(n) = name {
+                sections.push((n, Vec::new()));
+            } else {
+                sections.push((String::new(), Vec::new()));
+            }
+        } else if let (Some((k, _)), Some(last)) = (line.split_once('='), sections.last_mut()) {
+            last.1.push(k.trim().to_owned());
+        }
+    }
+    if list {
+        for (n, _) in sections.iter().filter(|(n, _)| !n.is_empty()) {
+            out(n);
+        }
+        return Some(ExitCode::SUCCESS);
+    }
+    let key = get.and_then(|i| args.get(i + 1));
+    let profile = args
+        .iter()
+        .position(|a| a == "--profile")
+        .and_then(|i| args.get(i + 1));
+    let found = sections
+        .iter()
+        .any(|(n, keys)| Some(n) == profile && keys.iter().any(|k| Some(k) == key));
+    Some(if found {
+        out("x");
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    })
+}
 fn aws_export_mode(args: &[String]) -> ExitCode {
+    if let Some(code) = cli_config_mode(args) {
+        return code;
+    }
     match args.first().map(String::as_str) {
         Some("--exit") => {
             let code = args.get(1).and_then(|c| c.parse::<u8>().ok()).unwrap_or(1);
@@ -239,6 +291,9 @@ fn aws_export_mode(args: &[String]) -> ExitCode {
 }
 
 fn aws_login_mode(args: &[String]) -> ExitCode {
+    if let Some(code) = cli_config_mode(args) {
+        return code;
+    }
     match args.first().map(String::as_str) {
         Some("--sleep") => {
             std::thread::sleep(Duration::from_secs(30));
@@ -278,6 +333,34 @@ fn version_mode() -> ExitCode {
     ExitCode::from(code)
 }
 
+fn aws_list_mode(args: &[String]) -> ExitCode {
+    let Some(Ok(text)) = args.first().map(std::fs::read_to_string) else {
+        return ExitCode::from(2);
+    };
+    let rest = &args[1..];
+    if rest.iter().any(|a| a == "list-profiles") {
+        for line in text.lines().filter(|l| !l.contains('|')) {
+            out(line);
+        }
+        return ExitCode::SUCCESS;
+    }
+    let after = |flag: &str| {
+        rest.iter()
+            .position(|a| a == flag)
+            .and_then(|i| rest.get(i + 1))
+    };
+    let key = rest
+        .iter()
+        .position(|a| a == "get")
+        .and_then(|i| rest.get(i + 1));
+    match (after("--profile"), key) {
+        (Some(p), Some(k)) if text.lines().any(|l| l == format!("{p}|{k}")) => {
+            out("x");
+            ExitCode::SUCCESS
+        }
+        _ => ExitCode::from(1),
+    }
+}
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     log_argv(&args);
@@ -289,6 +372,10 @@ fn main() -> ExitCode {
         Some("cred") => cred_mode(),
         Some("aws-export") => aws_export_mode(&args[1..]),
         Some("aws-login") => aws_login_mode(&args[1..]),
+        // `aws-list <file> configure ...`: stands in for `aws configure list-profiles` (prints the
+        // file's lines without `|`) and `aws configure get <key> --profile <p>` (success when the
+        // file has a `<p>|<key>` line, exit 1 otherwise).
+        Some("aws-list") => aws_list_mode(&args[1..]),
         _ => {
             err("usage: stub-plugin plugin | portforward <port> | cred");
             ExitCode::from(2)

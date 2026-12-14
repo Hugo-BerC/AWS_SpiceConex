@@ -15,6 +15,7 @@ pub mod disk_perf;
 pub mod dns;
 pub mod fleet;
 pub mod fleet_inputs;
+pub mod inventory;
 pub mod node;
 pub mod patterns;
 pub mod preflight;

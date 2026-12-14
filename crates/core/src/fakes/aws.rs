@@ -1,4 +1,5 @@
 use super::containers::{demo_containers, ContainerState};
+use super::inventory::{demo_inventory, FakeResource, InventoryState};
 use super::lock;
 use crate::domain::container::{
     EcsCluster, EcsService, EcsTask, EksAddon, EksCluster, EksFargateProfile, EksNodegroup,
@@ -8,13 +9,14 @@ use crate::domain::database::{ClusterMember, DbCluster, DbInstance};
 use crate::domain::disk::Volume;
 use crate::domain::dns::{DnsRecord, HostedZone, ResolverEndpoint, ResolverRule, Route53Profile};
 use crate::domain::fleet_inputs::{Ec2Instance, SsmInstance};
+use crate::domain::inventory::{Aggregator, CountFilter, CountGroup, ResourceCount, ResourceKey};
 use crate::domain::readiness::PingStatus;
 use crate::domain::storage::{StorageChild, StorageFs, StorageService};
 use crate::error::{AppError, ErrorKind};
 use crate::ports::{
-    AwsApi, CommandInfo, CommandsPage, DocumentInfo, Identity, InvocationInfo, InvocationOutput,
-    InvocationsPage, ListCommandsRequest, Scope, SendCommandRequest, SsmPage, StartSessionRequest,
-    StartedSession,
+    AwsApi, CommandInfo, CommandsPage, ConfigQueryPage, DocumentInfo, Identity, InvocationInfo,
+    InvocationOutput, InvocationsPage, ListCommandsRequest, Scope, SendCommandRequest, SsmPage,
+    StartSessionRequest, StartedSession,
 };
 use crate::secret::Secret;
 use std::collections::{BTreeMap, BTreeSet};
@@ -663,6 +665,7 @@ pub struct FakeAws {
     storage: Mutex<StorageState>,
     dns: Mutex<DnsState>,
     containers: Mutex<ContainerState>,
+    inventory: Mutex<InventoryState>,
     ssm_override: Mutex<Option<Vec<Vec<SsmInstance>>>>,
     log: Mutex<Vec<&'static str>>,
 }
@@ -709,6 +712,7 @@ impl FakeAws {
             storage: Mutex::new(StorageState::default()),
             dns: Mutex::new(DnsState::default()),
             containers: Mutex::new(ContainerState::default()),
+            inventory: Mutex::new(InventoryState::default()),
             log: Mutex::new(Vec::new()),
             ssm_override: Mutex::new(None),
         }
@@ -768,6 +772,7 @@ impl FakeAws {
         *lock(&aws.storage) = demo_storage();
         *lock(&aws.dns) = demo_dns();
         *lock(&aws.containers) = demo_containers();
+        *lock(&aws.inventory) = demo_inventory();
         {
             let (instances, clusters) = demo_databases();
             let mut g = lock(&aws.dbs);
@@ -947,6 +952,24 @@ impl FakeAws {
         if let Some(e) = err {
             g.errors.push((action.to_owned(), e));
         }
+    }
+    /// Make the Config call of one IAM action fail (`config:SelectAggregateResourceConfig`, ...).
+    pub fn set_inventory_error(&self, action: &str, err: Option<AppError>) {
+        let mut g = lock(&self.inventory);
+        g.errors.retain(|(a, _)| a != action);
+        if let Some(e) = err {
+            g.errors.push((action.to_owned(), e));
+        }
+    }
+    /// Script the aggregators and resources of the Config fake.
+    pub fn set_inventory(&self, aggregators: Vec<Aggregator>, resources: Vec<FakeResource>) {
+        let mut g = lock(&self.inventory);
+        g.aggregators = aggregators;
+        g.resources = resources;
+    }
+    /// Advanced queries the fake received, in order.
+    pub fn inventory_queries(&self) -> Vec<String> {
+        lock(&self.inventory).queries.clone()
     }
     /// Make the Route 53 call of one IAM action fail; `None` clears it.
     pub fn set_dns_error(&self, action: &str, err: Option<AppError>) {
@@ -1681,6 +1704,49 @@ impl AwsApi for FakeAws {
         self.disk_enter("delete_dashboard")?;
         lock(&self.disks).dashboards.remove(name);
         Ok(())
+    }
+
+    async fn describe_config_aggregators(
+        &self,
+        _s: &Scope<'_>,
+    ) -> Result<Vec<Aggregator>, AppError> {
+        self.note("describe_config_aggregators");
+        let g = lock(&self.inventory);
+        g.fail("config:DescribeConfigurationAggregators")
+            .map_or_else(|| Ok(g.aggregators.clone()), Err)
+    }
+
+    async fn aggregate_resource_counts(
+        &self,
+        _s: &Scope<'_>,
+        aggregator: &str,
+        group: CountGroup,
+        filter: &CountFilter,
+    ) -> Result<Vec<ResourceCount>, AppError> {
+        self.note("aggregate_resource_counts");
+        lock(&self.inventory).counts(aggregator, group, filter)
+    }
+
+    async fn select_aggregate_resource_config(
+        &self,
+        _s: &Scope<'_>,
+        aggregator: &str,
+        query: &str,
+        limit: u32,
+        next_token: Option<&str>,
+    ) -> Result<ConfigQueryPage, AppError> {
+        self.note("select_aggregate_resource_config");
+        lock(&self.inventory).select(aggregator, query, limit, next_token)
+    }
+
+    async fn get_aggregate_resource_config(
+        &self,
+        _s: &Scope<'_>,
+        aggregator: &str,
+        key: &ResourceKey,
+    ) -> Result<serde_json::Value, AppError> {
+        self.note("get_aggregate_resource_config");
+        lock(&self.inventory).item(aggregator, key)
     }
 }
 
