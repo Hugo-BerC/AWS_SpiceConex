@@ -42,7 +42,12 @@
     "allow-get-storage-detail",
     "allow-list-dns-zones",
     "allow-get-dns-zone-detail",
-    "allow-list-dns-regional"
+    "allow-list-dns-regional",
+    "allow-list-ecs-clusters",
+    "allow-list-ecs-services",
+    "allow-list-ecs-tasks",
+    "allow-list-eks-clusters",
+    "allow-get-eks-detail"
   ]
 }
 

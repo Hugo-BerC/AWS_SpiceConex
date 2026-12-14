@@ -8,6 +8,9 @@ use aws_smithy_types::retry::RetryConfig;
 use aws_smithy_types::timeout::TimeoutConfig;
 use aws_types::region::Region as SdkRegion;
 use aws_types::SdkConfig;
+use core::domain::container::{
+    EcsCluster, EcsService, EcsTask, EksAddon, EksCluster, EksFargateProfile, EksNodegroup,
+};
 use core::domain::database::{DbCluster, DbInstance};
 use core::domain::dns::{DnsRecord, HostedZone, ResolverEndpoint, ResolverRule, Route53Profile};
 use core::domain::fleet_inputs::{Ec2Instance, SsmInstance};
@@ -114,6 +117,54 @@ fn ping(status: Option<&aws_sdk_ssm::types::PingStatus>) -> PingStatus {
 }
 
 impl AwsApi for SdkAws {
+    async fn list_ecs_clusters(&self, s: &Scope<'_>) -> Result<Vec<EcsCluster>, AppError> {
+        self.do_list_ecs_clusters(s).await
+    }
+
+    async fn list_ecs_services(
+        &self,
+        s: &Scope<'_>,
+        cluster: &str,
+    ) -> Result<Vec<EcsService>, AppError> {
+        self.do_list_ecs_services(s, cluster).await
+    }
+
+    async fn list_ecs_tasks(
+        &self,
+        s: &Scope<'_>,
+        cluster: &str,
+        service: &str,
+    ) -> Result<Vec<EcsTask>, AppError> {
+        self.do_list_ecs_tasks(s, cluster, service).await
+    }
+
+    async fn list_eks_clusters(&self, s: &Scope<'_>) -> Result<Vec<EksCluster>, AppError> {
+        self.do_list_eks_clusters(s).await
+    }
+
+    async fn list_eks_nodegroups(
+        &self,
+        s: &Scope<'_>,
+        cluster: &str,
+    ) -> Result<Vec<EksNodegroup>, AppError> {
+        self.do_list_eks_nodegroups(s, cluster).await
+    }
+
+    async fn list_eks_fargate_profiles(
+        &self,
+        s: &Scope<'_>,
+        cluster: &str,
+    ) -> Result<Vec<EksFargateProfile>, AppError> {
+        self.do_list_eks_fargate_profiles(s, cluster).await
+    }
+
+    async fn list_eks_addons(
+        &self,
+        s: &Scope<'_>,
+        cluster: &str,
+    ) -> Result<Vec<EksAddon>, AppError> {
+        self.do_list_eks_addons(s, cluster).await
+    }
     async fn list_hosted_zones(&self, s: &Scope<'_>) -> Result<Vec<HostedZone>, AppError> {
         self.do_list_hosted_zones(s).await
     }

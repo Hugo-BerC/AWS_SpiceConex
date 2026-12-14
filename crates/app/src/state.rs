@@ -4,6 +4,9 @@
 use crate::api::{Api, ApiResult, Tick};
 use crate::compose::SystemClock;
 use crate::connectivity_dto::{ConnectivityPlanRequest, ConnectivityResultDto};
+use crate::container_dto::{
+    EcsClusterListDto, EcsServiceListDto, EcsTaskListDto, EksClusterListDto, EksDetailDto,
+};
 use crate::database_dto::DatabasesDto;
 use crate::disk_dto::{DashboardDto, DiskAnalysisDto, VolumeDto};
 use crate::dns_dto::{DnsRegionalDto, DnsZoneDetailDto, DnsZoneListDto};
@@ -102,6 +105,21 @@ impl AppState {
     }
     pub async fn list_dns_regional(&self) -> ApiResult<DnsRegionalDto> {
         each!(self, a => a.list_dns_regional().await)
+    }
+    pub async fn list_ecs_clusters(&self) -> ApiResult<EcsClusterListDto> {
+        each!(self, a => a.list_ecs_clusters().await)
+    }
+    pub async fn list_ecs_services(&self, cluster: &str) -> ApiResult<EcsServiceListDto> {
+        each!(self, a => a.list_ecs_services(cluster).await)
+    }
+    pub async fn list_ecs_tasks(&self, cluster: &str, service: &str) -> ApiResult<EcsTaskListDto> {
+        each!(self, a => a.list_ecs_tasks(cluster, service).await)
+    }
+    pub async fn list_eks_clusters(&self) -> ApiResult<EksClusterListDto> {
+        each!(self, a => a.list_eks_clusters().await)
+    }
+    pub async fn get_eks_detail(&self, cluster: &str) -> ApiResult<EksDetailDto> {
+        each!(self, a => a.get_eks_detail(cluster).await)
     }
     pub async fn get_storage_detail(
         &self,

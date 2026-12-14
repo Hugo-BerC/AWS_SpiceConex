@@ -3,6 +3,7 @@ All notable changes to SpiceConex are listed here. The format follows [Keep a Ch
 
 ## [Unreleased]
 ### Added
+- Containers area: ECS clusters, services (deployments, load balancers, network, latest events) and task health (healthy, unhealthy, unknown, pending, stopped recently), with services below their desired count, with unhealthy tasks or with a failed deployment highlighted; EKS clusters, node groups, Fargate profiles and add-ons with health issues (read-only, AWS APIs only, no Kubernetes API). Search, status and problems-only filters.
 - Navigation by area. Disk performance: Disks panel in Fleet, create and delete a CloudWatch dashboard per instance (`PutDashboard`, `DeleteDashboards`, audited), CSV import with recommended volume settings.
 
 - Storage area: EFS and FSx file systems (read-only), with search, service and type filters and a detail panel (mount targets, access points, volumes, SVMs) (`DescribeFileSystems` for both services, `DescribeMountTargets`, `DescribeAccessPoints`, `DescribeVolumes`, `DescribeStorageVirtualMachines`).

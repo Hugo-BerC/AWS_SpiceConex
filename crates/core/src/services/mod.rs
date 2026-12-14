@@ -1,5 +1,6 @@
 //! Application services, generic over the ports (no `dyn`).
 pub mod audit;
+pub mod containers;
 pub mod context;
 pub mod databases;
 pub mod disks;

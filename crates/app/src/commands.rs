@@ -2,6 +2,9 @@
 //! the method of the same name, emits the event that goes with it and returns display data.
 //! The list is closed: `command_names::COMMAND_NAMES` and `tests/ipc_allowlist.rs` keep it so.
 use crate::connectivity_dto::{ConnectivityPlanRequest, ConnectivityResultDto};
+use crate::container_dto::{
+    EcsClusterListDto, EcsServiceListDto, EcsTaskListDto, EksClusterListDto, EksDetailDto,
+};
 use crate::database_dto::DatabasesDto;
 use crate::disk_dto::{DashboardDto, DiskAnalysisDto, VolumeDto};
 use crate::dns_dto::{DnsRegionalDto, DnsZoneDetailDto, DnsZoneListDto};
@@ -270,4 +273,34 @@ pub async fn get_dns_zone_detail(
 #[tauri::command(rename_all = "snake_case")]
 pub async fn list_dns_regional(state: S<'_>) -> R<DnsRegionalDto> {
     state.list_dns_regional().await
+}
+
+/// Inspect class: ECS `ListClusters` and `DescribeClusters` of the context region.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn list_ecs_clusters(state: S<'_>) -> R<EcsClusterListDto> {
+    state.list_ecs_clusters().await
+}
+
+/// Inspect class: ECS `ListServices` and `DescribeServices` of one cluster.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn list_ecs_services(state: S<'_>, cluster: String) -> R<EcsServiceListDto> {
+    state.list_ecs_services(&cluster).await
+}
+
+/// Inspect class: ECS `ListTasks` and `DescribeTasks` of one service.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn list_ecs_tasks(state: S<'_>, cluster: String, service: String) -> R<EcsTaskListDto> {
+    state.list_ecs_tasks(&cluster, &service).await
+}
+
+/// Inspect class: EKS `ListClusters` and `DescribeCluster` of the context region.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn list_eks_clusters(state: S<'_>) -> R<EksClusterListDto> {
+    state.list_eks_clusters().await
+}
+
+/// Inspect class: node groups, Fargate profiles and add-ons of one EKS cluster.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn get_eks_detail(state: S<'_>, cluster: String) -> R<EksDetailDto> {
+    state.get_eks_detail(&cluster).await
 }

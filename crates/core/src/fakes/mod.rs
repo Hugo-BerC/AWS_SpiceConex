@@ -2,6 +2,7 @@
 mod audit;
 mod aws;
 mod clock;
+mod containers;
 mod credentials;
 mod probe;
 mod process;

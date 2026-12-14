@@ -1,6 +1,9 @@
 //! Ports: traits with a real adapter and a fake (docs/10 section 2).
 //! Async methods return `impl Future + Send`; services are generic over the ports.
 use crate::domain::audit::{AuditEntry, AuditRecord};
+use crate::domain::container::{
+    EcsCluster, EcsService, EcsTask, EksAddon, EksCluster, EksFargateProfile, EksNodegroup,
+};
 use crate::domain::context::Generation;
 use crate::domain::database::{DbCluster, DbInstance};
 use crate::domain::disk::Volume;
@@ -382,6 +385,47 @@ pub trait AwsApi: Send + Sync {
         &self,
         scope: &Scope<'_>,
     ) -> impl Future<Output = Result<Vec<ResolverEndpoint>, AppError>> + Send;
+    /// ECS `ListClusters` and `DescribeClusters`, all pages (M13). Regional. Read client.
+    fn list_ecs_clusters(
+        &self,
+        scope: &Scope<'_>,
+    ) -> impl Future<Output = Result<Vec<EcsCluster>, AppError>> + Send;
+    /// ECS `ListServices` and `DescribeServices` in batches of 10 (M13).
+    fn list_ecs_services(
+        &self,
+        scope: &Scope<'_>,
+        cluster: &str,
+    ) -> impl Future<Output = Result<Vec<EcsService>, AppError>> + Send;
+    /// ECS `ListTasks` (running and recently stopped) and `DescribeTasks` in batches of 100 (M13).
+    fn list_ecs_tasks(
+        &self,
+        scope: &Scope<'_>,
+        cluster: &str,
+        service: &str,
+    ) -> impl Future<Output = Result<Vec<EcsTask>, AppError>> + Send;
+    /// EKS `ListClusters` and `DescribeCluster` (M13). Regional.
+    fn list_eks_clusters(
+        &self,
+        scope: &Scope<'_>,
+    ) -> impl Future<Output = Result<Vec<EksCluster>, AppError>> + Send;
+    /// EKS `ListNodegroups` and `DescribeNodegroup` (M13).
+    fn list_eks_nodegroups(
+        &self,
+        scope: &Scope<'_>,
+        cluster: &str,
+    ) -> impl Future<Output = Result<Vec<EksNodegroup>, AppError>> + Send;
+    /// EKS `ListFargateProfiles` and `DescribeFargateProfile` (M13).
+    fn list_eks_fargate_profiles(
+        &self,
+        scope: &Scope<'_>,
+        cluster: &str,
+    ) -> impl Future<Output = Result<Vec<EksFargateProfile>, AppError>> + Send;
+    /// EKS `ListAddons` and `DescribeAddon` (M13).
+    fn list_eks_addons(
+        &self,
+        scope: &Scope<'_>,
+        cluster: &str,
+    ) -> impl Future<Output = Result<Vec<EksAddon>, AppError>> + Send;
     /// `DescribeVolumes` filtered by the instance the volumes are attached to (M9). Read client.
     fn describe_volumes(
         &self,

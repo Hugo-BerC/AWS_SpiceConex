@@ -5,6 +5,9 @@
 //! functions the UI reaches.
 use crate::compose::Runtime;
 use crate::connectivity_dto::{ConnectivityPlanRequest, ConnectivityResultDto};
+use crate::container_dto::{
+    EcsClusterListDto, EcsServiceListDto, EcsTaskListDto, EksClusterListDto, EksDetailDto,
+};
 use crate::database_dto::DatabasesDto;
 use crate::disk_dto::{DashboardDto, DiskAnalysisDto, VolumeDto};
 use crate::dns_dto::{DnsRegionalDto, DnsZoneDetailDto, DnsZoneListDto};
@@ -116,6 +119,32 @@ fn check_zone_id(id: &str) -> ApiResult<()> {
         Ok(())
     } else {
         Err(bad("Invalid hosted zone ID"))
+    }
+}
+/// ECS cluster and service names: 1 to 255 letters, digits, hyphens and underscores.
+fn check_ecs_name(name: &str, what: &str) -> ApiResult<()> {
+    if (1..=255).contains(&name.len())
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        Ok(())
+    } else {
+        Err(bad(&format!("Invalid {what} name")))
+    }
+}
+/// EKS cluster names: 1 to 100 characters, a letter or digit first, then letters, digits,
+/// hyphens and underscores.
+fn check_eks_name(name: &str) -> ApiResult<()> {
+    let mut chars = name.chars();
+    let first_ok = chars.next().is_some_and(|c| c.is_ascii_alphanumeric());
+    if first_ok
+        && name.len() <= 100
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        Ok(())
+    } else {
+        Err(bad("Invalid cluster name"))
     }
 }
 /// `fs-` plus 1 to 17 letters or digits (EFS and FSx share the prefix).
@@ -287,6 +316,45 @@ where
         check_zone_id(zone_id)?;
         Ok(DnsZoneDetailDto::from(
             &self.rt.dns.zone_detail(zone_id, private).await?,
+        ))
+    }
+
+    /// ECS clusters of the context region (Inspect).
+    pub async fn list_ecs_clusters(&self) -> ApiResult<EcsClusterListDto> {
+        Ok(EcsClusterListDto::from(
+            &self.rt.containers.ecs_clusters().await?,
+        ))
+    }
+
+    /// ECS services of one cluster (Inspect).
+    pub async fn list_ecs_services(&self, cluster: &str) -> ApiResult<EcsServiceListDto> {
+        check_ecs_name(cluster, "cluster")?;
+        Ok(EcsServiceListDto::from(
+            &self.rt.containers.ecs_services(cluster).await?,
+        ))
+    }
+
+    /// ECS tasks of one service with the health summary (Inspect).
+    pub async fn list_ecs_tasks(&self, cluster: &str, service: &str) -> ApiResult<EcsTaskListDto> {
+        check_ecs_name(cluster, "cluster")?;
+        check_ecs_name(service, "service")?;
+        Ok(EcsTaskListDto::from(
+            &self.rt.containers.ecs_tasks(cluster, service).await?,
+        ))
+    }
+
+    /// EKS clusters of the context region (Inspect).
+    pub async fn list_eks_clusters(&self) -> ApiResult<EksClusterListDto> {
+        Ok(EksClusterListDto::from(
+            &self.rt.containers.eks_clusters().await?,
+        ))
+    }
+
+    /// Node groups, Fargate profiles and add-ons of one EKS cluster (Inspect).
+    pub async fn get_eks_detail(&self, cluster: &str) -> ApiResult<EksDetailDto> {
+        check_eks_name(cluster)?;
+        Ok(EksDetailDto::from(
+            &self.rt.containers.eks_detail(cluster).await?,
         ))
     }
 

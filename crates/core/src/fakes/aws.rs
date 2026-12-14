@@ -1,4 +1,8 @@
+use super::containers::{demo_containers, ContainerState};
 use super::lock;
+use crate::domain::container::{
+    EcsCluster, EcsService, EcsTask, EksAddon, EksCluster, EksFargateProfile, EksNodegroup,
+};
 use crate::domain::context::GenerationGate;
 use crate::domain::database::{ClusterMember, DbCluster, DbInstance};
 use crate::domain::disk::Volume;
@@ -658,6 +662,7 @@ pub struct FakeAws {
     dbs: Mutex<DbState>,
     storage: Mutex<StorageState>,
     dns: Mutex<DnsState>,
+    containers: Mutex<ContainerState>,
     ssm_override: Mutex<Option<Vec<Vec<SsmInstance>>>>,
     log: Mutex<Vec<&'static str>>,
 }
@@ -703,6 +708,7 @@ impl FakeAws {
             dbs: Mutex::new(DbState::default()),
             storage: Mutex::new(StorageState::default()),
             dns: Mutex::new(DnsState::default()),
+            containers: Mutex::new(ContainerState::default()),
             log: Mutex::new(Vec::new()),
             ssm_override: Mutex::new(None),
         }
@@ -761,6 +767,7 @@ impl FakeAws {
         lock(&aws.disks).demo_volumes = true;
         *lock(&aws.storage) = demo_storage();
         *lock(&aws.dns) = demo_dns();
+        *lock(&aws.containers) = demo_containers();
         {
             let (instances, clusters) = demo_databases();
             let mut g = lock(&aws.dbs);
@@ -905,6 +912,42 @@ impl FakeAws {
         g.endpoints = endpoints;
     }
 
+    /// Script the ECS clusters, `(cluster, service)` pairs and `(service, task)` pairs.
+    pub fn set_ecs(
+        &self,
+        clusters: Vec<EcsCluster>,
+        services: Vec<(String, EcsService)>,
+        tasks: Vec<(String, EcsTask)>,
+    ) {
+        let mut g = lock(&self.containers);
+        g.clusters = clusters;
+        g.services = services;
+        g.tasks = tasks;
+    }
+
+    /// Script the EKS clusters and what every cluster returns for its three lists.
+    pub fn set_eks(
+        &self,
+        clusters: Vec<EksCluster>,
+        nodegroups: Vec<EksNodegroup>,
+        fargate: Vec<EksFargateProfile>,
+        addons: Vec<EksAddon>,
+    ) {
+        let mut g = lock(&self.containers);
+        g.eks_clusters = clusters;
+        g.nodegroups = nodegroups;
+        g.fargate = fargate;
+        g.addons = addons;
+    }
+
+    /// Make the ECS or EKS call of one IAM action fail; `None` clears it.
+    pub fn set_container_error(&self, action: &str, err: Option<AppError>) {
+        let mut g = lock(&self.containers);
+        g.errors.retain(|(a, _)| a != action);
+        if let Some(e) = err {
+            g.errors.push((action.to_owned(), e));
+        }
+    }
     /// Make the Route 53 call of one IAM action fail; `None` clears it.
     pub fn set_dns_error(&self, action: &str, err: Option<AppError>) {
         let mut g = lock(&self.dns);
@@ -1410,6 +1453,91 @@ impl AwsApi for FakeAws {
         g.instances_error
             .clone()
             .map_or_else(|| Ok(g.instances.clone()), Err)
+    }
+    async fn list_ecs_clusters(&self, _s: &Scope<'_>) -> Result<Vec<EcsCluster>, AppError> {
+        self.note("list_ecs_clusters");
+        let g = lock(&self.containers);
+        g.fail("ecs:ListClusters")
+            .map_or_else(|| Ok(g.clusters.clone()), Err)
+    }
+
+    async fn list_ecs_services(
+        &self,
+        _s: &Scope<'_>,
+        cluster: &str,
+    ) -> Result<Vec<EcsService>, AppError> {
+        self.note("list_ecs_services");
+        let g = lock(&self.containers);
+        g.fail("ecs:ListServices").map_or_else(
+            || {
+                Ok(g.services
+                    .iter()
+                    .filter(|(c, _)| c == cluster)
+                    .map(|(_, s)| s.clone())
+                    .collect())
+            },
+            Err,
+        )
+    }
+
+    async fn list_ecs_tasks(
+        &self,
+        _s: &Scope<'_>,
+        _cluster: &str,
+        service: &str,
+    ) -> Result<Vec<EcsTask>, AppError> {
+        self.note("list_ecs_tasks");
+        let g = lock(&self.containers);
+        g.fail("ecs:ListTasks").map_or_else(
+            || {
+                Ok(g.tasks
+                    .iter()
+                    .filter(|(s, _)| s == service)
+                    .map(|(_, t)| t.clone())
+                    .collect())
+            },
+            Err,
+        )
+    }
+
+    async fn list_eks_clusters(&self, _s: &Scope<'_>) -> Result<Vec<EksCluster>, AppError> {
+        self.note("list_eks_clusters");
+        let g = lock(&self.containers);
+        g.fail("eks:ListClusters")
+            .map_or_else(|| Ok(g.eks_clusters.clone()), Err)
+    }
+
+    async fn list_eks_nodegroups(
+        &self,
+        _s: &Scope<'_>,
+        _cluster: &str,
+    ) -> Result<Vec<EksNodegroup>, AppError> {
+        self.note("list_eks_nodegroups");
+        let g = lock(&self.containers);
+        g.fail("eks:DescribeNodegroup")
+            .map_or_else(|| Ok(g.nodegroups.clone()), Err)
+    }
+
+    async fn list_eks_fargate_profiles(
+        &self,
+        _s: &Scope<'_>,
+        _cluster: &str,
+    ) -> Result<Vec<EksFargateProfile>, AppError> {
+        self.note("list_eks_fargate_profiles");
+        let g = lock(&self.containers);
+        g.fail("eks:DescribeFargateProfile")
+            .map_or_else(|| Ok(g.fargate.clone()), Err)
+    }
+
+    async fn list_eks_addons(
+        &self,
+        _s: &Scope<'_>,
+        _cluster: &str,
+    ) -> Result<Vec<EksAddon>, AppError> {
+        self.note("list_eks_addons");
+        let g = lock(&self.containers);
+        g.fail("eks:DescribeAddon")
+            .map_or_else(|| Ok(g.addons.clone()), Err)
     }
     async fn list_hosted_zones(&self, _s: &Scope<'_>) -> Result<Vec<HostedZone>, AppError> {
         self.note("list_hosted_zones");

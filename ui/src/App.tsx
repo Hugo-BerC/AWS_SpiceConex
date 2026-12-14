@@ -4,6 +4,7 @@ import { Commands } from './components/commands/Commands';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { ContextBar } from './components/ContextBar';
 import { ErrorList } from './components/DeniedNotice';
+import { Containers } from './components/Containers';
 import { Databases, type TunnelPrefill } from './components/Databases';
 import { DiskPerformance } from './components/DiskPerformance';
 import { Fleet } from './components/Fleet';
@@ -37,6 +38,7 @@ const AREAS: { area: string; tabs: { id: Tab; label: string }[] }[] = [
   { area: 'Databases', tabs: [{ id: 'databases', label: 'Databases' }] },
   { area: 'Storage', tabs: [{ id: 'storage', label: 'Storage' }] },
   { area: 'Network', tabs: [{ id: 'network', label: 'Network' }] },
+  { area: 'Containers', tabs: [{ id: 'containers', label: 'Containers' }] },
   { area: 'Performance', tabs: [{ id: 'disks', label: 'Disk performance' }] },
 ];
 const BOTTOM_TABS: { id: Tab; label: string }[] = [
@@ -213,6 +215,17 @@ export default function App() {
                 setPrefill(p);
                 dispatch({ type: 'tab', tab: 'tunnels' });
               }}
+            />
+          )}
+          {s.tab === 'containers' && (
+            <Containers
+              key={s.context?.generation ?? 0}
+              context={s.context}
+              onEcsClusters={api.listEcsClusters}
+              onEcsServices={api.listEcsServices}
+              onEcsTasks={api.listEcsTasks}
+              onEksClusters={api.listEksClusters}
+              onEksDetail={api.getEksDetail}
             />
           )}
           {s.tab === 'network' && (

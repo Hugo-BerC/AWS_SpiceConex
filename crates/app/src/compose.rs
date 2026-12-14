@@ -7,6 +7,7 @@ use spice_core::ports::{
     AuditSink, AwsApi, Clock, CredentialSource, PortProbe, ProcessHost, ToolProbe,
 };
 use spice_core::services::audit::AuditService;
+use spice_core::services::containers::ContainerService;
 use spice_core::services::context::ContextService;
 use spice_core::services::databases::DatabaseService;
 use spice_core::services::disks::DiskService;
@@ -49,6 +50,8 @@ pub struct Runtime<A, C, S, K, P: ProcessHost, Q, T> {
     pub storage: StorageService<A, C, S, K>,
     /// Route 53 zones, Profiles and Resolver (M12).
     pub dns: DnsService<A, C, S, K>,
+    /// ECS and EKS (M13).
+    pub containers: ContainerService<A, C, S, K>,
     /// True for the demo composition. The UI shows a banner for it.
     pub demo: bool,
 }
@@ -106,6 +109,7 @@ where
     let databases = DatabaseService::new(context.clone(), aws.clone());
     let storage = StorageService::new(context.clone(), aws.clone());
     let dns = DnsService::new(context.clone(), aws.clone());
+    let containers = ContainerService::new(context.clone(), aws.clone());
     let tunnels = TunnelService::new(
         context.clone(),
         fleet.clone(),
@@ -128,6 +132,7 @@ where
         databases,
         storage,
         dns,
+        containers,
         demo: false,
     }
 }

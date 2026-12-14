@@ -4,6 +4,7 @@ pub mod confirm;
 pub mod connectivity;
 #[cfg(test)]
 mod connectivity_tests;
+pub mod container;
 pub mod context;
 pub mod database;
 pub mod diagnose;
