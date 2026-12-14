@@ -17,11 +17,19 @@ use crate::dto::{
     RunDto, SettingsDto, SettingsInput, TerminalDataEvent, TunnelRequest,
 };
 use crate::exec_dto::{CommandRunDto, ExecModeDto, OutputDto, PlanDto, PlanRequest};
+use crate::inventory_dto::{
+    InventoryAggregatorDto, InventoryAggregatorListDto, InventoryCountListDto, InventoryItemDto,
+    InventoryListingDto, InventoryRunRequest,
+};
 use crate::storage_dto::{StorageDetailDto, StorageListDto};
 use spice_core::domain::audit::{AuditAction, OpClass, Outcome};
 use spice_core::domain::connectivity::ConnectivityRows;
 use spice_core::domain::disk::{dashboard_name, validate_instance_id};
 use spice_core::domain::disk_perf::{analyze_csv, MAX_CSV_BYTES};
+use spice_core::domain::inventory::{
+    validate_account_id, validate_aggregator_name, validate_resource_type, CountFilter, CountGroup,
+    QuerySpec,
+};
 use spice_core::domain::remote_exec::{
     validate_commands, validate_exec_targets, DocumentKey, PlanId, MAX_CONCURRENCY, MAX_TARGETS,
     MAX_TIMEOUT_SECONDS, MIN_TIMEOUT_SECONDS,
@@ -355,6 +363,93 @@ where
         check_eks_name(cluster)?;
         Ok(EksDetailDto::from(
             &self.rt.containers.eks_detail(cluster).await?,
+        ))
+    }
+
+    /// Select the AWS Config aggregator account (Inventory, ADR-0017). Separate from the main
+    /// context; it clears every loaded inventory row.
+    pub async fn inventory_select_context(
+        &self,
+        profile: &str,
+        region: &str,
+    ) -> ApiResult<ContextDto> {
+        if profile.is_empty() || profile.len() > 128 || has_control(profile) {
+            return Err(bad("Invalid profile"));
+        }
+        let ctx = self.rt.inventory.select_context(profile, region).await?;
+        Ok(ContextDto::new(&ctx, self.rt.demo))
+    }
+
+    /// Configuration aggregators of the inventory context (Inspect).
+    pub async fn inventory_list_aggregators(&self) -> ApiResult<InventoryAggregatorListDto> {
+        let (items, calls) = self.rt.inventory.aggregators().await?;
+        Ok(InventoryAggregatorListDto {
+            items: items.iter().map(InventoryAggregatorDto::from).collect(),
+            calls: u32::try_from(calls).unwrap_or(u32::MAX),
+        })
+    }
+
+    /// Discovered resource counts of one aggregator, grouped by `group_by` (Inspect).
+    pub async fn inventory_counts(
+        &self,
+        aggregator: &str,
+        group_by: &str,
+        resource_type: Option<&str>,
+        account_id: Option<&str>,
+    ) -> ApiResult<InventoryCountListDto> {
+        validate_aggregator_name(aggregator)?;
+        let group = CountGroup::parse(group_by).ok_or_else(|| bad("Invalid grouping"))?;
+        if let Some(t) = resource_type {
+            validate_resource_type(t)?;
+        }
+        if let Some(a) = account_id {
+            validate_account_id(a)?;
+        }
+        let filter = CountFilter {
+            resource_type: resource_type.map(str::to_owned),
+            account_id: account_id.map(str::to_owned),
+            region: None,
+        };
+        let (items, calls) = self.rt.inventory.counts(aggregator, group, &filter).await?;
+        Ok(InventoryCountListDto::new(&items, calls))
+    }
+
+    /// Run the advanced query the backend builds from validated parts; first page (Inspect).
+    pub async fn inventory_run(
+        &self,
+        request: &InventoryRunRequest,
+    ) -> ApiResult<InventoryListingDto> {
+        validate_aggregator_name(&request.aggregator)?;
+        let spec = QuerySpec::new(
+            &request.resource_type,
+            request.account_id.as_deref(),
+            request.region.as_deref(),
+        )?;
+        let view = self
+            .rt
+            .inventory
+            .run(&request.aggregator, &spec, request.limit, &request.fields)
+            .await?;
+        Ok(InventoryListingDto::from(&view))
+    }
+
+    /// Next page of the current listing (Inspect).
+    pub async fn inventory_more(&self, fields: &[String]) -> ApiResult<InventoryListingDto> {
+        Ok(InventoryListingDto::from(
+            &self.rt.inventory.more(fields).await?,
+        ))
+    }
+
+    /// The loaded rows with other columns. No AWS call.
+    pub fn inventory_view(&self, fields: &[String]) -> ApiResult<InventoryListingDto> {
+        Ok(InventoryListingDto::from(&self.rt.inventory.view(fields)?))
+    }
+
+    /// The configuration item of loaded row `index` (Inspect, one call).
+    pub async fn inventory_get_item(&self, index: u32) -> ApiResult<InventoryItemDto> {
+        let index = usize::try_from(index).map_err(|_| bad("Unknown row"))?;
+        Ok(InventoryItemDto::from(
+            &self.rt.inventory.item(index).await?,
         ))
     }
 

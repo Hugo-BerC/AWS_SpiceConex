@@ -35,6 +35,7 @@ test('aws_api_method_list_snapshot', () => {
   const end = ports.indexOf('\n}', start);
   const body = ports.slice(start, end);
   const methods = [...body.matchAll(/^\s{4}(?:async )?fn (\w+)/gm)].map((m) => m[1]);
+  // Every AwsApi method, in order. A new AWS call shows up here in review.
   assert.deepEqual(methods, [
     'caller_identity',
     'describe_instance_information',
@@ -47,6 +48,34 @@ test('aws_api_method_list_snapshot', () => {
     'list_command_invocations',
     'get_command_invocation',
     'cancel_command',
+    'describe_db_instances',
+    'describe_db_clusters',
+    'describe_efs_file_systems',
+    'describe_fsx_file_systems',
+    'describe_efs_mount_targets',
+    'describe_efs_access_points',
+    'describe_fsx_volumes',
+    'describe_fsx_svms',
+    'list_hosted_zones',
+    'get_hosted_zone_vpcs',
+    'list_record_sets',
+    'list_route53_profiles',
+    'list_resolver_rules',
+    'list_resolver_endpoints',
+    'list_ecs_clusters',
+    'list_ecs_services',
+    'list_ecs_tasks',
+    'list_eks_clusters',
+    'list_eks_nodegroups',
+    'list_eks_fargate_profiles',
+    'list_eks_addons',
+    'describe_volumes',
+    'put_dashboard',
+    'delete_dashboard',
+    'describe_config_aggregators',
+    'aggregate_resource_counts',
+    'select_aggregate_resource_config',
+    'get_aggregate_resource_config',
   ]);
 });
 

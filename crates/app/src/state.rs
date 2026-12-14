@@ -15,6 +15,10 @@ use crate::dto::{
     ProfileListDto, RunDto, SettingsDto, SettingsInput, TunnelRequest,
 };
 use crate::exec_dto::{CommandRunDto, ExecModeDto, OutputDto, PlanDto, PlanRequest};
+use crate::inventory_dto::{
+    InventoryAggregatorListDto, InventoryCountListDto, InventoryItemDto, InventoryListingDto,
+    InventoryRunRequest,
+};
 use crate::storage_dto::{StorageDetailDto, StorageListDto};
 use auth::ExportCredentialsSource;
 use aws::SdkAws;
@@ -105,6 +109,40 @@ impl AppState {
     }
     pub async fn list_dns_regional(&self) -> ApiResult<DnsRegionalDto> {
         each!(self, a => a.list_dns_regional().await)
+    }
+    pub async fn inventory_select_context(
+        &self,
+        profile: &str,
+        region: &str,
+    ) -> ApiResult<ContextDto> {
+        each!(self, a => a.inventory_select_context(profile, region).await)
+    }
+    pub async fn inventory_list_aggregators(&self) -> ApiResult<InventoryAggregatorListDto> {
+        each!(self, a => a.inventory_list_aggregators().await)
+    }
+    pub async fn inventory_counts(
+        &self,
+        aggregator: &str,
+        group_by: &str,
+        resource_type: Option<&str>,
+        account_id: Option<&str>,
+    ) -> ApiResult<InventoryCountListDto> {
+        each!(self, a => a.inventory_counts(aggregator, group_by, resource_type, account_id).await)
+    }
+    pub async fn inventory_run(
+        &self,
+        request: &InventoryRunRequest,
+    ) -> ApiResult<InventoryListingDto> {
+        each!(self, a => a.inventory_run(request).await)
+    }
+    pub async fn inventory_more(&self, fields: &[String]) -> ApiResult<InventoryListingDto> {
+        each!(self, a => a.inventory_more(fields).await)
+    }
+    pub fn inventory_view(&self, fields: &[String]) -> ApiResult<InventoryListingDto> {
+        each!(self, a => a.inventory_view(fields))
+    }
+    pub async fn inventory_get_item(&self, index: u32) -> ApiResult<InventoryItemDto> {
+        each!(self, a => a.inventory_get_item(index).await)
     }
     pub async fn list_ecs_clusters(&self) -> ApiResult<EcsClusterListDto> {
         each!(self, a => a.list_ecs_clusters().await)

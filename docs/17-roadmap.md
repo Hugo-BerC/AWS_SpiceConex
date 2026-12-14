@@ -94,6 +94,7 @@ Milestones M0 to M8 stay as written above. From M9 the roadmap is organised by p
 | Storage | EFS and FSx (B80) | M11 |
 | Network and DNS | Route 53 zones and records, Profiles and Resolver rules (B82) | M12 |
 | Containers | ECS, EKS (B83) | M13 |
+| Inventory | AWS Config aggregator, advanced query (B84, ADR-0017) | M15 |
 
 ## M9. Navigation by area and Disk performance, phase 1 (B78, B79)
 
@@ -124,6 +125,10 @@ Done when: part A (private zones and records) first, then part B (Profiles and R
 Done 2026-12-14 (Containers area: ECS clusters, services and task health, EKS clusters, node groups, Fargate profiles and add-ons).
 
 Done when: ECS clusters, services and tasks with health, then EKS clusters and node groups. Demo data and tests (`evaluations/containers-ecs-eks.md`).
+
+## M15. Inventory: AWS Config aggregator (B84, ADR-0017)
+
+Done 2026-12-14 (Inventory area). Its own context for the aggregator account, aggregator and resource type chosen from what Config has discovered, optional account and region, advanced query built by the backend and paged by 100 with a row limit, column picker, CSV export and a configuration item viewer. Demo data: two aggregators, six resource types, 330 EC2 instances in three accounts.
 
 ## M14. Disk performance, phase 2 (B79)
 

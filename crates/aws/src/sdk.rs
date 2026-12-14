@@ -14,14 +14,16 @@ use core::domain::container::{
 use core::domain::database::{DbCluster, DbInstance};
 use core::domain::dns::{DnsRecord, HostedZone, ResolverEndpoint, ResolverRule, Route53Profile};
 use core::domain::fleet_inputs::{Ec2Instance, SsmInstance};
+use core::domain::inventory::{Aggregator, CountFilter, CountGroup, ResourceCount, ResourceKey};
 use core::domain::readiness::PingStatus;
 use core::domain::storage::{StorageChild, StorageFs};
 use core::domain::tunnel::TunnelDocument;
 use core::domain::validate::validate_node_id;
 use core::error::{AppError, ErrorKind};
 use core::ports::{
-    AwsApi, CommandInfo, CommandsPage, DocumentInfo, Identity, InvocationOutput, InvocationsPage,
-    ListCommandsRequest, Scope, SendCommandRequest, SsmPage, StartSessionRequest, StartedSession,
+    AwsApi, CommandInfo, CommandsPage, ConfigQueryPage, DocumentInfo, Identity, InvocationOutput,
+    InvocationsPage, ListCommandsRequest, Scope, SendCommandRequest, SsmPage, StartSessionRequest,
+    StartedSession,
 };
 use core::secret::Secret;
 use std::collections::BTreeMap;
@@ -117,6 +119,42 @@ fn ping(status: Option<&aws_sdk_ssm::types::PingStatus>) -> PingStatus {
 }
 
 impl AwsApi for SdkAws {
+    async fn describe_config_aggregators(
+        &self,
+        s: &Scope<'_>,
+    ) -> Result<Vec<Aggregator>, AppError> {
+        self.do_describe_config_aggregators(s).await
+    }
+    async fn aggregate_resource_counts(
+        &self,
+        s: &Scope<'_>,
+        aggregator: &str,
+        group: CountGroup,
+        filter: &CountFilter,
+    ) -> Result<Vec<ResourceCount>, AppError> {
+        self.do_aggregate_resource_counts(s, aggregator, group, filter)
+            .await
+    }
+    async fn select_aggregate_resource_config(
+        &self,
+        s: &Scope<'_>,
+        aggregator: &str,
+        query: &str,
+        limit: u32,
+        next_token: Option<&str>,
+    ) -> Result<ConfigQueryPage, AppError> {
+        self.do_select_aggregate_resource_config(s, aggregator, query, limit, next_token)
+            .await
+    }
+    async fn get_aggregate_resource_config(
+        &self,
+        s: &Scope<'_>,
+        aggregator: &str,
+        key: &ResourceKey,
+    ) -> Result<serde_json::Value, AppError> {
+        self.do_get_aggregate_resource_config(s, aggregator, key)
+            .await
+    }
     async fn list_ecs_clusters(&self, s: &Scope<'_>) -> Result<Vec<EcsCluster>, AppError> {
         self.do_list_ecs_clusters(s).await
     }

@@ -13,6 +13,10 @@ use crate::dto::{
     PreflightDto, ProfileListDto, SettingsDto, SettingsInput, SigninProgressEvent, TunnelRequest,
 };
 use crate::exec_dto::{CommandRunDto, ExecModeDto, OutputDto, PlanDto, PlanRequest};
+use crate::inventory_dto::{
+    InventoryAggregatorListDto, InventoryCountListDto, InventoryItemDto, InventoryListingDto,
+    InventoryRunRequest,
+};
 use crate::state::AppState;
 use crate::storage_dto::{StorageDetailDto, StorageListDto};
 use std::sync::Arc;
@@ -273,6 +277,65 @@ pub async fn get_dns_zone_detail(
 #[tauri::command(rename_all = "snake_case")]
 pub async fn list_dns_regional(state: S<'_>) -> R<DnsRegionalDto> {
     state.list_dns_regional().await
+}
+
+/// Inspect class: resolve the inventory context (the AWS Config aggregator account).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn inventory_select_context(
+    state: S<'_>,
+    profile: String,
+    region: String,
+) -> R<ContextDto> {
+    state.inventory_select_context(&profile, &region).await
+}
+
+/// Inspect class: Config `DescribeConfigurationAggregators`.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn inventory_list_aggregators(state: S<'_>) -> R<InventoryAggregatorListDto> {
+    state.inventory_list_aggregators().await
+}
+
+/// Inspect class: Config `GetAggregateDiscoveredResourceCounts`.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn inventory_counts(
+    state: S<'_>,
+    aggregator: String,
+    group_by: String,
+    resource_type: Option<String>,
+    account_id: Option<String>,
+) -> R<InventoryCountListDto> {
+    state
+        .inventory_counts(
+            &aggregator,
+            &group_by,
+            resource_type.as_deref(),
+            account_id.as_deref(),
+        )
+        .await
+}
+
+/// Inspect class: Config `SelectAggregateResourceConfig`, query built by the backend.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn inventory_run(state: S<'_>, request: InventoryRunRequest) -> R<InventoryListingDto> {
+    state.inventory_run(&request).await
+}
+
+/// Inspect class: next page of the current inventory listing.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn inventory_more(state: S<'_>, fields: Vec<String>) -> R<InventoryListingDto> {
+    state.inventory_more(&fields).await
+}
+
+/// Local: the loaded inventory rows with other columns. No AWS call.
+#[tauri::command(rename_all = "snake_case")]
+pub fn inventory_view(state: S<'_>, fields: Vec<String>) -> R<InventoryListingDto> {
+    state.inventory_view(&fields)
+}
+
+/// Inspect class: Config `GetAggregateResourceConfig` for one loaded row.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn inventory_get_item(state: S<'_>, index: u32) -> R<InventoryItemDto> {
+    state.inventory_get_item(index).await
 }
 
 /// Inspect class: ECS `ListClusters` and `DescribeClusters` of the context region.

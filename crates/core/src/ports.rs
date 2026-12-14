@@ -9,6 +9,7 @@ use crate::domain::database::{DbCluster, DbInstance};
 use crate::domain::disk::Volume;
 use crate::domain::dns::{DnsRecord, HostedZone, ResolverEndpoint, ResolverRule, Route53Profile};
 use crate::domain::fleet_inputs::{Ec2Instance, SsmInstance};
+use crate::domain::inventory::{Aggregator, CountFilter, CountGroup, ResourceCount, ResourceKey};
 use crate::domain::preflight::Tool;
 use crate::domain::region::Region;
 use crate::domain::storage::{StorageChild, StorageFs};
@@ -237,6 +238,13 @@ pub struct InvocationOutput {
     pub stderr: String,
     pub response_code: Option<i32>,
 }
+/// One page of `SelectAggregateResourceConfig`: each result is one JSON object as text.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ConfigQueryPage {
+    pub results: Vec<String>,
+    pub next_token: Option<String>,
+}
+
 /// AWS operations: reads (M2), the two session calls (M3) and Run Command (M8). `StartSession`,
 /// `TerminateSession`, `SendCommand` and `CancelCommand` are never retried.
 pub trait AwsApi: Send + Sync {
@@ -445,6 +453,35 @@ pub trait AwsApi: Send + Sync {
         scope: &Scope<'_>,
         name: &str,
     ) -> impl Future<Output = Result<(), AppError>> + Send;
+    /// Config `DescribeConfigurationAggregators`, all pages (Inventory, ADR-0017). Read client.
+    fn describe_config_aggregators(
+        &self,
+        scope: &Scope<'_>,
+    ) -> impl Future<Output = Result<Vec<Aggregator>, AppError>> + Send;
+    /// Config `GetAggregateDiscoveredResourceCounts` grouped by `group`, all pages.
+    fn aggregate_resource_counts(
+        &self,
+        scope: &Scope<'_>,
+        aggregator: &str,
+        group: CountGroup,
+        filter: &CountFilter,
+    ) -> impl Future<Output = Result<Vec<ResourceCount>, AppError>> + Send;
+    /// Config `SelectAggregateResourceConfig`, one page. `query` is built by `QuerySpec::sql`.
+    fn select_aggregate_resource_config(
+        &self,
+        scope: &Scope<'_>,
+        aggregator: &str,
+        query: &str,
+        limit: u32,
+        next_token: Option<&str>,
+    ) -> impl Future<Output = Result<ConfigQueryPage, AppError>> + Send;
+    /// Config `GetAggregateResourceConfig`: the full configuration item as a JSON object.
+    fn get_aggregate_resource_config(
+        &self,
+        scope: &Scope<'_>,
+        aggregator: &str,
+        key: &ResourceKey,
+    ) -> impl Future<Output = Result<serde_json::Value, AppError>> + Send;
 }
 
 pub trait CredentialSource: Send + Sync {

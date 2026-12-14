@@ -8,6 +8,7 @@ import { Containers } from './components/Containers';
 import { Databases, type TunnelPrefill } from './components/Databases';
 import { DiskPerformance } from './components/DiskPerformance';
 import { Fleet } from './components/Fleet';
+import { Inventory } from './components/inventory/Inventory';
 import { Network } from './components/Network';
 import { Storage } from './components/Storage';
 import { MarkerNotice } from './components/MarkerNotice';
@@ -39,6 +40,7 @@ const AREAS: { area: string; tabs: { id: Tab; label: string }[] }[] = [
   { area: 'Storage', tabs: [{ id: 'storage', label: 'Storage' }] },
   { area: 'Network', tabs: [{ id: 'network', label: 'Network' }] },
   { area: 'Containers', tabs: [{ id: 'containers', label: 'Containers' }] },
+  { area: 'Inventory', tabs: [{ id: 'inventory', label: 'Inventory' }] },
   { area: 'Performance', tabs: [{ id: 'disks', label: 'Disk performance' }] },
 ];
 const BOTTOM_TABS: { id: Tab; label: string }[] = [
@@ -245,6 +247,10 @@ export default function App() {
               onDetail={api.getStorageDetail}
             />
           )}
+          {/* Kept mounted so its own context and loaded rows survive a screen change. */}
+          <div className="inv-host" hidden={s.tab !== 'inventory'}>
+            <Inventory profiles={s.profiles} api={api} />
+          </div>
           {s.tab === 'disks' && (
             <DiskPerformance
               key={s.context?.generation ?? 0}

@@ -77,6 +77,10 @@ The only backend entry points (MVP). Input validation is enforced in `app` befor
 | `get_settings`, `set_settings` | known keys only; unknown keys rejected | settings | Local |
 | `verify_audit` | none | chain status | Local |
 | `plan_connectivity_check` | `node_ids` as `plan_command`; `rows` 1 to 20 of `host` (ASCII name, IPv4 or IPv6 literal, 1 to 253 chars) and `port` (`u16`, 1 to 65535); the Run Command limits. No script, document or parameter field (ADR-0015) | the plan review model with the preset id, script hash and decoded rows | Inspect (plan only; the send is `execute_plan`) |
+| `inventory_select_context` | `profile` and `region` as `select_context`; resolves the separate inventory context (ADR-0017) | `Context` (display fields) | Inspect |
+| `inventory_list_aggregators`, `inventory_counts` | `aggregator` `[A-Za-z0-9_-]{1,256}`; `group_by` one of `resource_type`, `account_id`, `aws_region`; optional `resource_type` `AWS::<Service>::<Type>` and `account_id` 12 digits | aggregators, or counts per group | Inspect |
+| `inventory_run`, `inventory_more`, `inventory_view` | aggregator, resource type, optional account and region as above, row limit 100 to 20000, at most 30 fields `configuration.<key>[.<key>]`. No SQL: the backend builds the query. `inventory_view` makes no AWS call | loaded rows with projected columns, the query text, call count | Inspect |
+| `inventory_get_item` | `index` of a loaded row (u32) | the configuration item as redacted JSON text | Inspect |
 | `get_connectivity_result` | `run_id` of a connectivity run of this session, `node_id` a target of it | one result per row (OK, TIMEOUT, REFUSED, UNREACHABLE, NO_RESULT, UNKNOWN), the node status, the raw output as redacted text | Inspect (one `GetCommandInvocation`) |
 
 Events to the UI: `context_changed`, `fleet_loaded`, `run_state_changed`, `terminal_data` (channel), `signin_progress`, `warning`. Event payloads contain no secret type by construction.
