@@ -7,6 +7,7 @@ use crate::compose::Runtime;
 use crate::connectivity_dto::{ConnectivityPlanRequest, ConnectivityResultDto};
 use crate::database_dto::DatabasesDto;
 use crate::disk_dto::{DashboardDto, DiskAnalysisDto, VolumeDto};
+use crate::dns_dto::{DnsRegionalDto, DnsZoneDetailDto, DnsZoneListDto};
 use crate::dto::{
     base64, AppErrorDto, AuditVerifyDto, ConfirmationPromptDto, ConfirmationRequiredDto,
     ContextDto, DiagnosisDto, FavouriteDto, FleetDto, OpenResultDto, PreflightDto, ProfileListDto,
@@ -104,6 +105,18 @@ fn check_instance_id(id: &str) -> ApiResult<()> {
     }
     validate_instance_id(id)?;
     Ok(())
+}
+/// Hosted zone IDs are 1 to 32 upper-case letters or digits.
+fn check_zone_id(id: &str) -> ApiResult<()> {
+    if (1..=32).contains(&id.len())
+        && id
+            .chars()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+    {
+        Ok(())
+    } else {
+        Err(bad("Invalid hosted zone ID"))
+    }
 }
 /// `fs-` plus 1 to 17 letters or digits (EFS and FSx share the prefix).
 fn check_fs_id(id: &str) -> ApiResult<()> {
@@ -258,6 +271,28 @@ where
     /// RDS instances and Aurora clusters of the context (Inspect): two list calls.
     pub async fn list_databases(&self) -> ApiResult<DatabasesDto> {
         Ok(DatabasesDto::from(&self.rt.databases.list().await?))
+    }
+
+    /// Route 53 hosted zones, public and private (Inspect, global service).
+    pub async fn list_dns_zones(&self) -> ApiResult<DnsZoneListDto> {
+        Ok(DnsZoneListDto::from(&self.rt.dns.zones().await?))
+    }
+
+    /// Associated VPCs and records of one hosted zone (Inspect).
+    pub async fn get_dns_zone_detail(
+        &self,
+        zone_id: &str,
+        private: bool,
+    ) -> ApiResult<DnsZoneDetailDto> {
+        check_zone_id(zone_id)?;
+        Ok(DnsZoneDetailDto::from(
+            &self.rt.dns.zone_detail(zone_id, private).await?,
+        ))
+    }
+
+    /// Route 53 Profiles, Resolver rules and endpoints of the context region (Inspect).
+    pub async fn list_dns_regional(&self) -> ApiResult<DnsRegionalDto> {
+        Ok(DnsRegionalDto::from(&self.rt.dns.regional().await?))
     }
 
     /// EFS and FSx file systems of the context (Inspect): two list calls.

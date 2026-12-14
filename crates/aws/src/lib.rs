@@ -5,12 +5,14 @@
 #![forbid(unsafe_code)]
 mod databases;
 mod disks;
+mod dns;
 mod errors;
 mod run_command;
 mod sdk;
 mod storage;
 pub use databases::DATABASE_ACTIONS;
 pub use disks::DISK_ACTIONS;
+pub use dns::DNS_ACTIONS;
 pub use errors::{classify, ErrorClass};
 pub use run_command::RUN_COMMAND_ACTIONS;
 pub use sdk::{SdkAws, ACTIONS_USED};

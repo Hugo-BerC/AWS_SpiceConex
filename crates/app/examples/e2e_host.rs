@@ -178,6 +178,16 @@ async fn dispatch(state: &AppState, cmd: &str, args: &Value) -> Reply {
                 .await?,
         ),
         "list_databases" => to_value(state.list_databases().await?),
+        "list_dns_zones" => to_value(state.list_dns_zones().await?),
+        "get_dns_zone_detail" => to_value(
+            state
+                .get_dns_zone_detail(
+                    &arg::<String>(args, "zone_id")?,
+                    arg::<bool>(args, "private")?,
+                )
+                .await?,
+        ),
+        "list_dns_regional" => to_value(state.list_dns_regional().await?),
         "list_storage" => to_value(state.list_storage().await?),
         "get_storage_detail" => to_value(
             state

@@ -3,6 +3,7 @@ pub mod audit;
 pub mod context;
 pub mod databases;
 pub mod disks;
+pub mod dns;
 pub mod fleet;
 pub mod preflight;
 pub mod remote_exec;

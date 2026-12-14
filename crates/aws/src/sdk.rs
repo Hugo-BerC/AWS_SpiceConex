@@ -9,6 +9,7 @@ use aws_smithy_types::timeout::TimeoutConfig;
 use aws_types::region::Region as SdkRegion;
 use aws_types::SdkConfig;
 use core::domain::database::{DbCluster, DbInstance};
+use core::domain::dns::{DnsRecord, HostedZone, ResolverEndpoint, ResolverRule, Route53Profile};
 use core::domain::fleet_inputs::{Ec2Instance, SsmInstance};
 use core::domain::readiness::PingStatus;
 use core::domain::storage::{StorageChild, StorageFs};
@@ -113,6 +114,40 @@ fn ping(status: Option<&aws_sdk_ssm::types::PingStatus>) -> PingStatus {
 }
 
 impl AwsApi for SdkAws {
+    async fn list_hosted_zones(&self, s: &Scope<'_>) -> Result<Vec<HostedZone>, AppError> {
+        self.do_list_hosted_zones(s).await
+    }
+
+    async fn get_hosted_zone_vpcs(
+        &self,
+        s: &Scope<'_>,
+        zone_id: &str,
+    ) -> Result<Vec<String>, AppError> {
+        self.do_get_hosted_zone_vpcs(s, zone_id).await
+    }
+
+    async fn list_record_sets(
+        &self,
+        s: &Scope<'_>,
+        zone_id: &str,
+    ) -> Result<Vec<DnsRecord>, AppError> {
+        self.do_list_record_sets(s, zone_id).await
+    }
+
+    async fn list_route53_profiles(&self, s: &Scope<'_>) -> Result<Vec<Route53Profile>, AppError> {
+        self.do_list_route53_profiles(s).await
+    }
+
+    async fn list_resolver_rules(&self, s: &Scope<'_>) -> Result<Vec<ResolverRule>, AppError> {
+        self.do_list_resolver_rules(s).await
+    }
+
+    async fn list_resolver_endpoints(
+        &self,
+        s: &Scope<'_>,
+    ) -> Result<Vec<ResolverEndpoint>, AppError> {
+        self.do_list_resolver_endpoints(s).await
+    }
     async fn describe_efs_file_systems(&self, s: &Scope<'_>) -> Result<Vec<StorageFs>, AppError> {
         self.do_describe_efs_file_systems(s).await
     }

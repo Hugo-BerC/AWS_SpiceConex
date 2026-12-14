@@ -2,6 +2,7 @@ use super::lock;
 use crate::domain::context::GenerationGate;
 use crate::domain::database::{ClusterMember, DbCluster, DbInstance};
 use crate::domain::disk::Volume;
+use crate::domain::dns::{DnsRecord, HostedZone, ResolverEndpoint, ResolverRule, Route53Profile};
 use crate::domain::fleet_inputs::{Ec2Instance, SsmInstance};
 use crate::domain::readiness::PingStatus;
 use crate::domain::storage::{StorageChild, StorageFs, StorageService};
@@ -329,6 +330,183 @@ fn demo_child(kind: &str, id: &str, name: &str, details: &[&str]) -> StorageChil
     }
 }
 
+/// Route 53 state of `FakeAws` (M12): scripted zones, records and regional lists, error injection
+/// keyed by IAM action name.
+#[derive(Default)]
+struct DnsState {
+    zones: Vec<HostedZone>,
+    records: Vec<DnsRecord>,
+    profiles: Vec<Route53Profile>,
+    rules: Vec<ResolverRule>,
+    endpoints: Vec<ResolverEndpoint>,
+    errors: Vec<(String, AppError)>,
+}
+
+impl DnsState {
+    fn fail(&self, action: &str) -> Option<AppError> {
+        self.errors
+            .iter()
+            .find(|(a, _)| a == action)
+            .map(|(_, e)| e.clone())
+    }
+}
+
+fn demo_zone(id: &str, name: &str, private: bool, count: u64, comment: &str) -> HostedZone {
+    HostedZone {
+        id: id.to_owned(),
+        name: name.to_owned(),
+        private,
+        record_count: Some(count),
+        comment: Some(comment.to_owned()),
+        linked_service: None,
+    }
+}
+
+fn demo_record(name: &str, rtype: &str, ttl: Option<u32>, values: &[&str]) -> DnsRecord {
+    DnsRecord {
+        name: name.to_owned(),
+        rtype: rtype.to_owned(),
+        ttl,
+        values: values.iter().map(|v| (*v).to_owned()).collect(),
+        ..DnsRecord::default()
+    }
+}
+
+fn demo_dns() -> DnsState {
+    let zones = vec![
+        demo_zone(
+            "Z0DEMOPRIVATE01",
+            "corp.example.test.",
+            true,
+            9,
+            "Internal names",
+        ),
+        demo_zone("Z0DEMOPRIVATE02", "db.example.test.", true, 3, "Databases"),
+        demo_zone("Z0DEMOPUBLIC001", "example.test.", false, 5, "Public site"),
+    ];
+    let mut alias = demo_record("app.corp.example.test.", "A", None, &[]);
+    alias.alias_target = Some("demo-alb-1.eu-west-1.elb.example.test. (Z0DEMOALB00001)".to_owned());
+    let mut weighted = demo_record("web.corp.example.test.", "A", Some(60), &["10.0.1.10"]);
+    weighted.routing = Some("Weighted: 70".to_owned());
+    weighted.set_identifier = Some("blue".to_owned());
+    let mut latency = demo_record("api.corp.example.test.", "A", Some(60), &["10.0.2.10"]);
+    latency.routing = Some("Latency: eu-west-1".to_owned());
+    latency.set_identifier = Some("ireland".to_owned());
+    let mut failover = demo_record("ha.corp.example.test.", "A", Some(30), &["10.0.3.10"]);
+    failover.routing = Some("Failover: PRIMARY".to_owned());
+    failover.set_identifier = Some("primary".to_owned());
+    let mut geo = demo_record("geo.corp.example.test.", "A", Some(300), &["10.0.4.10"]);
+    geo.routing = Some("Geolocation: ES".to_owned());
+    geo.set_identifier = Some("spain".to_owned());
+    let mut multi = demo_record("mv.corp.example.test.", "A", Some(60), &["10.0.5.10"]);
+    multi.routing = Some("Multivalue answer".to_owned());
+    multi.set_identifier = Some("one".to_owned());
+    let records = vec![
+        demo_record(
+            "corp.example.test.",
+            "NS",
+            Some(172_800),
+            &["ns-1.example.test.", "ns-2.example.test."],
+        ),
+        demo_record(
+            "corp.example.test.",
+            "SOA",
+            Some(900),
+            &["ns-1.example.test. hostmaster.example.test. 1 7200 900 1209600 86400"],
+        ),
+        alias,
+        weighted,
+        latency,
+        failover,
+        geo,
+        multi,
+        demo_record(
+            "db.corp.example.test.",
+            "CNAME",
+            Some(300),
+            &["db1.example.test."],
+        ),
+        demo_record(
+            "mail.corp.example.test.",
+            "MX",
+            Some(300),
+            &["10 mx1.example.test."],
+        ),
+        demo_record("corp.example.test.", "TXT", Some(300), &["\"v=spf1 -all\""]),
+    ];
+    let profile = Route53Profile {
+        id: "rp-0demo00000000001".to_owned(),
+        name: "shared-dns".to_owned(),
+        status: "COMPLETE".to_owned(),
+        share_status: Some("NOT_SHARED".to_owned()),
+        owner_id: Some("123456789012".to_owned()),
+        vpcs: vec!["vpc-0demo0000000000a".to_owned()],
+        resources: vec![
+            "Private hosted zone: corp.example.test. (Z0DEMOPRIVATE01)".to_owned(),
+            "Resolver rule: forward-corp (rslvr-rr-0demo000000001)".to_owned(),
+            "DNS Firewall rule group: block-bad (rslvr-frg-0demo0000001)".to_owned(),
+        ],
+    };
+    let forward = ResolverRule {
+        id: "rslvr-rr-0demo000000001".to_owned(),
+        name: Some("forward-corp".to_owned()),
+        domain: "onprem.example.test.".to_owned(),
+        rule_type: "FORWARD".to_owned(),
+        targets: vec!["192.0.2.10:53".to_owned(), "192.0.2.11:53".to_owned()],
+        endpoint_id: Some("rslvr-out-0demo000000001".to_owned()),
+        owner_id: Some("123456789012".to_owned()),
+        share_status: Some("NOT_SHARED".to_owned()),
+        vpcs: vec!["vpc-0demo0000000000a".to_owned()],
+    };
+    let system = ResolverRule {
+        id: "rslvr-autodefined-rr-internet".to_owned(),
+        name: Some("Internet Resolver".to_owned()),
+        domain: ".".to_owned(),
+        rule_type: "RECURSIVE".to_owned(),
+        owner_id: Some("Route 53 Resolver".to_owned()),
+        share_status: Some("NOT_SHARED".to_owned()),
+        vpcs: vec!["vpc-0demo0000000000a".to_owned()],
+        ..ResolverRule::default()
+    };
+    let sys_rule = ResolverRule {
+        id: "rslvr-autodefined-rr-demo".to_owned(),
+        name: Some("Local VPC names".to_owned()),
+        domain: "compute.internal".to_owned(),
+        rule_type: "SYSTEM".to_owned(),
+        owner_id: Some("Route 53 Resolver".to_owned()),
+        share_status: Some("NOT_SHARED".to_owned()),
+        ..ResolverRule::default()
+    };
+    let endpoints = vec![
+        ResolverEndpoint {
+            id: "rslvr-out-0demo000000001".to_owned(),
+            name: Some("outbound-corp".to_owned()),
+            direction: "OUTBOUND".to_owned(),
+            status: "OPERATIONAL".to_owned(),
+            vpc_id: Some("vpc-0demo0000000000a".to_owned()),
+            ips: vec![
+                "10.0.1.50 (subnet-0demo000000000a1)".to_owned(),
+                "10.0.2.50 (subnet-0demo000000000a2)".to_owned(),
+            ],
+        },
+        ResolverEndpoint {
+            id: "rslvr-in-0demo0000000001".to_owned(),
+            name: Some("inbound-corp".to_owned()),
+            direction: "INBOUND".to_owned(),
+            status: "OPERATIONAL".to_owned(),
+            vpc_id: Some("vpc-0demo0000000000a".to_owned()),
+            ips: vec!["10.0.1.60 (subnet-0demo000000000a1)".to_owned()],
+        },
+    ];
+    DnsState {
+        zones,
+        records,
+        profiles: vec![profile],
+        rules: vec![forward, system, sys_rule],
+        endpoints,
+        errors: Vec::new(),
+    }
+}
 fn demo_storage() -> StorageState {
     let mut efs = demo_fs(
         StorageService::Efs,
@@ -479,6 +657,7 @@ pub struct FakeAws {
     disks: Mutex<DiskState>,
     dbs: Mutex<DbState>,
     storage: Mutex<StorageState>,
+    dns: Mutex<DnsState>,
     ssm_override: Mutex<Option<Vec<Vec<SsmInstance>>>>,
     log: Mutex<Vec<&'static str>>,
 }
@@ -523,6 +702,7 @@ impl FakeAws {
             disks: Mutex::new(DiskState::default()),
             dbs: Mutex::new(DbState::default()),
             storage: Mutex::new(StorageState::default()),
+            dns: Mutex::new(DnsState::default()),
             log: Mutex::new(Vec::new()),
             ssm_override: Mutex::new(None),
         }
@@ -580,6 +760,7 @@ impl FakeAws {
         aws.ec2_instances = ec2;
         lock(&aws.disks).demo_volumes = true;
         *lock(&aws.storage) = demo_storage();
+        *lock(&aws.dns) = demo_dns();
         {
             let (instances, clusters) = demo_databases();
             let mut g = lock(&aws.dbs);
@@ -703,6 +884,35 @@ impl FakeAws {
         *lock(&self.ssm_override) = Some(pages);
     }
 
+    /// Script the file systems and detail children the fake returns.
+    /// Script the hosted zones and the records every zone returns.
+    pub fn set_dns(&self, zones: Vec<HostedZone>, records: Vec<DnsRecord>) {
+        let mut g = lock(&self.dns);
+        g.zones = zones;
+        g.records = records;
+    }
+
+    /// Script the regional Route 53 lists.
+    pub fn set_dns_regional(
+        &self,
+        profiles: Vec<Route53Profile>,
+        rules: Vec<ResolverRule>,
+        endpoints: Vec<ResolverEndpoint>,
+    ) {
+        let mut g = lock(&self.dns);
+        g.profiles = profiles;
+        g.rules = rules;
+        g.endpoints = endpoints;
+    }
+
+    /// Make the Route 53 call of one IAM action fail; `None` clears it.
+    pub fn set_dns_error(&self, action: &str, err: Option<AppError>) {
+        let mut g = lock(&self.dns);
+        g.errors.retain(|(a, _)| a != action);
+        if let Some(e) = err {
+            g.errors.push((action.to_owned(), e));
+        }
+    }
     /// Script the file systems and detail children the fake returns.
     pub fn set_storage(
         &self,
@@ -1200,6 +1410,60 @@ impl AwsApi for FakeAws {
         g.instances_error
             .clone()
             .map_or_else(|| Ok(g.instances.clone()), Err)
+    }
+    async fn list_hosted_zones(&self, _s: &Scope<'_>) -> Result<Vec<HostedZone>, AppError> {
+        self.note("list_hosted_zones");
+        let g = lock(&self.dns);
+        g.fail("route53:ListHostedZones")
+            .map_or_else(|| Ok(g.zones.clone()), Err)
+    }
+
+    async fn get_hosted_zone_vpcs(
+        &self,
+        _s: &Scope<'_>,
+        _zone_id: &str,
+    ) -> Result<Vec<String>, AppError> {
+        self.note("get_hosted_zone_vpcs");
+        let g = lock(&self.dns);
+        g.fail("route53:GetHostedZone").map_or_else(
+            || Ok(vec!["vpc-0demo0000000000a (eu-west-1)".to_owned()]),
+            Err,
+        )
+    }
+
+    async fn list_record_sets(
+        &self,
+        _s: &Scope<'_>,
+        _zone_id: &str,
+    ) -> Result<Vec<DnsRecord>, AppError> {
+        self.note("list_record_sets");
+        let g = lock(&self.dns);
+        g.fail("route53:ListResourceRecordSets")
+            .map_or_else(|| Ok(g.records.clone()), Err)
+    }
+
+    async fn list_route53_profiles(&self, _s: &Scope<'_>) -> Result<Vec<Route53Profile>, AppError> {
+        self.note("list_route53_profiles");
+        let g = lock(&self.dns);
+        g.fail("route53profiles:ListProfiles")
+            .map_or_else(|| Ok(g.profiles.clone()), Err)
+    }
+
+    async fn list_resolver_rules(&self, _s: &Scope<'_>) -> Result<Vec<ResolverRule>, AppError> {
+        self.note("list_resolver_rules");
+        let g = lock(&self.dns);
+        g.fail("route53resolver:ListResolverRules")
+            .map_or_else(|| Ok(g.rules.clone()), Err)
+    }
+
+    async fn list_resolver_endpoints(
+        &self,
+        _s: &Scope<'_>,
+    ) -> Result<Vec<ResolverEndpoint>, AppError> {
+        self.note("list_resolver_endpoints");
+        let g = lock(&self.dns);
+        g.fail("route53resolver:ListResolverEndpoints")
+            .map_or_else(|| Ok(g.endpoints.clone()), Err)
     }
     async fn describe_efs_file_systems(&self, _s: &Scope<'_>) -> Result<Vec<StorageFs>, AppError> {
         self.note("describe_efs_file_systems");

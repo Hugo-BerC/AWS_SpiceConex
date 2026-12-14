@@ -39,7 +39,10 @@
     "allow-import-disk-csv",
     "allow-list-databases",
     "allow-list-storage",
-    "allow-get-storage-detail"
+    "allow-get-storage-detail",
+    "allow-list-dns-zones",
+    "allow-get-dns-zone-detail",
+    "allow-list-dns-regional"
   ]
 }
 
