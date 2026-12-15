@@ -3,6 +3,7 @@ mod audit;
 mod automation;
 mod aws;
 mod clock;
+mod config;
 mod containers;
 mod credentials;
 mod inventory;
@@ -20,6 +21,7 @@ pub use aws::{
     DIAGNOSTIC_SCENARIO_NAMES,
 };
 pub use clock::FakeClock;
+pub use config::{ConfigCall, FakeConfigFile, FakeOrganizations, DEMO_ORG_ACCOUNTS};
 pub use credentials::{
     FakeCredentials, CANARY_ACCESS_KEY_ID, CANARY_SECRET_KEY, CANARY_SESSION_TOKEN,
 };

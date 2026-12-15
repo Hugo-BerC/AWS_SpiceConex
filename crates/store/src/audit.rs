@@ -281,6 +281,7 @@ mod tests {
             local_port: None,
             remote_host: None,
             exec: None,
+            config: None,
         }
     }
 

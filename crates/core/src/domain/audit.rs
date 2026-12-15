@@ -25,6 +25,8 @@ pub enum AuditAction {
     ExecutionFinished,
     DashboardCreate,
     DashboardDelete,
+    /// Profiles written to the AWS CLI config file by Create config file (ADR-0019).
+    ConfigWritten,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -76,6 +78,22 @@ pub struct AuditEntry {
     /// text, parameter values or output. Absent for every other action.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exec: Option<ExecAudit>,
+    /// Create config file detail (ADR-0019). Absent for every other action, so older records
+    /// keep their hash.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub config: Option<ConfigAudit>,
+}
+
+/// Allow-listed detail of a `config_written` record: no URL path, no values other than these.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConfigAudit {
+    /// Number of profiles written (the names are the record's targets).
+    pub profile_count: u32,
+    /// Backup copy made before the write, when a config file existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backup_path: Option<String>,
+    /// Host of the SSO start URL.
+    pub sso_host: String,
 }
 
 /// Allow-listed Run Command detail of an audit entry (docs/11 section 6.5).
@@ -187,6 +205,7 @@ mod tests {
             local_port: None,
             remote_host: None,
             exec: None,
+            config: None,
         }
     }
 

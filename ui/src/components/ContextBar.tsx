@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import { usePreselectRegion } from './usePreselectRegion';
 import type { ContextDto } from '../generated/ContextDto';
 import type { ProfileDto } from '../generated/ProfileDto';
 import type { ProfileListDto } from '../generated/ProfileListDto';
@@ -18,6 +19,11 @@ interface Props {
   onSelect: (profile: string, region: string) => void;
   onSignIn: (profile: string) => void;
   onCancelSignIn: () => void;
+  /** The profile's configured region, `null` when it has none. When given, choosing a profile
+   * preselects that region (eu-west-1 when unset); the user can still change it. */
+  loadRegion?: (profile: string) => Promise<string | null>;
+  /** Opens the Create config file dialog. */
+  onCreateConfig?: () => void;
 }
 
 /** Always visible. Shows the full account ID and, for production, text plus a border pattern. */
@@ -30,11 +36,15 @@ export function ContextBar({
   onSelect,
   onSignIn,
   onCancelSignIn,
+  loadRegion,
+  onCreateConfig,
 }: Props) {
   const [profile, setProfile] = useState('');
-  // The bar stays mounted for the whole app session, so the last chosen Region is kept.
+  // The bar stays mounted for the whole app session. A profile with its own region preselects
+  // it when the profile is chosen; otherwise the last chosen Region is kept.
   const [region, setRegion] = useState(DEFAULT_REGION);
   const chosen = profile !== '' ? profile : (profiles[0]?.name ?? '');
+  usePreselectRegion(chosen, loadRegion, setRegion);
   const profileOptions = useMemo(
     () => profiles.map((p) => ({ value: p.name, label: p.name })),
     [profiles],
@@ -108,6 +118,11 @@ export function ContextBar({
         ) : (
           <button type="button" disabled={chosen === ''} onClick={() => onSignIn(chosen)}>
             Sign in
+          </button>
+        )}
+        {onCreateConfig !== undefined && (
+          <button type="button" onClick={onCreateConfig}>
+            Create config file
           </button>
         )}
         {notice}

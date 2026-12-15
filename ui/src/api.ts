@@ -12,6 +12,10 @@ import type { AutomationPlanDto } from './generated/AutomationPlanDto';
 import type { AutomationPlanRequest } from './generated/AutomationPlanRequest';
 import type { AutomationStartDto } from './generated/AutomationStartDto';
 import type { CommandRunDto } from './generated/CommandRunDto';
+import type { ConfigDiscoverDto } from './generated/ConfigDiscoverDto';
+import type { ConfigPreviewDto } from './generated/ConfigPreviewDto';
+import type { ConfigSetupInput } from './generated/ConfigSetupInput';
+import type { ConfigWriteDto } from './generated/ConfigWriteDto';
 import type { ConnectivityPlanRequest } from './generated/ConnectivityPlanRequest';
 import type { ConnectivityResultDto } from './generated/ConnectivityResultDto';
 import type { ContextDto } from './generated/ContextDto';
@@ -160,6 +164,16 @@ export const api = {
     invoke<AutomationExecutionListDto>('automation_list_executions', { request }),
   automationStop: (executionId: string) =>
     invoke<AutomationExecutionDto>('automation_stop', { execution_id: executionId }),
+  // The profile's configured region (aws configure get region), null when unset.
+  profileRegion: (profile: string) => invoke<string | null>('profile_region', { profile }),
+  // Create config file (ADR-0019). Discover signs in to the Organizations account and lists the
+  // accounts, or takes the pasted list. Write backs up the config and runs aws configure set.
+  configDiscover: (input: ConfigSetupInput, manualAccounts: string | null) =>
+    invoke<ConfigDiscoverDto>('config_discover', { input, manual_accounts: manualAccounts }),
+  configPreview: (input: ConfigSetupInput, includeInactive: boolean) =>
+    invoke<ConfigPreviewDto>('config_preview', { input, include_inactive: includeInactive }),
+  configWrite: (names: string[]) => invoke<ConfigWriteDto>('config_write', { names }),
+  configCancel: () => invoke<boolean>('config_cancel'),
 } as const;
 
 /** Normalise whatever `invoke` rejected with into the error display type. */

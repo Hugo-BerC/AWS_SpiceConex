@@ -29,8 +29,11 @@ impl ExportCredentialsSource {
     pub fn new(config: AwsCliConfig) -> Self {
         Self { config }
     }
+    pub(crate) fn cli_config(&self) -> &AwsCliConfig {
+        &self.config
+    }
 
-    fn command(&self, cli_args: &[&str]) -> Result<Command, AppError> {
+    pub(crate) fn command(&self, cli_args: &[&str]) -> Result<Command, AppError> {
         let program = self.config.program_path().ok_or_else(|| {
             AppError::credential_error(
                 "AWS CLI not found. Install AWS CLI v2 or set its path in settings.",
@@ -48,7 +51,7 @@ impl ExportCredentialsSource {
     }
 
     /// Run a command to completion with a timeout, killing the child on cancel, timeout or drop.
-    async fn capture(
+    pub(crate) async fn capture(
         &self,
         mut cmd: Command,
         limit: Duration,
@@ -272,6 +275,9 @@ impl CredentialSource for ExportCredentialsSource {
 
     async fn profile_report(&self) -> Result<ProfileReport, AppError> {
         self.read_report().await
+    }
+    async fn profile_region(&self, profile: &str) -> Option<String> {
+        self.config_value("region", profile).await
     }
 
     async fn resolve(

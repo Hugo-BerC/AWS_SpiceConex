@@ -5,6 +5,7 @@ use crate::automation_dto::{
     AutomationDocDto, AutomationDocListDto, AutomationExecutionDto, AutomationExecutionListDto,
     AutomationListRequest, AutomationPlanDto, AutomationPlanRequest, AutomationStartDto,
 };
+use crate::config_dto::{ConfigDiscoverDto, ConfigPreviewDto, ConfigSetupInput, ConfigWriteDto};
 use crate::connectivity_dto::{ConnectivityPlanRequest, ConnectivityResultDto};
 use crate::container_dto::{
     EcsClusterListDto, EcsServiceListDto, EcsTaskListDto, EksClusterListDto, EksDetailDto,
@@ -422,4 +423,41 @@ pub async fn automation_list_executions(
 #[tauri::command(rename_all = "snake_case")]
 pub async fn automation_stop(state: S<'_>, execution_id: String) -> R<AutomationExecutionDto> {
     state.automation_stop(&execution_id).await
+}
+/// Local: the profile's configured region (`aws configure get region`), for the Region dropdown.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn profile_region(state: S<'_>, profile: String) -> R<Option<String>> {
+    state.profile_region(&profile).await
+}
+/// Create config file (ADR-0019): sign in to the Organizations account and run `ListAccounts`,
+/// or take the pasted `manual_accounts` list (no AWS call).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn config_discover(
+    state: S<'_>,
+    input: ConfigSetupInput,
+    manual_accounts: Option<String>,
+) -> R<ConfigDiscoverDto> {
+    state
+        .config_discover(&input, manual_accounts.as_deref())
+        .await
+}
+/// Create config file: the profiles to create or update, with their diff. Reads only.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn config_preview(
+    state: S<'_>,
+    input: ConfigSetupInput,
+    include_inactive: bool,
+) -> R<ConfigPreviewDto> {
+    state.config_preview(&input, include_inactive).await
+}
+/// Create config file: back up the AWS config file and write the selected profiles of the last
+/// preview through `aws configure set`. Audited.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn config_write(state: S<'_>, names: Vec<String>) -> R<ConfigWriteDto> {
+    state.config_write(&names).await
+}
+/// Create config file: cancel the running sign-in or listing.
+#[tauri::command(rename_all = "snake_case")]
+pub fn config_cancel(state: S<'_>) -> R<bool> {
+    state.config_cancel()
 }
