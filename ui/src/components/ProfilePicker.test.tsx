@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ContextBar } from './ContextBar';
+import { discoverySummary } from './ProfileDiscovery';
 import { Inventory, type InventoryApi } from './inventory/Inventory';
 import type { ProfileDto } from '../generated/ProfileDto';
 
@@ -24,6 +25,28 @@ const props = {
   onCancelSignIn: () => {},
 };
 
+describe('profile discovery note', () => {
+  it('names the config file the CLI read when it listed only default', () => {
+    const text = discoverySummary({
+      profiles: [{ name: 'default', kind: 'sso' }],
+      source_path: '/Users/test/.aws/config',
+      file_state: 'builtin',
+      skipped: [],
+    });
+    expect(text).toContain('only "default"');
+    expect(text).toContain('/Users/test/.aws/config');
+  });
+  it('says nothing when the CLI listed many profiles', () => {
+    expect(
+      discoverySummary({
+        profiles,
+        source_path: '/Users/test/.aws/config',
+        file_state: 'builtin',
+        skipped: [],
+      }),
+    ).toBeNull();
+  });
+});
 describe('profile picker', () => {
   it('lists exactly the profile names, one option each, with no kind or account text in the label', async () => {
     render(<ContextBar {...props} />);
@@ -45,6 +68,18 @@ describe('profile picker', () => {
     expect(box).toHaveValue(profiles[5]?.name);
     expect(screen.getByTestId('profile-detail')).toHaveTextContent('AWSReadOnlyAccess');
     expect(screen.getByRole('button', { name: 'Copy name' })).toBeInTheDocument();
+  });
+  it('shows every profile when reopened with a profile already chosen, by chevron and by click', async () => {
+    render(<ContextBar {...props} />);
+    const box = screen.getByRole('combobox', { name: 'Profile' });
+    await userEvent.click(box);
+    await userEvent.click(screen.getAllByRole('option')[5] as HTMLElement);
+    expect(box).toHaveValue(profiles[5]?.name);
+    await userEvent.click(screen.getByRole('button', { name: 'Show all: Profile' }));
+    expect(screen.getAllByRole('option')).toHaveLength(profiles.length);
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(box);
+    expect(screen.getAllByRole('option')).toHaveLength(profiles.length);
   });
   it('moves with the arrow keys, chooses with Enter and closes with Escape', async () => {
     const onSelect = vi.fn();

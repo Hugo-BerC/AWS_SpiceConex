@@ -341,6 +341,11 @@ fn aws_list_mode(args: &[String]) -> ExitCode {
     };
     let rest = &args[1..];
     if rest.iter().any(|a| a == "list-profiles") {
+        // STUB_LIST_FAIL=<stderr>: the listing fails with exit 255 and that stderr.
+        if let Ok(text) = std::env::var("STUB_LIST_FAIL") {
+            err(&text);
+            return ExitCode::from(255);
+        }
         for line in text.lines().filter(|l| !l.contains('|')) {
             out(line);
         }
