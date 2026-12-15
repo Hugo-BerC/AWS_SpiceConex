@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { AutomationDocDto } from '../../generated/AutomationDocDto';
 import type { AutomationParamSpecDto } from '../../generated/AutomationParamSpecDto';
 import type { FleetDto } from '../../generated/FleetDto';
-import { InstanceNames } from '../commands/NodePicker';
+import { baseReason, InstanceNames, nodeLabel, useLogPicker } from '../commands/NodePicker';
 import {
   addInstance,
   ASSUME_ROLE,
@@ -26,6 +26,7 @@ interface Props {
 }
 
 const MAX_PICK = 500;
+const noRule = () => null;
 
 function FleetPick({
   param,
@@ -41,14 +42,15 @@ function FleetPick({
   const [pick, setPick] = useState('');
   const [filter, setFilter] = useState('');
   const f = filter.trim().toLowerCase();
+  useLogPicker('automation', fleet, noRule);
+  // Every instance of the fleet: an Automation runbook may act on an instance SSM does not manage
+  // (AWS-RestartEC2Instance), so nothing is hidden. The SSM state is shown next to the name.
   const nodes = (fleet?.rows ?? [])
     .filter(
-      (n) =>
-        n.managed &&
-        (f === '' || n.id.toLowerCase().includes(f) || (n.name ?? '').toLowerCase().includes(f)),
+      (n) => f === '' || n.id.toLowerCase().includes(f) || (n.name ?? '').toLowerCase().includes(f),
     )
     .slice(0, MAX_PICK);
-  if (fleet === null) return <p className="note">Load the fleet to pick instances from it.</p>;
+  if (fleet === null) return <p className="note">Loading the fleet of this context…</p>;
   return (
     <span className="auto-pick">
       <input
@@ -63,10 +65,12 @@ function FleetPick({
         value={pick}
         onChange={(e) => setPick(e.target.value)}
       >
-        <option value="">Pick from the loaded fleet</option>
+        <option value="">{`Pick from the fleet (${fleet.rows.length} instances)`}</option>
         {nodes.map((n) => (
           <option key={n.id} value={n.id}>
-            {n.name === null ? n.id : `${n.name} (${n.id})`}
+            {`${nodeLabel(n)}${n.platform !== null ? `, ${n.platform}` : ''}, ${
+              n.managed ? (n.readiness === 'Ready' ? 'Online' : n.readiness) : (baseReason(n) ?? '')
+            }`}
           </option>
         ))}
       </select>

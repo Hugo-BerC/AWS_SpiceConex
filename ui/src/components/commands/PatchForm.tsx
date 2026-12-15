@@ -79,6 +79,7 @@ export function PatchForm(p: Props) {
       </fieldset>
       <fieldset disabled={off}>
         <NodePicker
+          screen="patch"
           fleet={p.fleet}
           selected={p.values.selected}
           onChange={(selected) => set({ selected })}

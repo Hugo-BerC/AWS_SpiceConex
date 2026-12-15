@@ -101,10 +101,35 @@ describe('Automation instance picker', () => {
     expect(screen.getByText(`web-01 (${A})`, { selector: 'li' })).toBeInTheDocument();
     const search = screen.getByLabelText('Search instances for InstanceId');
     await userEvent.type(search, 'web-0');
-    expect(screen.getByRole('option', { name: `web-01 (${A})` })).toBeInTheDocument();
-    expect(screen.queryByRole('option', { name: `<b>db</b> (${B})` })).not.toBeInTheDocument();
+    // An option shows the name, the ID and the SSM state.
+    expect(
+      screen.getByRole('option', { name: /^web-01 \(i-0123456789abcdef0\), .*Online$/ }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /^<b>db<\/b>/ })).not.toBeInTheDocument();
     await userEvent.clear(search);
     await userEvent.type(search, 'abcdef1');
-    expect(screen.getByRole('option', { name: `<b>db</b> (${B})` })).toBeInTheDocument();
+    expect(
+      screen.getByRole('option', { name: /^<b>db<\/b> \(i-0123456789abcdef1\)/ }),
+    ).toBeInTheDocument();
+  });
+  it('lists instances SSM does not manage too, with the reason', () => {
+    render(
+      <ParamForm
+        doc={doc}
+        version="$DEFAULT"
+        values={{ InstanceId: '' }}
+        fleet={fleet(1, [node(A, { name: 'web-01', managed: false, readiness: 'NotReady' })])}
+        principal="arn:aws:sts::123456789012:assumed-role/Dev/alice"
+        disabledReason={null}
+        busy={false}
+        onVersion={vi.fn()}
+        onChange={vi.fn()}
+        onPlan={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('option', { name: /web-01 .*not managed by SSM/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole('option', { name: 'Pick from the fleet (1 instances)' }),
+    ).toBeInTheDocument();
   });
 });

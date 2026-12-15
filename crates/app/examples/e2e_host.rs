@@ -314,6 +314,13 @@ async fn dispatch(state: &AppState, cmd: &str, args: &Value) -> Reply {
                 .get_diagnostics(&arg::<String>(args, "profile")?)
                 .await?,
         ),
+        "log_picker" => to_value(state.log_picker(
+            &arg::<String>(args, "screen")?,
+            &arg::<String>(args, "origin")?,
+            arg::<u32>(args, "total")?,
+            arg::<u32>(args, "managed")?,
+            arg::<u32>(args, "selectable")?,
+        )?),
         "read_log" => to_value(state.read_log(arg::<u32>(args, "after")?)),
         "profile_region" => to_value(
             state

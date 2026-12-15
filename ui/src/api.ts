@@ -194,6 +194,14 @@ export const api = {
   // The profile's configured region (aws configure get region), null when unset.
   getDiagnostics: (profile: string) => invoke<DiagnosticsDto>('get_diagnostics', { profile }),
   readLog: (after: number) => invoke<LogDto>('read_log', { after }),
+  // A node picker reports its source and counts to the Log panel (fixed words and numbers).
+  logPicker: (
+    screen: string,
+    origin: 'fleet-store' | 'loaded-on-open' | 'empty',
+    total: number,
+    managed: number,
+    selectable: number,
+  ) => invoke<null>('log_picker', { screen, origin, total, managed, selectable }),
   profileRegion: (profile: string) => invoke<string | null>('profile_region', { profile }),
   // Create config file (ADR-0019). Discover signs in to the Organizations account and lists the
   // accounts, or takes the pasted list. Write backs up the config and runs aws configure set.

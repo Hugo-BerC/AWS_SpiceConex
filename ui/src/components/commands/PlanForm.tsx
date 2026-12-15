@@ -4,6 +4,7 @@ import type { FleetDto } from '../../generated/FleetDto';
 import type { PlanRequest } from '../../generated/PlanRequest';
 import { DeniedNotice } from '../DeniedNotice';
 import { byteLength, lineCount } from './format';
+import { NodePicker } from './NodePicker';
 import type { FormValues } from './formValues';
 
 export const MAX_TARGETS = 50;
@@ -66,25 +67,12 @@ interface Props {
 /** Plan form (design section 2). Document, targets, script and limits. No free document name,
  * no tag targets, no percentages, no output location. */
 export function PlanForm(p: Props) {
-  const [filter, setFilter] = useState('');
   const [touched, setTouched] = useState(false);
   const { problems, request } = useMemo(
     () => checkForm(p.values, p.production),
     [p.values, p.production],
   );
-  const rows = useMemo(() => {
-    const f = filter.trim().toLowerCase();
-    return (p.fleet?.rows ?? []).filter(
-      (r) =>
-        r.managed &&
-        (f === '' || r.id.toLowerCase().includes(f) || (r.name ?? '').toLowerCase().includes(f)),
-    );
-  }, [p.fleet, filter]);
   const set = (patch: Partial<FormValues>) => p.onChange({ ...p.values, ...patch });
-  const toggle = (id: string, on: boolean) =>
-    set({
-      selected: on ? [...p.values.selected, id] : p.values.selected.filter((x) => x !== id),
-    });
   const show = (k: string) => (touched ? problems[k] : undefined);
   return (
     <form
@@ -122,41 +110,16 @@ export function PlanForm(p: Props) {
         </p>
       </fieldset>
       <fieldset disabled={p.disabledReason !== null || p.busy}>
-        <legend>Targets (1 to 50, Online nodes only)</legend>
-        {p.fleet === null ? (
-          <p className="empty">Load the fleet first (Fleet screen).</p>
-        ) : (
-          <>
-            <label>
-              Filter nodes
-              <input value={filter} onChange={(e) => setFilter(e.target.value)} />
-            </label>
-            <ul className="target-list" aria-label="Nodes">
-              {rows.map((r) => {
-                const ok = r.readiness === 'Ready';
-                const why = ok ? null : `not Online (${r.not_ready_cause ?? r.readiness})`;
-                return (
-                  <li key={r.id}>
-                    <label className="inline">
-                      <input
-                        type="checkbox"
-                        aria-label={`Target ${r.id}`}
-                        checked={p.values.selected.includes(r.id)}
-                        disabled={!ok}
-                        onChange={(e) => toggle(r.id, e.target.checked)}
-                      />
-                      <span className="mono">{r.id}</span>
-                      <span>{r.name ?? ''}</span>
-                      <span>{r.platform ?? ''}</span>
-                      {why !== null && <span className="note">{why}</span>}
-                    </label>
-                  </li>
-                );
-              })}
-            </ul>
-          </>
-        )}
-        <p className="count">{p.values.selected.length} selected</p>
+        <NodePicker
+          screen="commands"
+          fleet={p.fleet}
+          selected={p.values.selected}
+          onChange={(selected) => set({ selected })}
+          legend="Targets (1 to 50, Online nodes only)"
+          unavailable={(r) =>
+            r.readiness === 'Ready' ? null : `not Online (${r.not_ready_cause ?? r.readiness})`
+          }
+        />
         {show('targets') !== undefined && <p role="alert">{show('targets')}</p>}
       </fieldset>
       <fieldset disabled={p.disabledReason !== null || p.busy}>

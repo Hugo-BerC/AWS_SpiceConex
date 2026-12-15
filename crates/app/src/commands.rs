@@ -519,6 +519,18 @@ pub async fn get_diagnostics(state: S<'_>, profile: String) -> R<DiagnosticsDto>
 pub fn read_log(state: S<'_>, after: u32) -> LogDto {
     state.read_log(after)
 }
+/// Local: a node picker reports where its nodes came from and how many it shows (Log panel).
+#[tauri::command(rename_all = "snake_case")]
+pub fn log_picker(
+    state: S<'_>,
+    screen: String,
+    origin: String,
+    total: u32,
+    managed: u32,
+    selectable: u32,
+) -> R<()> {
+    state.log_picker(&screen, &origin, total, managed, selectable)
+}
 /// Create config file (ADR-0019): sign in to the Organizations account and run `ListAccounts`,
 /// or take the pasted `manual_accounts` list (no AWS call).
 #[tauri::command(rename_all = "snake_case")]

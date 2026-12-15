@@ -117,6 +117,30 @@ impl AppState {
     pub fn read_log(&self, after: u32) -> LogDto {
         LogDto::since(after)
     }
+    /// Local: one line in the Log panel about a node picker (Commands, Patch, Connectivity,
+    /// Automation): which screen, where its nodes came from and how many it shows. Fixed words
+    /// and numbers only, so no free text reaches the log from the UI.
+    pub fn log_picker(
+        &self,
+        screen: &str,
+        origin: &str,
+        total: u32,
+        managed: u32,
+        selectable: u32,
+    ) -> ApiResult<()> {
+        const SCREENS: [&str; 4] = ["commands", "patch", "connectivity", "automation"];
+        const ORIGINS: [&str; 3] = ["fleet-store", "loaded-on-open", "empty"];
+        if !SCREENS.contains(&screen) || !ORIGINS.contains(&origin) {
+            return Err(AppError::validation("Unknown picker").into());
+        }
+        spice_core::applog::info(
+            "picker",
+            &format!(
+                "{screen}: source={origin} nodes={total} managed={managed} selectable={selectable}"
+            ),
+        );
+        Ok(())
+    }
     pub async fn config_discover(
         &self,
         input: &ConfigSetupInput,

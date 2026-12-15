@@ -166,6 +166,25 @@ export default function App() {
     if (r.warning !== null) dispatch({ type: 'warning', text: r.warning });
   };
 
+  // Commands and Automation pick nodes from the fleet: when it is not loaded yet for this context,
+  // opening either screen loads it (the same fleet store the Fleet screen fills).
+  const fleetAsked = useRef<number | null>(null);
+  useEffect(() => {
+    if (s.context === null || s.fleet !== null) return;
+    if (s.tab !== 'commands' && s.tab !== 'automation') return;
+    if (fleetAsked.current === s.context.generation) return;
+    fleetAsked.current = s.context.generation;
+    const screen = s.tab;
+    api.loadFleet(false).then((f) => {
+      if (f === null) return;
+      dispatch({ type: 'fleet_loaded', fleet: f });
+      const managed = f.rows.filter((r) => r.managed).length;
+      const online = f.rows.filter((r) => r.managed && r.readiness === 'Ready').length;
+      Promise.resolve()
+        .then(() => api.logPicker(screen, 'loaded-on-open', f.rows.length, managed, online))
+        .catch(() => undefined);
+    }, fail);
+  }, [s.tab, s.context, s.fleet, fail]);
   // Automation makes no AWS call until its screen is opened for the current context.
   const generation = s.context?.generation ?? 0;
   const [autoGen, setAutoGen] = useState<number | null>(null);
@@ -428,7 +447,16 @@ export default function App() {
               execution survives a screen change. A context change clears it. */}
           {autoGen === generation && (
             <div className="auto-host" hidden={s.tab !== 'automation'}>
-              <Automation key={generation} context={s.context} fleet={s.fleet} api={api} />
+              <Automation
+                key={generation}
+                context={s.context}
+                fleet={s.fleet}
+                api={api}
+                onOpenPatchInCommands={() => {
+                  dispatch({ type: 'exec_choice', choice: 'patch' });
+                  dispatch({ type: 'tab', tab: 'commands' });
+                }}
+              />
             </div>
           )}
           {s.tab === 'preflight' && (
