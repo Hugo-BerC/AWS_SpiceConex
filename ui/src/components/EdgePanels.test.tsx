@@ -124,12 +124,10 @@ describe('CloudFront', () => {
 
   it('shows a denied message for this list only', async () => {
     setup({
-      distributions: vi
-        .fn()
-        .mockResolvedValue({
-          items: [],
-          denied: 'Access denied: cannot call cloudfront:ListDistributions',
-        }),
+      distributions: vi.fn().mockResolvedValue({
+        items: [],
+        denied: 'Access denied: cannot call cloudfront:ListDistributions',
+      }),
     });
     await userEvent.click(screen.getByRole('button', { name: 'CloudFront' }));
     expect(await screen.findByText(/cloudfront:ListDistributions/)).toBeInTheDocument();

@@ -93,6 +93,7 @@ describe('rail', () => {
     expect(
       within(nav)
         .getAllByRole('button')
+        .filter((b) => !b.classList.contains('rail-area-toggle'))
         .map((b) => b.textContent),
     ).toEqual([
       'Fleet',

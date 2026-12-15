@@ -170,6 +170,15 @@ export default function App() {
   const generation = s.context?.generation ?? 0;
   const [autoGen, setAutoGen] = useState<number | null>(null);
   if (s.tab === 'automation' && autoGen !== generation) setAutoGen(generation);
+  // Collapsed sidebar groups are a display preference saved in the settings. The local copy makes
+  // the click immediate. A failed save is reported like any other error.
+  const [collapsedLocal, setCollapsedLocal] = useState<string[] | null>(null);
+  const collapsed = collapsedLocal ?? s.settings?.collapsed_groups ?? [];
+  const toggleGroup = (area: string, open: boolean) => {
+    const next = open ? [...collapsed, area] : collapsed.filter((a) => a !== area);
+    setCollapsedLocal(next);
+    api.setCollapsedGroups(next).catch(fail);
+  };
   const blocked = connectBlockedReason(s);
   const demo = s.settings?.demo_enabled === true || s.context?.demo === true;
   const counts: Partial<Record<Tab, number>> = {
@@ -262,14 +271,31 @@ export default function App() {
       </div>
       <div className="body">
         <nav aria-label="Screens" className="rail">
-          {AREAS.map((g) => (
-            <div key={g.area} role="group" aria-label={g.area} className="rail-group">
-              <span className="rail-area" aria-hidden="true">
-                {g.area}
-              </span>
-              {g.tabs.map(railButton)}
-            </div>
-          ))}
+          {AREAS.map((g) => {
+            // The group of the open screen stays open, whatever was saved.
+            const open = !collapsed.includes(g.area) || g.tabs.some((t) => t.id === s.tab);
+            const bodyId = `rail-group-${g.area.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+            return (
+              <div key={g.area} role="group" aria-label={g.area} className="rail-group">
+                <button
+                  type="button"
+                  className="rail-area-toggle"
+                  aria-label={`${g.area} group`}
+                  aria-expanded={open}
+                  aria-controls={bodyId}
+                  onClick={() => toggleGroup(g.area, open)}
+                >
+                  <span aria-hidden="true">{g.area}</span>
+                  <span className="chevron" aria-hidden="true">
+                    ▾
+                  </span>
+                </button>
+                <div id={bodyId} className="rail-group-body" hidden={!open}>
+                  {g.tabs.map(railButton)}
+                </div>
+              </div>
+            );
+          })}
           <span className="rail-gap" />
           {BOTTOM_TABS.map(railButton)}
           <button

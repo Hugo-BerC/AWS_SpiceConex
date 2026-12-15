@@ -2180,3 +2180,11 @@ main > section.automation {
 .dist-disabled {
   font-weight: 600;
 }
+.rail .rail-group-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rail .rail-group-body[hidden] {
+  display: none;
+}
