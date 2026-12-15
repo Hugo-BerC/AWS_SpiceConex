@@ -1,5 +1,10 @@
 use super::automation::{demo_automation, AutomationState};
 use super::containers::{demo_containers, ContainerState};
+use super::detail::{
+    demo_addresses, demo_certificates, demo_distributions, demo_facts, demo_groups, demo_image,
+    demo_recommendation, demo_status, demo_subnets, demo_volume_details,
+    demo_volume_recommendations, DetailState, EdgeState,
+};
 use super::inventory::{demo_inventory, FakeResource, InventoryState};
 use super::lock;
 use crate::domain::automation::DocOwner;
@@ -10,7 +15,12 @@ use crate::domain::context::GenerationGate;
 use crate::domain::database::{ClusterMember, DbCluster, DbInstance};
 use crate::domain::disk::Volume;
 use crate::domain::dns::{DnsRecord, HostedZone, ResolverEndpoint, ResolverRule, Route53Profile};
+use crate::domain::edge::{Certificate, Distribution};
 use crate::domain::fleet_inputs::{Ec2Instance, SsmInstance};
+use crate::domain::instance_detail::{
+    AmiInfo, InstanceFacts, InstanceRecommendation, SecurityGroup, StatusChecks, SubnetInfo,
+    VolumeDetail, VolumeRecommendation,
+};
 use crate::domain::inventory::{Aggregator, CountFilter, CountGroup, ResourceCount, ResourceKey};
 use crate::domain::readiness::PingStatus;
 use crate::domain::storage::{StorageChild, StorageFs, StorageService};
@@ -191,6 +201,15 @@ fn demo_volume_set(instance_id: &str) -> Vec<Volume> {
             size_gib: 200,
             volume_type: "io2".to_owned(),
             iops: Some(6000),
+            throughput_mibps: None,
+            state: "in-use".to_owned(),
+        },
+        Volume {
+            id: format!("vol-2{tail}"),
+            device: Some("/dev/sdg".to_owned()),
+            size_gib: 500,
+            volume_type: "gp2".to_owned(),
+            iops: Some(1500),
             throughput_mibps: None,
             state: "in-use".to_owned(),
         },
@@ -671,6 +690,8 @@ pub struct FakeAws {
     containers: Mutex<ContainerState>,
     inventory: Mutex<InventoryState>,
     automation: Mutex<AutomationState>,
+    detail: Mutex<DetailState>,
+    edge: Mutex<EdgeState>,
     ssm_override: Mutex<Option<Vec<Vec<SsmInstance>>>>,
     log: Mutex<Vec<&'static str>>,
 }
@@ -719,6 +740,8 @@ impl FakeAws {
             containers: Mutex::new(ContainerState::default()),
             inventory: Mutex::new(InventoryState::default()),
             automation: Mutex::new(AutomationState::default()),
+            detail: Mutex::new(DetailState::default()),
+            edge: Mutex::new(EdgeState::default()),
             log: Mutex::new(Vec::new()),
             ssm_override: Mutex::new(None),
         }
@@ -780,6 +803,8 @@ impl FakeAws {
         *lock(&aws.containers) = demo_containers();
         *lock(&aws.inventory) = demo_inventory();
         *lock(&aws.automation) = demo_automation();
+        lock(&aws.detail).demo_any = true;
+        lock(&aws.edge).enabled = true;
         {
             let (instances, clusters) = demo_databases();
             let mut g = lock(&aws.dbs);
@@ -1045,6 +1070,58 @@ impl FakeAws {
         let mut g = lock(&self.disks);
         *g.calls.entry(op).or_default() += 1;
         g.errors.get(op).cloned().map_or(Ok(()), Err)
+    }
+    /// Detail data for one instance ID, the demo way (tests that do not use the demo fleet).
+    pub fn use_demo_instance_detail(&self) {
+        lock(&self.detail)
+            .known
+            .insert("i-0123456789abcdef0".to_owned());
+    }
+    /// Calls to an instance-detail operation by name.
+    pub fn detail_calls(&self, op: &str) -> usize {
+        lock(&self.detail).calls.get(op).copied().unwrap_or(0)
+    }
+    /// Make an instance-detail or Compute Optimizer operation fail; `None` clears it.
+    pub fn set_detail_error(&self, op: &'static str, err: Option<AppError>) {
+        let mut g = lock(&self.detail);
+        match err {
+            Some(e) => g.errors.insert(op, e),
+            None => g.errors.remove(op),
+        };
+    }
+    /// Every AMI lookup returns this image (`None`: a deregistered image).
+    pub fn set_detail_image(&self, image: Option<AmiInfo>) {
+        lock(&self.detail).image_override = Some(image);
+    }
+    /// Every instance recommendation call returns this (`None`: no recommendation).
+    pub fn set_detail_recommendation(&self, rec: Option<InstanceRecommendation>) {
+        lock(&self.detail).rec_override = Some(rec);
+    }
+    fn detail_enter(&self, op: &'static str) -> Result<(), AppError> {
+        self.note(op);
+        let mut g = lock(&self.detail);
+        *g.calls.entry(op).or_default() += 1;
+        g.errors.get(op).cloned().map_or(Ok(()), Err)
+    }
+    /// CloudFront and ACM demo data, for tests that do not use the demo fleet.
+    pub fn use_demo_edge(&self) {
+        lock(&self.edge).enabled = true;
+    }
+    pub fn edge_calls(&self, op: &str) -> usize {
+        lock(&self.edge).calls.get(op).copied().unwrap_or(0)
+    }
+    pub fn set_edge_error(&self, op: &'static str, err: Option<AppError>) {
+        let mut g = lock(&self.edge);
+        match err {
+            Some(e) => g.errors.insert(op, e),
+            None => g.errors.remove(op),
+        };
+    }
+    fn edge_enter(&self, op: &'static str) -> Result<bool, AppError> {
+        self.note(op);
+        let mut g = lock(&self.edge);
+        *g.calls.entry(op).or_default() += 1;
+        g.errors.get(op).cloned().map_or(Ok(g.enabled), Err)
     }
     /// Calls to the Run Command operations.
     pub fn exec_calls(&self) -> ExecCallCounts {
@@ -1743,6 +1820,123 @@ impl AwsApi for FakeAws {
         Ok(())
     }
 
+    async fn describe_instance_facts(
+        &self,
+        _s: &Scope<'_>,
+        instance_id: &str,
+    ) -> Result<Option<InstanceFacts>, AppError> {
+        self.detail_enter("describe_instance_facts")?;
+        let known = lock(&self.detail).is_known(instance_id);
+        Ok(known.then(|| demo_facts(instance_id)))
+    }
+    async fn describe_image(
+        &self,
+        _s: &Scope<'_>,
+        image_id: &str,
+    ) -> Result<Option<AmiInfo>, AppError> {
+        self.detail_enter("describe_image")?;
+        let g = lock(&self.detail);
+        Ok(match &g.image_override {
+            Some(o) => o.clone(),
+            None => demo_image(image_id),
+        })
+    }
+    async fn describe_instance_volumes(
+        &self,
+        _s: &Scope<'_>,
+        instance_id: &str,
+    ) -> Result<Vec<VolumeDetail>, AppError> {
+        self.detail_enter("describe_instance_volumes")?;
+        let known = lock(&self.detail).is_known(instance_id);
+        Ok(if known {
+            demo_volume_details(instance_id)
+        } else {
+            Vec::new()
+        })
+    }
+    async fn describe_security_groups(
+        &self,
+        _s: &Scope<'_>,
+        group_ids: &[String],
+    ) -> Result<Vec<SecurityGroup>, AppError> {
+        self.detail_enter("describe_security_groups")?;
+        Ok(demo_groups(group_ids))
+    }
+    async fn describe_subnets(
+        &self,
+        _s: &Scope<'_>,
+        subnet_ids: &[String],
+    ) -> Result<Vec<SubnetInfo>, AppError> {
+        self.detail_enter("describe_subnets")?;
+        Ok(demo_subnets(subnet_ids))
+    }
+    async fn describe_instance_addresses(
+        &self,
+        _s: &Scope<'_>,
+        instance_id: &str,
+    ) -> Result<Vec<String>, AppError> {
+        self.detail_enter("describe_instance_addresses")?;
+        Ok(demo_addresses(instance_id))
+    }
+    async fn describe_instance_status(
+        &self,
+        _s: &Scope<'_>,
+        _instance_id: &str,
+    ) -> Result<Option<StatusChecks>, AppError> {
+        self.detail_enter("describe_instance_status")?;
+        Ok(Some(demo_status()))
+    }
+    async fn get_instance_recommendation(
+        &self,
+        _s: &Scope<'_>,
+        instance_arn: &str,
+    ) -> Result<Option<InstanceRecommendation>, AppError> {
+        self.detail_enter("get_instance_recommendation")?;
+        if let Some(o) = lock(&self.detail).rec_override.clone() {
+            return Ok(o);
+        }
+        let id = instance_arn.rsplit('/').next().unwrap_or_default();
+        demo_recommendation(id)
+    }
+    async fn get_volume_recommendations(
+        &self,
+        _s: &Scope<'_>,
+        volume_arns: &[String],
+    ) -> Result<Vec<VolumeRecommendation>, AppError> {
+        self.detail_enter("get_volume_recommendations")?;
+        Ok(demo_volume_recommendations(volume_arns))
+    }
+    async fn list_cloudfront_distributions(
+        &self,
+        _s: &Scope<'_>,
+    ) -> Result<Vec<Distribution>, AppError> {
+        let on = self.edge_enter("list_cloudfront_distributions")?;
+        Ok(if on { demo_distributions() } else { Vec::new() })
+    }
+    async fn list_acm_certificates(
+        &self,
+        _s: &Scope<'_>,
+        region: &str,
+    ) -> Result<Vec<Certificate>, AppError> {
+        let on = self.edge_enter("list_acm_certificates")?;
+        Ok(if on {
+            demo_certificates(region)
+        } else {
+            Vec::new()
+        })
+    }
+    async fn describe_acm_certificate(
+        &self,
+        _s: &Scope<'_>,
+        region: &str,
+        arn: &str,
+    ) -> Result<Certificate, AppError> {
+        let on = self.edge_enter("describe_acm_certificate")?;
+        demo_certificates(region)
+            .into_iter()
+            .find(|c| on && c.arn == arn)
+            .ok_or_else(|| AppError::new(ErrorKind::NotFound, "Certificate not found", "", true))
+    }
     async fn describe_config_aggregators(
         &self,
         _s: &Scope<'_>,

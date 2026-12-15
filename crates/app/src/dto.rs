@@ -459,6 +459,8 @@ pub struct SettingsDto {
     pub plugin_path: Option<String>,
     pub refresh_minutes: u32,
     pub update_notice: bool,
+    /// Sidebar groups the user collapsed.
+    pub collapsed_groups: Vec<String>,
     /// True when the app was started in demo mode (`SPICECONEX_DEMO=1`). Not settable.
     pub demo_enabled: bool,
     /// True when no production or read-only pattern exists: the UI shows a one-time notice.
@@ -475,6 +477,7 @@ impl SettingsDto {
             plugin_path: s.plugin_path.as_deref().map(redact),
             refresh_minutes: s.refresh_minutes,
             update_notice: s.update_notice,
+            collapsed_groups: s.collapsed_groups.clone(),
             demo_enabled,
             patterns_empty: s.production_patterns.is_empty() && s.read_only_patterns.is_empty(),
         }

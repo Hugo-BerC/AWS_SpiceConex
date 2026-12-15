@@ -373,6 +373,10 @@ label > textarea {
   letter-spacing: 0.05em;
 }
 .disks-panel,
+.instance-detail,
+.reco-panel,
+.dashboard-preview,
+.sg-block,
 .volume-result {
   margin-top: var(--sp-3);
 }
@@ -2133,4 +2137,46 @@ main > section.automation {
 }
 .profile-error pre {
   white-space: pre-wrap;
+}
+
+/* Instance detail, Compute Optimizer, CloudFront and ACM (colours come from the theme tokens) */
+.instance-detail h4,
+.instance-detail h5 {
+  margin: var(--sp-3) 0 var(--sp-1);
+}
+.copy-btn {
+  padding: 0 var(--sp-2);
+  font-size: var(--fs-sm);
+}
+.sg-block {
+  padding: var(--sp-2);
+  border: 1px solid var(--border);
+}
+.reco-volume {
+  margin: var(--sp-1) 0;
+}
+.rail .rail-area-toggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  border: 0;
+  border-left: 3px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+}
+.rail .rail-area-toggle .chevron {
+  display: inline-block;
+  transition: transform 0.12s;
+}
+.rail .rail-area-toggle[aria-expanded='false'] .chevron {
+  transform: rotate(-90deg);
+}
+.cert-problem,
+.dist-disabled {
+  font-weight: 600;
 }

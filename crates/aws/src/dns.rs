@@ -33,7 +33,7 @@ const MAX_ITEMS: usize = 5000;
 const MAX_PROFILES: usize = 50;
 
 /// Route 53 is global: it is signed in one region per partition, whatever the context region.
-fn global_region(region: &str) -> &'static str {
+pub(crate) fn global_region(region: &str) -> &'static str {
     if region.starts_with("cn-") {
         "cn-northwest-1"
     } else if region.starts_with("us-gov-") {

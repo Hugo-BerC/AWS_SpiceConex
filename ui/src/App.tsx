@@ -10,6 +10,7 @@ import { Containers } from './components/Containers';
 import { Databases, type TunnelPrefill } from './components/Databases';
 import { DiskPerformance } from './components/DiskPerformance';
 import { Fleet } from './components/Fleet';
+import type { InstanceDetailApi } from './components/InstanceDetail';
 import { Inventory } from './components/inventory/Inventory';
 import { HelpPanel } from './components/HelpPanel';
 import { LogPanel } from './components/LogPanel';
@@ -58,6 +59,16 @@ const BOTTOM_TABS: { id: Tab; label: string }[] = [
   { id: 'preflight', label: 'Preflight' },
   { id: 'settings', label: 'Settings' },
 ];
+
+/** Calls of the instance detail panel. A module constant, so the panel's effects keep their identity. */
+const detailApi: InstanceDetailApi = {
+  detail: api.getInstanceDetail,
+  recommendations: api.getInstanceRecommendations,
+  previewDashboard: api.previewDashboard,
+  listVolumes: api.listVolumes,
+  createDashboard: api.createDashboard,
+  deleteDashboard: api.deleteDashboard,
+};
 
 export default function App() {
   const [s, dispatch] = useReducer(reducer, initialState);
@@ -272,9 +283,7 @@ export default function App() {
               onSelect={(ids) => dispatch({ type: 'select', ids })}
               onDiagnose={api.diagnoseNode}
               context={s.context}
-              onListVolumes={api.listVolumes}
-              onCreateDashboard={api.createDashboard}
-              onDeleteDashboard={api.deleteDashboard}
+              detailApi={detailApi}
               onLoad={(refresh) => {
                 api
                   .loadFleet(refresh)

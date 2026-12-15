@@ -22,7 +22,13 @@ import type { ContextDto } from './generated/ContextDto';
 import type { DiagnosticsDto } from './generated/DiagnosticsDto';
 import type { LogDto } from './generated/LogDto';
 import type { FavouriteDto } from './generated/FavouriteDto';
+import type { CertificateDto } from './generated/CertificateDto';
+import type { CertificateListDto } from './generated/CertificateListDto';
 import type { DashboardDto } from './generated/DashboardDto';
+import type { DashboardPreviewDto } from './generated/DashboardPreviewDto';
+import type { DistributionListDto } from './generated/DistributionListDto';
+import type { InstanceDetailDto } from './generated/InstanceDetailDto';
+import type { RecommendationsDto } from './generated/RecommendationsDto';
 import type { EcsClusterListDto } from './generated/EcsClusterListDto';
 import type { EcsServiceListDto } from './generated/EcsServiceListDto';
 import type { EcsTaskListDto } from './generated/EcsTaskListDto';
@@ -70,7 +76,22 @@ export const api = {
     invoke<DashboardDto>('create_dashboard', { instance_id: instanceId }),
   deleteDashboard: (instanceId: string) =>
     invoke<null>('delete_dashboard', { instance_id: instanceId }),
-  // Databases (M10): read-only RDS and Aurora listing.
+  // Instance detail (read-only): one section at a time, plus Compute Optimizer and the dashboard preview.
+  getInstanceDetail: (instanceId: string, section: string) =>
+    invoke<InstanceDetailDto>('get_instance_detail', { instance_id: instanceId, section }),
+  getInstanceRecommendations: (instanceId: string) =>
+    invoke<RecommendationsDto>('get_instance_recommendations', { instance_id: instanceId }),
+  previewDashboard: (instanceId: string) =>
+    invoke<DashboardPreviewDto>('preview_dashboard', { instance_id: instanceId }),
+  // Network (read-only): CloudFront distributions (global) and ACM certificates.
+  listCloudfrontDistributions: () =>
+    invoke<DistributionListDto>('list_cloudfront_distributions', {}),
+  listAcmCertificates: (includeUsEast1: boolean) =>
+    invoke<CertificateListDto>('list_acm_certificates', { include_us_east_1: includeUsEast1 }),
+  getAcmCertificate: (region: string, arn: string) =>
+    invoke<CertificateDto>('get_acm_certificate', { region, arn }),
+  // Sidebar: which groups are collapsed (a display preference, saved in the settings).
+  setCollapsedGroups: (groups: string[]) => invoke<SettingsDto>('set_collapsed_groups', { groups }), // Databases (M10): read-only RDS and Aurora listing.
   listDatabases: () => invoke<DatabasesDto>('list_databases', {}),
   // Network (M12): read-only Route 53 zones and records (global), Profiles and Resolver (regional).
   listDnsZones: () => invoke<DnsZoneListDto>('list_dns_zones', {}),

@@ -4,10 +4,8 @@ import type { FleetDto } from '../generated/FleetDto';
 import type { NodeDto } from '../generated/NodeDto';
 import { toAppError } from '../api';
 import type { ContextDto } from '../generated/ContextDto';
-import type { DashboardDto } from '../generated/DashboardDto';
-import type { VolumeDto } from '../generated/VolumeDto';
 import { Diagnosis, type DiagState } from './Diagnosis';
-import { DisksPanel } from './DisksPanel';
+import { InstanceDetail, type InstanceDetailApi } from './InstanceDetail';
 import { readinessState, StateChip } from './StateChip';
 
 interface Props {
@@ -19,9 +17,7 @@ interface Props {
   onLoad: (refresh: boolean) => void;
   onOpenSessions: () => void;
   context: ContextDto | null;
-  onListVolumes: (instanceId: string) => Promise<VolumeDto[]>;
-  onCreateDashboard: (instanceId: string) => Promise<DashboardDto>;
-  onDeleteDashboard: (instanceId: string) => Promise<null>;
+  detailApi: InstanceDetailApi;
 }
 
 /** The inspector is rendered only from 1500 px wide (docs/design/ui-themes.md section 1.2). */
@@ -123,9 +119,7 @@ export function Fleet({
   onLoad,
   onOpenSessions,
   context,
-  onListVolumes,
-  onCreateDashboard,
-  onDeleteDashboard,
+  detailApi,
 }: Props) {
   const [query, setQuery] = useState('');
   const [focusId, setFocusId] = useState<string | null>(null);
@@ -189,7 +183,7 @@ export function Fleet({
         r.id ===
         (focusId !== null && selection.includes(focusId) ? focusId : (selection[0] ?? focusId)),
     ) ?? null;
-  // The Disks panel follows the one selected EC2 instance.
+  // The detail panel follows the one selected EC2 instance.
   const diskNode =
     selection.length === 1
       ? (fleet?.rows.find((r) => r.id === selection[0] && r.kind === 'Ec2') ?? null)
@@ -321,13 +315,11 @@ export function Fleet({
         )}
       </div>
       {context !== null && diskNode !== null && (
-        <DisksPanel
+        <InstanceDetail
           key={`${context.generation}-${diskNode.id}`}
-          instanceId={diskNode.id}
+          node={diskNode}
           context={context}
-          onList={onListVolumes}
-          onCreate={onCreateDashboard}
-          onDelete={onDeleteDashboard}
+          api={detailApi}
         />
       )}
     </section>

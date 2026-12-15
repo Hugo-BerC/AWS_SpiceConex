@@ -13,7 +13,9 @@ use spice_core::services::context::ContextService;
 use spice_core::services::databases::DatabaseService;
 use spice_core::services::disks::DiskService;
 use spice_core::services::dns::DnsService;
+use spice_core::services::edge::EdgeService;
 use spice_core::services::fleet::FleetService;
+use spice_core::services::instance_detail::InstanceDetailService;
 use spice_core::services::inventory::InventoryService;
 use spice_core::services::preflight::PreflightService;
 use spice_core::services::remote_exec::RemoteExecService;
@@ -54,6 +56,10 @@ pub struct Runtime<A, C, S, K, P: ProcessHost, Q, T> {
     pub storage: StorageService<A, C, S, K>,
     /// Route 53 zones, Profiles and Resolver (M12).
     pub dns: DnsService<A, C, S, K>,
+    /// One EC2 instance in detail and its Compute Optimizer recommendations.
+    pub instance_detail: InstanceDetailService<A, C, S, K>,
+    /// CloudFront distributions and ACM certificates.
+    pub edge: EdgeService<A, C, S, K>,
     /// ECS and EKS (M13).
     pub containers: ContainerService<A, C, S, K>,
     /// AWS Config aggregator inventory, with its own context (ADR-0017).
@@ -134,6 +140,8 @@ where
     let storage = StorageService::new(context.clone(), aws.clone());
     let dns = DnsService::new(context.clone(), aws.clone());
     let containers = ContainerService::new(context.clone(), aws.clone());
+    let instance_detail = InstanceDetailService::new(context.clone(), aws.clone(), clock.clone());
+    let edge = EdgeService::new(context.clone(), aws.clone(), clock.clone());
     let tunnels = TunnelService::new(
         context.clone(),
         fleet.clone(),
@@ -158,6 +166,8 @@ where
         storage,
         dns,
         containers,
+        instance_detail,
+        edge,
         inventory,
         demo: false,
     }

@@ -187,6 +187,41 @@ async fn dispatch(state: &AppState, cmd: &str, args: &Value) -> Reply {
                 )
                 .await?,
         ),
+        "get_instance_detail" => to_value(
+            state
+                .get_instance_detail(
+                    &arg::<String>(args, "instance_id")?,
+                    &arg::<String>(args, "section")?,
+                )
+                .await?,
+        ),
+        "get_instance_recommendations" => to_value(
+            state
+                .get_instance_recommendations(&arg::<String>(args, "instance_id")?)
+                .await?,
+        ),
+        "preview_dashboard" => to_value(
+            state
+                .preview_dashboard(&arg::<String>(args, "instance_id")?)
+                .await?,
+        ),
+        "list_cloudfront_distributions" => to_value(state.list_cloudfront_distributions().await?),
+        "list_acm_certificates" => to_value(
+            state
+                .list_acm_certificates(arg::<bool>(args, "include_us_east_1")?)
+                .await?,
+        ),
+        "get_acm_certificate" => to_value(
+            state
+                .get_acm_certificate(
+                    &arg::<String>(args, "region")?,
+                    &arg::<String>(args, "arn")?,
+                )
+                .await?,
+        ),
+        "set_collapsed_groups" => {
+            to_value(state.set_collapsed_groups(&arg::<Vec<String>>(args, "groups")?)?)
+        }
         "list_dns_regional" => to_value(state.list_dns_regional().await?),
         "list_ecs_clusters" => to_value(state.list_ecs_clusters().await?),
         "list_ecs_services" => to_value(

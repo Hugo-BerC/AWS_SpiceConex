@@ -21,7 +21,9 @@ use crate::dto::{
     AuditVerifyDto, ContextDto, DiagnosisDto, DiagnosticsDto, FavouriteDto, FleetDto, LogDto,
     OpenResultDto, PreflightDto, ProfileListDto, RunDto, SettingsDto, SettingsInput, TunnelRequest,
 };
+use crate::edge_dto::{CertificateDto, CertificateListDto, DistributionListDto};
 use crate::exec_dto::{CommandRunDto, ExecModeDto, OutputDto, PlanDto, PlanRequest};
+use crate::instance_dto::{DashboardPreviewDto, InstanceDetailDto, RecommendationsDto};
 use crate::inventory_dto::{
     InventoryAggregatorListDto, InventoryCountListDto, InventoryItemDto, InventoryListingDto,
     InventoryRunRequest,
@@ -171,6 +173,37 @@ impl AppState {
         private: bool,
     ) -> ApiResult<DnsZoneDetailDto> {
         each!(self, a => a.get_dns_zone_detail(zone_id, private).await)
+    }
+    pub async fn get_instance_detail(
+        &self,
+        instance_id: &str,
+        section: &str,
+    ) -> ApiResult<InstanceDetailDto> {
+        each!(self, a => a.get_instance_detail(instance_id, section).await)
+    }
+    pub async fn get_instance_recommendations(
+        &self,
+        instance_id: &str,
+    ) -> ApiResult<RecommendationsDto> {
+        each!(self, a => a.get_instance_recommendations(instance_id).await)
+    }
+    pub async fn preview_dashboard(&self, instance_id: &str) -> ApiResult<DashboardPreviewDto> {
+        each!(self, a => a.preview_dashboard(instance_id).await)
+    }
+    pub async fn list_cloudfront_distributions(&self) -> ApiResult<DistributionListDto> {
+        each!(self, a => a.list_cloudfront_distributions().await)
+    }
+    pub async fn list_acm_certificates(
+        &self,
+        include_us_east_1: bool,
+    ) -> ApiResult<CertificateListDto> {
+        each!(self, a => a.list_acm_certificates(include_us_east_1).await)
+    }
+    pub async fn get_acm_certificate(&self, region: &str, arn: &str) -> ApiResult<CertificateDto> {
+        each!(self, a => a.get_acm_certificate(region, arn).await)
+    }
+    pub fn set_collapsed_groups(&self, groups: &[String]) -> ApiResult<SettingsDto> {
+        each!(self, a => a.set_collapsed_groups(groups))
     }
     pub async fn list_dns_regional(&self) -> ApiResult<DnsRegionalDto> {
         each!(self, a => a.list_dns_regional().await)

@@ -140,6 +140,7 @@ fn mutation_each_new_canary_path_detects_a_leak_when_redaction_is_removed() {
         plugin_path: Some(raw),
         refresh_minutes: 30,
         update_notice: false,
+        collapsed_groups: Vec::new(),
         demo_enabled: false,
         patterns_empty: false,
     };

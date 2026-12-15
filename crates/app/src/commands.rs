@@ -18,7 +18,9 @@ use crate::dto::{
     LogDto, OpenResultDto, PreflightDto, ProfileListDto, SettingsDto, SettingsInput,
     SigninProgressEvent, TunnelRequest,
 };
+use crate::edge_dto::{CertificateDto, CertificateListDto, DistributionListDto};
 use crate::exec_dto::{CommandRunDto, ExecModeDto, OutputDto, PlanDto, PlanRequest};
+use crate::instance_dto::{DashboardPreviewDto, InstanceDetailDto, RecommendationsDto};
 use crate::inventory_dto::{
     InventoryAggregatorListDto, InventoryCountListDto, InventoryItemDto, InventoryListingDto,
     InventoryRunRequest,
@@ -313,6 +315,48 @@ pub async fn list_dns_regional(state: S<'_>) -> R<DnsRegionalDto> {
     state.list_dns_regional().await
 }
 
+/// Inspect class: one section of one instance (`DescribeInstances` and related reads).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn get_instance_detail(
+    state: S<'_>,
+    instance_id: String,
+    section: String,
+) -> R<InstanceDetailDto> {
+    state.get_instance_detail(&instance_id, &section).await
+}
+/// Inspect class: Compute Optimizer recommendations of one instance and its volumes.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn get_instance_recommendations(
+    state: S<'_>,
+    instance_id: String,
+) -> R<RecommendationsDto> {
+    state.get_instance_recommendations(&instance_id).await
+}
+/// Inspect class: what the performance dashboard would contain. Writes nothing.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn preview_dashboard(state: S<'_>, instance_id: String) -> R<DashboardPreviewDto> {
+    state.preview_dashboard(&instance_id).await
+}
+/// Inspect class: CloudFront `ListDistributions`.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn list_cloudfront_distributions(state: S<'_>) -> R<DistributionListDto> {
+    state.list_cloudfront_distributions().await
+}
+/// Inspect class: ACM `ListCertificates` in the context region, optionally also us-east-1.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn list_acm_certificates(state: S<'_>, include_us_east_1: bool) -> R<CertificateListDto> {
+    state.list_acm_certificates(include_us_east_1).await
+}
+/// Inspect class: ACM `DescribeCertificate`.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn get_acm_certificate(state: S<'_>, region: String, arn: String) -> R<CertificateDto> {
+    state.get_acm_certificate(&region, &arn).await
+}
+/// Local class: which sidebar groups are collapsed.
+#[tauri::command(rename_all = "snake_case")]
+pub fn set_collapsed_groups(state: S<'_>, groups: Vec<String>) -> R<SettingsDto> {
+    state.set_collapsed_groups(&groups)
+}
 /// Inspect class: resolve the inventory context (the AWS Config aggregator account).
 #[tauri::command(rename_all = "snake_case")]
 pub async fn inventory_select_context(

@@ -2,6 +2,10 @@
 
 export type SettingsDto = { production_patterns: Array<string>, read_only_patterns: Array<string>, device_code: boolean, aws_cli_path: string | null, plugin_path: string | null, refresh_minutes: number, update_notice: boolean, 
 /**
+ * Sidebar groups the user collapsed.
+ */
+collapsed_groups: Array<string>, 
+/**
  * True when the app was started in demo mode (`SPICECONEX_DEMO=1`). Not settable.
  */
 demo_enabled: boolean, 

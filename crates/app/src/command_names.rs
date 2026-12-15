@@ -2,7 +2,7 @@
 // build the Tauri app manifest, `commands.rs` registers exactly these handlers, and
 // `tests/ipc_allowlist.rs` checks that the capability file grants exactly these and nothing else.
 /// Every command the UI may call, in registration order.
-pub const COMMAND_NAMES: [&str; 65] = [
+pub const COMMAND_NAMES: [&str; 72] = [
     "list_profiles",
     "select_context",
     "sign_in",
@@ -68,4 +68,11 @@ pub const COMMAND_NAMES: [&str; 65] = [
     "config_preview",
     "config_write",
     "config_cancel",
+    "get_instance_detail",
+    "get_instance_recommendations",
+    "preview_dashboard",
+    "list_cloudfront_distributions",
+    "list_acm_certificates",
+    "get_acm_certificate",
+    "set_collapsed_groups",
 ];
