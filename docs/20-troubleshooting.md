@@ -16,6 +16,9 @@ The Preflight screen shows one of three findings per tool (AWS CLI, Session Mana
 
 The app shows links only. It downloads and installs nothing. Per-platform install steps: `21-preflight-install-guide.md`. An open attempt of an action while preflight fails returns "Preflight failed: ..." before any AWS call or audit record.
 
+## Sign in fails: "uses sso-session ..., which is not defined in your AWS config file"
+Symptom: **Select context** or **Sign in** fails, no browser window opens, and the CLI message is `The specified sso-session does not exist: "<name>"`. The profile has a line `sso_session = <name>`, but the config file has no `[sso-session <name>]` section. The app passes the exact profile name to `aws configure export-credentials --profile <name>` and `aws sso login --profile <name>` and forwards `AWS_CONFIG_FILE` from its own environment unchanged. It never writes the AWS config file. Names of the form `spiceconex-<hex>` were written by the legacy SSM-SpiceConex tool's profile setup, which created one `[sso-session spiceconex-<hex>]` section for its generated profiles. If that section was later removed or the profiles were copied to another file, the CLI fails this way for every one of them, in a terminal too. Fix: run `aws configure sso-session` and give it the same name, or `aws configure sso --profile <name>`, or point the profile's `sso_session` line at an existing section. Then sign in again.
+
 ## No profiles listed
 Symptom: the profile list in the context bar is empty, or a profile you expect is missing. A line under the context bar names the config file the app read, how many profiles it found and each section it skipped with the reason. It shows no values from the file.
 

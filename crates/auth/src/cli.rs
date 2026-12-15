@@ -176,6 +176,18 @@ mod tests {
         assert_eq!(kept, ["PATH", "path", "AWS_CONFIG_FILE", "HTTPS_PROXY"]);
     }
 
+    #[test]
+    fn production_config_neither_sets_nor_alters_aws_config_file() {
+        // startup.rs builds the adapter with `AwsCliConfig { program, ..default() }`: the child
+        // gets exactly the allow-listed variables of the app's own environment, nothing added.
+        let cfg = AwsCliConfig {
+            program: Some(PathBuf::from("/usr/local/bin/aws")),
+            ..AwsCliConfig::default()
+        };
+        assert!(cfg.config_file.is_none() && cfg.extra_env.is_empty());
+        assert_eq!(cfg.child_env(), allowed_env(std::env::vars_os()));
+    }
+
     fn env_of(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<OsString> {
         let map: Vec<(String, OsString)> = pairs
             .iter()

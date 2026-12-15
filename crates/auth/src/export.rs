@@ -4,7 +4,7 @@ use core::error::AppError;
 use core::ports::{
     ConfigFileState, CredentialSource, Credentials, ProfileInfo, ProfileKind, ProfileReport,
 };
-use core::redact::redact;
+use core::redact::{redact, redact_keeping};
 use core::secret::Secret;
 use std::process::{Output, Stdio};
 use std::time::Duration;
@@ -12,9 +12,14 @@ use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 use tokio::process::Command;
 use tokio_util::sync::CancellationToken;
 
-/// Exit code of the CLI for an expired or missing SSO token (spike S3).
-const SSO_EXPIRED_EXIT: i32 = 255;
-const SSO_EXPIRED_MARK: &str = "SSO Token";
+/// Exit codes of the CLI for an expired or missing SSO token. Spike S3 saw 255. Current AWS CLI v2
+/// wraps every `export-credentials` failure in a `ConfigurationError`, which exits 253
+/// (`awscli/constants.py` `CONFIGURATION_ERROR_RC`, `customizations/configure/exportcreds.py`).
+const SSO_EXPIRED_EXITS: [i32; 2] = [253, 255];
+/// Lower-case stderr fragments of a missing or expired SSO token. "Error loading SSO Token: Token
+/// for <sso-session> does not exist", "Error when retrieving token from sso: Token has expired and
+/// refresh failed", "The SSO session associated with this profile has expired ...".
+const SSO_EXPIRED_MARKS: [&str; 3] = ["sso token", "token from sso", "sso session associated"];
 
 pub struct ExportCredentialsSource {
     config: AwsCliConfig,
@@ -119,6 +124,34 @@ impl ExportCredentialsSource {
         })
     }
 }
+impl ExportCredentialsSource {
+    /// Why `aws sso login` failed, without reading its output: a profile whose sso-session section
+    /// is missing fails the same way in `export-credentials`, which says so. Any credentials that
+    /// call returns are dropped at once.
+    async fn sign_in_failure(&self, profile: &str) -> AppError {
+        match self.resolve(profile, &CancellationToken::new()).await {
+            Err(e) if e.user_message.contains(MISSING_SSO_SESSION_TEXT) => e,
+            _ => AppError::credential_error("Sign in failed", "sso login exited with an error"),
+        }
+    }
+
+    /// `aws configure get <key> --profile <profile>`, first line, or `None` when unset or failing.
+    async fn config_value(&self, key: &str, profile: &str) -> Option<String> {
+        let cmd = self
+            .command(&["configure", "get", key, "--profile", profile])
+            .ok()?;
+        let out = self
+            .capture(cmd, Duration::from_secs(20), &CancellationToken::new())
+            .await
+            .ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        let text = String::from_utf8_lossy(&out.stdout);
+        let v = text.lines().next()?.trim();
+        (!v.is_empty()).then(|| v.to_owned())
+    }
+}
 /// Config keys that decide a profile's kind, in priority order.
 const KIND_KEYS: [(&str, ProfileKind); 5] = [
     ("mfa_serial", ProfileKind::MfaUnsupported),
@@ -147,12 +180,51 @@ async fn kind_of(cmds: Vec<Command>) -> ProfileKind {
     }
     ProfileKind::Static
 }
-fn map_failure(out: &Output) -> AppError {
+/// `names` are the profile and sso-session names. They are not secrets and are shown in full in
+/// the detail (the base64-run rule would mask a long one); everything else is redacted.
+fn map_failure(out: &Output, names: &[&str]) -> AppError {
     let stderr = String::from_utf8_lossy(&out.stderr);
-    if out.status.code() == Some(SSO_EXPIRED_EXIT) && stderr.contains(SSO_EXPIRED_MARK) {
-        return AppError::sign_in_required(&stderr);
+    let lower = stderr.to_lowercase();
+    let sso = out
+        .status
+        .code()
+        .is_some_and(|c| SSO_EXPIRED_EXITS.contains(&c))
+        && SSO_EXPIRED_MARKS.iter().any(|m| lower.contains(m));
+    if lower.contains(MISSING_SSO_SESSION_MARK) {
+        return missing_sso_session(&stderr, names);
     }
-    AppError::credential_error("The AWS CLI could not provide credentials", &stderr)
+    let mut e = if sso {
+        AppError::sign_in_required("")
+    } else {
+        AppError::credential_error("The AWS CLI could not provide credentials", "")
+    };
+    e.detail_redacted = redact_keeping(stderr.trim(), names);
+    e
+}
+
+/// Lower-case stderr of the CLI when a profile names an `sso_session` that has no
+/// `[sso-session NAME]` section in the AWS config file (botocore `InvalidConfigError`).
+const MISSING_SSO_SESSION_MARK: &str = "the specified sso-session does not exist";
+/// Part of the message the app shows for that case.
+const MISSING_SSO_SESSION_TEXT: &str = "which is not defined in your AWS config file";
+
+/// A configuration problem in the user's AWS config file, not a sign-in problem: signing in
+/// cannot work until the section exists. SpiceConex never writes the AWS config file.
+fn missing_sso_session(stderr: &str, names: &[&str]) -> AppError {
+    let profile = names.first().copied().unwrap_or_default();
+    let session = names
+        .get(1)
+        .copied()
+        .map_or_else(|| "(unknown)".to_owned(), |s| format!("\"{s}\""));
+    let text = format!(
+        "Profile \"{profile}\" uses sso-session {session}, {MISSING_SSO_SESSION_TEXT}. \
+         Add the [sso-session] section (run \"aws configure sso-session\", or \"aws configure sso --profile {profile}\") \
+         or fix the profile's sso_session line, then sign in again. SpiceConex does not change the AWS config file."
+    );
+    let mut e = AppError::credential_error("", "");
+    e.user_message = redact_keeping(&text, names);
+    e.detail_redacted = redact_keeping(stderr.trim(), names);
+    e
 }
 
 fn parse_credentials(stdout: &[u8]) -> Result<Credentials, AppError> {
@@ -211,7 +283,10 @@ impl CredentialSource for ExportCredentialsSource {
             .capture(cmd, self.config.export_timeout, cancel)
             .await?;
         if !out.status.success() {
-            return Err(map_failure(&out));
+            let session = self.config_value("sso_session", profile).await;
+            let mut names = vec![profile];
+            names.extend(session.as_deref());
+            return Err(map_failure(&out, &names));
         }
         parse_credentials(&out.stdout)
     }
@@ -234,7 +309,7 @@ impl CredentialSource for ExportCredentialsSource {
                     Err(AppError::credential_error("Sign in timed out", "sso login timed out"))
                 }
                 Ok(Ok(status)) if status.success() => Ok(()),
-                Ok(Ok(_)) => Err(AppError::credential_error("Sign in failed", "sso login exited with an error")),
+                Ok(Ok(_)) => Err(self.sign_in_failure(profile).await),
                 Ok(Err(e)) => Err(AppError::credential_error("Sign in failed", &e.to_string())),
             },
         }

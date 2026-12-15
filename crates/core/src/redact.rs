@@ -42,6 +42,64 @@ pub fn redact_with<'a>(rules: impl IntoIterator<Item = &'a Rule>, input: &str) -
         .fold(input.to_owned(), |acc, r| (r.apply)(&acc))
 }
 
+/// Redact `input` but keep the whole-word occurrences of `keep` verbatim. For names that are not
+/// secrets (AWS CLI profile and sso-session names), which the base64-run rule would otherwise mask
+/// when they are 40 characters or longer. A name is kept only when the other rules leave it
+/// unchanged (no access key ID shape, no secret key pair) and it has no control characters. A name
+/// inside a longer run is not kept, so a secret that merely contains a name is still masked.
+pub fn redact_keeping(input: &str, keep: &[&str]) -> String {
+    const MARK: char = '\u{1}';
+    let strict = rules_without("base64_run");
+    let mut names: Vec<&str> = keep
+        .iter()
+        .copied()
+        .filter(|n| {
+            !n.is_empty()
+                && n.len() <= 128
+                && !n.chars().any(char::is_control)
+                && redact_with(strict.iter().copied(), n) == *n
+        })
+        .collect();
+    names.sort_by_key(|n| std::cmp::Reverse(n.len()));
+    names.dedup();
+    let mut text: String = input.chars().filter(|c| *c != MARK).collect();
+    for (i, name) in names.iter().enumerate() {
+        text = replace_whole(&text, name, &format!("{MARK}{i}{MARK}"));
+    }
+    let mut out = redact(&text);
+    for (i, name) in names.iter().enumerate() {
+        out = out.replace(&format!("{MARK}{i}{MARK}"), name);
+    }
+    out.chars().filter(|c| *c != MARK).collect()
+}
+
+fn is_b64(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '=' | '_' | '-')
+}
+
+/// Replace occurrences of `name` not glued to another base64-like character.
+fn replace_whole(s: &str, name: &str, with: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut last = 0;
+    let mut from = 0;
+    while let Some(pos) = s[from..].find(name) {
+        let start = from + pos;
+        let end = start + name.len();
+        let before_ok = !s[..start].chars().next_back().is_some_and(is_b64);
+        let after_ok = !s[end..].chars().next().is_some_and(is_b64);
+        if before_ok && after_ok {
+            out.push_str(&s[last..start]);
+            out.push_str(with);
+            last = end;
+            from = end;
+        } else {
+            from = start + name.chars().next().map_or(1, char::len_utf8);
+        }
+    }
+    out.push_str(&s[last..]);
+    out
+}
+
 /// Rules without the one called `name`.
 pub fn rules_without(name: &str) -> Vec<&'static Rule> {
     RULES.iter().filter(|r| r.name != name).collect()
@@ -130,7 +188,6 @@ fn authorization_values(s: &str) -> String {
 }
 
 fn base64_runs(s: &str) -> String {
-    let is_b64 = |c: char| c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '=' | '_' | '-');
     let mut out = String::with_capacity(s.len());
     let mut run = String::new();
     let flush = |run: &mut String, out: &mut String| {
@@ -161,6 +218,32 @@ mod tests {
     fn access_key_id_akia_and_asia() {
         let r = redact("keys AKIAIOSFODNN7EXAMPLE and ASIAIOSFODNN7EXAMPLE end");
         assert_eq!(r, "keys [REDACTED] and [REDACTED] end");
+    }
+
+    #[test]
+    fn keeping_names_shows_long_profile_and_sso_session_names_but_masks_secrets() {
+        let profile = "spiceconex-123456789012-AWSAdministratorAccess-eu";
+        let session = "corp-identity-center-session-name-0123456789";
+        let msg = format!(
+            "Unable to retrieve credentials: Error loading SSO Token: Token for {session} does not exist (profile {profile}) AKIAIOSFODNN7EXAMPLE {}",
+            "Q".repeat(48)
+        );
+        assert!(!redact(&msg).contains(session));
+        let r = redact_keeping(&msg, &[profile, session]);
+        assert!(
+            r.contains(&format!("Token for {session} does not exist")),
+            "{r}"
+        );
+        assert!(r.contains(&format!("(profile {profile})")), "{r}");
+        assert!(!r.contains("AKIAIOSFODNN7EXAMPLE") && !r.contains(&"Q".repeat(48)));
+        // A secret that contains a kept name, or a kept name that is a key shape, stays masked.
+        let glued = format!("{}{session}", "Z".repeat(10));
+        assert!(!redact_keeping(&glued, &[session]).contains(session));
+        assert_eq!(
+            redact_keeping("x AKIAIOSFODNN7EXAMPLE", &["AKIAIOSFODNN7EXAMPLE"]),
+            "x [REDACTED]"
+        );
+        assert!(!redact_keeping("aws_session_token=abc", &["abc"]).contains("abc"));
     }
 
     #[test]

@@ -134,7 +134,7 @@ describe('context bar accessibility', () => {
     render(<ContextBar {...props} context={ctx()} />);
     expect(screen.getByRole('banner', { name: 'Context' })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Profile' })).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: 'Region' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Region' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Select context' })).toBeInTheDocument();
   });
   it('production: text in an alert, not colour only', () => {
@@ -155,6 +155,6 @@ describe('context bar accessibility', () => {
     await userEvent.tab();
     expect(screen.getByRole('combobox', { name: 'Profile' })).toHaveFocus();
     await userEvent.tab();
-    expect(screen.getByRole('textbox', { name: 'Region' })).toHaveFocus();
+    expect(screen.getByRole('combobox', { name: 'Region' })).toHaveFocus();
   });
 });

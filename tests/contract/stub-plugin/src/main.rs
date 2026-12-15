@@ -214,7 +214,7 @@ fn cli_config_mode(args: &[String]) -> Option<ExitCode> {
     let text = std::env::var_os("AWS_CONFIG_FILE")
         .and_then(|p| std::fs::read_to_string(p).ok())
         .unwrap_or_default();
-    let mut sections: Vec<(String, Vec<String>)> = Vec::new();
+    let mut sections: Vec<(String, Vec<(String, String)>)> = Vec::new();
     for line in text.lines().map(str::trim) {
         if let Some(h) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
             let name = if h == "default" {
@@ -228,7 +228,8 @@ fn cli_config_mode(args: &[String]) -> Option<ExitCode> {
                 sections.push((String::new(), Vec::new()));
             }
         } else if let (Some((k, _)), Some(last)) = (line.split_once('='), sections.last_mut()) {
-            last.1.push(k.trim().to_owned());
+            let v = line.split_once('=').map_or("", |(_, v)| v.trim());
+            last.1.push((k.trim().to_owned(), v.to_owned()));
         }
     }
     if list {
@@ -244,9 +245,10 @@ fn cli_config_mode(args: &[String]) -> Option<ExitCode> {
         .and_then(|i| args.get(i + 1));
     let found = sections
         .iter()
-        .any(|(n, keys)| Some(n) == profile && keys.iter().any(|k| Some(k) == key));
-    Some(if found {
-        out("x");
+        .filter(|(n, _)| Some(n) == profile)
+        .find_map(|(_, keys)| keys.iter().find(|(k, _)| Some(k) == key));
+    Some(if let Some((_, v)) = found {
+        out(v);
         ExitCode::SUCCESS
     } else {
         ExitCode::from(1)

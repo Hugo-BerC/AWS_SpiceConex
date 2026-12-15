@@ -1505,6 +1505,26 @@ tr.problem td:first-child {
 .combo-box input {
   width: 100%;
   box-sizing: border-box;
+  padding-right: 1.9rem;
+}
+.combo-toggle {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  bottom: 1px;
+  width: 1.7rem;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--border);
+  border-radius: 0 3px 3px 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.combo-toggle:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: inherit;
 }
 .combo-list {
   position: absolute;
