@@ -124,6 +124,7 @@ export const settings = (over: Partial<SettingsDto> = {}): SettingsDto => ({
   plugin_path: null,
   refresh_minutes: 5,
   update_notice: false,
+  collapsed_groups: [],
   demo_enabled: false,
   patterns_empty: false,
   ...over,

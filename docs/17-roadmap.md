@@ -142,7 +142,8 @@ Order rationale: M9 has the highest value and no dependency on new AWS access. M
 
 Testing for M9 to M14: normal unit tests for pure logic and component tests per screen. No extra verification campaign. The owner tests against a real account and reports failures.
 
-## Backlog for non-blocking items
+## M21. Fleet instance detail, performance, patch baseline, CloudFront and ACM, collapsible sidebar
+Done 2026-12-15 against fakes (PR `feat/fleet-detail-perf`, one commit per item). Instance detail in Fleet (summary, AMI, storage, security, network, monitoring), the Performance tab (disk dashboard with preview and Compute Optimizer recommendations, `aws-sdk-computeoptimizer`), `AWS-RunPatchBaseline` in Run Command (ADR-0014 amendment), CloudFront distributions and ACM certificates in Network (`aws-sdk-cloudfront`, `aws-sdk-acm`), collapsible sidebar groups saved in the settings, and the Name tag next to instance IDs in Run Command, the patch flow and Automation pickers. Open for the owner: run each screen on a real account (macOS).## Backlog for non-blocking items
 
 Non-blocking review findings go to `08-backlog.md`, which is also the product backlog. Open technical items:
 

@@ -1,0 +1,73 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { invoke } from '@tauri-apps/api/core';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import App from '../App';
+import { mockBackend, settings } from '../test-utils';
+
+async function open(collapsed: string[] = []) {
+  mockBackend({ get_settings: settings({ collapsed_groups: collapsed }) });
+  render(<App />);
+  return within(await screen.findByRole('navigation', { name: 'Screens' }));
+}
+const saved = () =>
+  vi
+    .mocked(invoke)
+    .mock.calls.filter((c) => c[0] === 'set_collapsed_groups')
+    .map((c) => c[1]);
+
+beforeEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('collapsible sidebar groups', () => {
+  it('starts expanded and shows the group heading as a button with aria-expanded', async () => {
+    const nav = await open();
+    const heading = nav.getByRole('button', { name: 'Remote execution group' });
+    expect(heading).toHaveAttribute('aria-expanded', 'true');
+    expect(nav.getByRole('button', { name: 'Commands' })).toBeVisible();
+  });
+
+  it('click toggles the group, hides its screens and saves the state', async () => {
+    const nav = await open();
+    await userEvent.click(nav.getByRole('button', { name: 'Remote execution group' }));
+    expect(nav.getByRole('button', { name: 'Remote execution group' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    expect(nav.queryByRole('button', { name: 'Commands' })).not.toBeInTheDocument();
+    expect(saved()).toEqual([{ groups: ['Remote execution'] }]);
+    await userEvent.click(nav.getByRole('button', { name: 'Remote execution group' }));
+    expect(nav.getByRole('button', { name: 'Commands' })).toBeVisible();
+    expect(saved()[1]).toEqual({ groups: [] });
+  });
+
+  it('Enter and Space toggle from the keyboard', async () => {
+    const nav = await open();
+    const heading = nav.getByRole('button', { name: 'Databases group' });
+    heading.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(heading).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.keyboard(' ');
+    expect(heading).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('starts with the saved groups collapsed, but the group of the open screen stays open', async () => {
+    const nav = await open(['Connect', 'Storage']);
+    expect(nav.getByRole('button', { name: 'Storage group' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    // Fleet is the open screen, so its group is open whatever was saved.
+    expect(nav.getByRole('button', { name: 'Connect group' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    expect(nav.getByRole('button', { name: 'Fleet' })).toBeVisible();
+  });
+
+  it('keeps the Help button at the bottom', async () => {
+    const nav = await open(['Remote execution', 'Network']);
+    expect(nav.getByRole('button', { name: 'Help' })).toBeVisible();
+  });
+});

@@ -68,18 +68,19 @@ pub fn console_url(region: &Region, name: &str) -> String {
 fn metric(name: &str, volume: &str, id: &str) -> Value {
     json!(["AWS/EBS", name, "VolumeId", volume, {"id": id, "visible": false}])
 }
-
+/// A metric drawn as it is, with its own statistic.
+fn shown(name: &str, volume: &str, label: &str, stat: &str) -> Value {
+    json!(["AWS/EBS", name, "VolumeId", volume, {"label": label, "stat": stat}])
+}
 fn expression(expr: &str, label: &str, id: &str) -> Value {
     json!([{"expression": expr, "label": label, "id": id}])
 }
-
 fn title(v: &Volume, what: &str) -> String {
     match &v.device {
         Some(d) => format!("{} ({d}) {what}", v.id),
         None => format!("{} {what}", v.id),
     }
 }
-
 fn widget(
     row: u32,
     col: u32,
@@ -111,24 +112,45 @@ fn widget(
         "properties": props,
     })
 }
-
-/// The dashboard body for the volumes of one instance: per volume, one widget with read and
-/// write IOPS and one with read and write throughput in MiB/s. Counts and bytes are Sums over the
-/// period, divided by the period length (`PERIOD()`), so the lines are per second.
-pub fn dashboard_body(region: &Region, volumes: &[Volume]) -> Result<String, AppError> {
+/// The metric that shows how close a volume type is to its limits: the burst balance of the
+/// credit-based types, the throughput percentage of Provisioned IOPS volumes. gp3 has neither.
+fn limit_metric(volume_type: &str) -> Option<(&'static str, &'static str, &'static str)> {
+    match volume_type {
+        "gp2" | "st1" | "sc1" => Some(("BurstBalance", "Burst balance", "Percent")),
+        "io1" | "io2" => Some((
+            "VolumeThroughputPercentage",
+            "Throughput percentage of provisioned",
+            "Percent",
+        )),
+        _ => None,
+    }
+}
+/// The dashboard body for the volumes of one instance. Per volume: IOPS (read, write and the
+/// average while the volume was active), throughput in MiB/s (same), queue length with idle time,
+/// and for burst or provisioned-IOPS types the burst balance or throughput percentage. One last
+/// widget searches the CloudWatch agent's `disk_used_percent` of the instance and stays empty when
+/// the agent is not installed. Counts and bytes are Sums over the period, divided by the period
+/// length (`PERIOD()`), so the lines are per second.
+pub fn dashboard_body(
+    region: &Region,
+    instance_id: &str,
+    volumes: &[Volume],
+) -> Result<String, AppError> {
+    validate_instance_id(instance_id)?;
     if volumes.is_empty() {
         return Err(AppError::validation("This instance has no EBS volumes"));
     }
     if volumes.len() > MAX_VOLUMES {
         return Err(AppError::validation("Too many volumes for one dashboard"));
     }
+    let r = region.as_str();
+    let div = BYTES_PER_MIB;
     let mut widgets = Vec::new();
     for (i, v) in volumes.iter().enumerate() {
         if !is_volume_id(&v.id) {
             return Err(AppError::validation("Invalid volume ID"));
         }
-        let row = u32::try_from(i).unwrap_or(0);
-        let r = region.as_str();
+        let row = u32::try_from(i).unwrap_or(0).saturating_mul(2);
         widgets.push(widget(
             row,
             0,
@@ -137,13 +159,14 @@ pub fn dashboard_body(region: &Region, volumes: &[Volume]) -> Result<String, App
             vec![
                 expression("m1/PERIOD(m1)", "Read IOPS", "e1"),
                 expression("m2/PERIOD(m2)", "Write IOPS", "e2"),
+                expression("(m1+m2)/(PERIOD(m1)-m5)", "IOPS while active", "e5"),
                 metric("VolumeReadOps", &v.id, "m1"),
                 metric("VolumeWriteOps", &v.id, "m2"),
+                metric("VolumeIdleTime", &v.id, "m5"),
             ],
             "IOPS",
             v.iops.map(|n| ("Provisioned IOPS", n)),
         ));
-        let div = BYTES_PER_MIB;
         widgets.push(widget(
             row,
             1,
@@ -152,17 +175,76 @@ pub fn dashboard_body(region: &Region, volumes: &[Volume]) -> Result<String, App
             vec![
                 expression(&format!("m3/PERIOD(m3)/{div}"), "Read MiB/s", "e3"),
                 expression(&format!("m4/PERIOD(m4)/{div}"), "Write MiB/s", "e4"),
+                expression(
+                    &format!("(m3+m4)/(PERIOD(m3)-m6)/{div}"),
+                    "MiB/s while active",
+                    "e6",
+                ),
                 metric("VolumeReadBytes", &v.id, "m3"),
                 metric("VolumeWriteBytes", &v.id, "m4"),
+                metric("VolumeIdleTime", &v.id, "m6"),
             ],
             "MiB/s",
             v.throughput_mibps.map(|n| ("Provisioned MiB/s", n)),
         ));
+        widgets.push(widget(
+            row + 1,
+            0,
+            title(v, "queue length and idle time"),
+            r,
+            vec![
+                shown("VolumeQueueLength", &v.id, "Queue length", "Average"),
+                shown("VolumeIdleTime", &v.id, "Idle seconds", "Sum"),
+            ],
+            "Count / seconds",
+            None,
+        ));
+        if let Some((name, label, unit)) = limit_metric(&v.volume_type) {
+            widgets.push(widget(
+                row + 1,
+                1,
+                title(v, label),
+                r,
+                vec![shown(name, &v.id, label, "Average")],
+                unit,
+                None,
+            ));
+        }
     }
+    let last = u32::try_from(volumes.len()).unwrap_or(0).saturating_mul(2);
+    let search = format!(
+        "SEARCH('{{CWAgent,InstanceId,device,fstype,path}} InstanceId=\"{instance_id}\" MetricName=\"disk_used_percent\"', 'Average', 300)"
+    );
+    widgets.push(widget(
+        last,
+        0,
+        format!("{instance_id} filesystem used % (CloudWatch agent, empty if not installed)"),
+        r,
+        vec![expression(&search, "", "e9")],
+        "Percent",
+        None,
+    ));
     serde_json::to_string(&json!({"widgets": widgets}))
         .map_err(|_| AppError::internal("Could not build the dashboard"))
 }
-
+/// The widget titles of the dashboard, for the preview before it is created.
+pub fn widget_titles(
+    region: &Region,
+    instance_id: &str,
+    volumes: &[Volume],
+) -> Result<Vec<String>, AppError> {
+    let body = dashboard_body(region, instance_id, volumes)?;
+    let v: Value = serde_json::from_str(&body)
+        .map_err(|_| AppError::internal("Could not build the dashboard"))?;
+    Ok(v["widgets"]
+        .as_array()
+        .map(|w| {
+            w.iter()
+                .filter_map(|x| x["properties"]["title"].as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default())
+}
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -206,16 +288,17 @@ mod tests {
         assert!(console_url(&cn, "x").contains("console.amazonaws.cn"));
     }
 
+    const INST: &str = "i-0123456789abcdef0";
     #[test]
-    fn body_has_two_widgets_per_volume_with_reference_lines() {
-        let vols = [
-            vol("vol-0123456789abcdef0", Some(3000), Some(125)),
-            vol("vol-0123456789abcdef1", None, None),
-        ];
-        let body = dashboard_body(&region(), &vols).unwrap();
+    fn body_has_the_legacy_and_extra_widgets_per_volume() {
+        let mut second = vol("vol-0123456789abcdef1", None, None);
+        second.volume_type = "gp2".to_owned();
+        let vols = [vol("vol-0123456789abcdef0", Some(3000), Some(125)), second];
+        let body = dashboard_body(&region(), INST, &vols).unwrap();
         let v: Value = serde_json::from_str(&body).unwrap();
         let w = v["widgets"].as_array().unwrap();
-        assert_eq!(w.len(), 4);
+        // gp3: IOPS, throughput, queue. gp2: IOPS, throughput, queue, burst balance. One agent widget.
+        assert_eq!(w.len(), 3 + 4 + 1);
         assert_eq!(w[0]["properties"]["period"], 60);
         assert_eq!(
             w[0]["properties"]["annotations"]["horizontal"][0]["value"],
@@ -225,15 +308,43 @@ mod tests {
             w[1]["properties"]["annotations"]["horizontal"][0]["value"],
             125
         );
-        assert!(w[2]["properties"].get("annotations").is_none());
+        assert!(w[3]["properties"].get("annotations").is_none());
         assert!(body.contains("m3/PERIOD(m3)/1048576"));
+        assert!(body.contains("(m1+m2)/(PERIOD(m1)-m5)"));
         assert!(body.contains("VolumeReadBytes"));
-        assert_eq!(w[3]["y"], 6);
+        assert!(body.contains("VolumeQueueLength"));
+        assert!(body.contains("VolumeIdleTime"));
+        assert!(body.contains("BurstBalance"));
+        assert!(!body.contains("VolumeThroughputPercentage"));
+        assert!(body.contains("CWAgent"));
+        assert!(body.contains("disk_used_percent"));
+        assert_eq!(w[3]["y"], 12);
     }
-
+    #[test]
+    fn provisioned_iops_volumes_get_the_throughput_percentage() {
+        let mut v = vol("vol-0123456789abcdef0", Some(6000), None);
+        v.volume_type = "io2".to_owned();
+        let body = dashboard_body(&region(), INST, &[v]).unwrap();
+        assert!(body.contains("VolumeThroughputPercentage"));
+        assert!(!body.contains("BurstBalance"));
+    }
+    #[test]
+    fn titles_for_the_preview() {
+        let t =
+            widget_titles(&region(), INST, &[vol("vol-0123456789abcdef0", None, None)]).unwrap();
+        assert_eq!(t.len(), 4);
+        assert!(t[0].contains("vol-0123456789abcdef0") && t[0].contains("IOPS"));
+        assert!(t[3].contains("CloudWatch agent"));
+    }
     #[test]
     fn body_rejects_no_volumes_and_bad_ids() {
-        assert!(dashboard_body(&region(), &[]).is_err());
-        assert!(dashboard_body(&region(), &[vol("vol-zz", None, None)]).is_err());
+        assert!(dashboard_body(&region(), INST, &[]).is_err());
+        assert!(dashboard_body(&region(), INST, &[vol("vol-zz", None, None)]).is_err());
+        assert!(dashboard_body(
+            &region(),
+            "mi-0123456789abcdef0",
+            &[vol("vol-0123456789abcdef0", None, None)]
+        )
+        .is_err());
     }
 }

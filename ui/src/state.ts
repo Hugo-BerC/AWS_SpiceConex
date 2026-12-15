@@ -14,6 +14,7 @@ import type { SettingsDto } from './generated/SettingsDto';
 import { initialForm, type FormValues } from './components/commands/formValues';
 import { initialConnForm, type ConnForm, type PresetChoice } from './components/commands/connModel';
 import type { ConnectivityRowDto } from './generated/ConnectivityRowDto';
+import { initialPatchForm, type PatchForm } from './components/commands/patchModel';
 
 export type Tab =
   | 'fleet'
@@ -47,6 +48,8 @@ export interface ExecUi {
   choice: PresetChoice;
   /** What the connectivity form holds. */
   conn: ConnForm;
+  /** What the patch baseline form holds. */
+  patch: PatchForm;
   /** The decoded rows of the connectivity plan or run, for the results table. */
   presetRows: ConnectivityRowDto[] | null;
   /** Why the plan can no longer be executed (expired, targets changed, account changed, ...). */
@@ -61,6 +64,7 @@ export const initialExec: ExecUi = {
   form: initialForm,
   choice: 'custom',
   conn: initialConnForm,
+  patch: initialPatchForm,
   presetRows: null,
   outdated: null,
 };
@@ -129,6 +133,7 @@ export type Action =
   | { type: 'exec_form'; form: FormValues }
   | { type: 'exec_choice'; choice: PresetChoice }
   | { type: 'exec_conn_form'; conn: ConnForm }
+  | { type: 'exec_patch_form'; patch: PatchForm }
   | { type: 'exec_planned'; plan: PlanDto; at: number }
   | { type: 'exec_started'; run: CommandRunDto }
   | { type: 'exec_run'; run: CommandRunDto }
@@ -206,6 +211,8 @@ export function reducer(s: State, a: Action): State {
       return { ...s, exec: { ...s.exec, choice: a.choice } };
     case 'exec_conn_form':
       return { ...s, exec: { ...s.exec, conn: a.conn } };
+    case 'exec_patch_form':
+      return { ...s, exec: { ...s.exec, patch: a.patch } };
     case 'exec_planned':
       return {
         ...s,

@@ -68,7 +68,15 @@
     "allow-config-discover",
     "allow-config-preview",
     "allow-config-write",
-    "allow-config-cancel"
+    "allow-config-cancel",
+    "allow-get-instance-detail",
+    "allow-get-instance-recommendations",
+    "allow-preview-dashboard",
+    "allow-list-cloudfront-distributions",
+    "allow-list-acm-certificates",
+    "allow-get-acm-certificate",
+    "allow-set-collapsed-groups",
+    "allow-plan-patch-baseline"
   ]
 }
 

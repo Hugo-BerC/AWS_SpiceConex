@@ -24,9 +24,14 @@ function renderFleet(rows: ReturnType<typeof node>[]) {
       onLoad={noop}
       onOpenSessions={noop}
       context={null}
-      onListVolumes={noop}
-      onCreateDashboard={noop}
-      onDeleteDashboard={noop}
+      detailApi={{
+        detail: noop,
+        recommendations: noop,
+        previewDashboard: noop,
+        listVolumes: noop,
+        createDashboard: noop,
+        deleteDashboard: noop,
+      }}
     />,
   );
 }
@@ -88,6 +93,7 @@ describe('rail', () => {
     expect(
       within(nav)
         .getAllByRole('button')
+        .filter((b) => !b.classList.contains('rail-area-toggle'))
         .map((b) => b.textContent),
     ).toEqual([
       'Fleet',

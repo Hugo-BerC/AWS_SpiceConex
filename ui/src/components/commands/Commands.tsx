@@ -5,6 +5,7 @@ import type { ContextDto } from '../../generated/ContextDto';
 import type { ExecModeDto } from '../../generated/ExecModeDto';
 import type { FleetDto } from '../../generated/FleetDto';
 import type { ConnectivityPlanRequest } from '../../generated/ConnectivityPlanRequest';
+import type { PatchPlanRequest } from '../../generated/PatchPlanRequest';
 import type { PlanRequest } from '../../generated/PlanRequest';
 import type { Action, ExecUi } from '../../state';
 import { DeniedNotice } from '../DeniedNotice';
@@ -12,6 +13,7 @@ import { outdatedText, shortId } from './format';
 import { ConnectivityForm } from './ConnectivityForm';
 import { ModeBar } from './ModeBar';
 import { Monitor } from './Monitor';
+import { PatchForm } from './PatchForm';
 import { PlanForm } from './PlanForm';
 import { PlanReview } from './PlanReview';
 
@@ -138,6 +140,27 @@ export function Commands({ context, fleet, exec, dispatch }: Props) {
       },
     );
   };
+  const onPlanPatch = (req: PatchPlanRequest) => {
+    if (inflight.current) return;
+    inflight.current = true;
+    setBusy(true);
+    setPlanError(null);
+    api.planPatchBaseline(req).then(
+      (plan) => {
+        inflight.current = false;
+        setBusy(false);
+        dispatch({ type: 'exec_planned', plan, at: Date.now() });
+        announce('Plan ready. Review it before you execute.');
+      },
+      (e: unknown) => {
+        inflight.current = false;
+        setBusy(false);
+        const err = toAppError(e);
+        setPlanError(err);
+        if (err.kind === 'ExecuteModeOff') refreshMode();
+      },
+    );
+  };
   const onPlanConnectivity = (req: ConnectivityPlanRequest) => {
     if (inflight.current) return;
     inflight.current = true;
@@ -230,6 +253,7 @@ export function Commands({ context, fleet, exec, dispatch }: Props) {
       ) : exec.screen === 'review' && exec.plan !== null ? (
         <PlanReview
           plan={exec.plan}
+          fleet={fleet}
           left={planLeft}
           busy={busy}
           readOnly={readOnly}
@@ -301,8 +325,31 @@ export function Commands({ context, fleet, exec, dispatch }: Props) {
               />
               Connectivity check
             </label>
+            <label className="inline">
+              <input
+                type="radio"
+                name="preset"
+                checked={exec.choice === 'patch'}
+                onChange={() => {
+                  setPlanError(null);
+                  dispatch({ type: 'exec_choice', choice: 'patch' });
+                }}
+              />
+              Patch baseline
+            </label>{' '}
           </fieldset>
-          {exec.choice === 'connectivity' ? (
+          {exec.choice === 'patch' ? (
+            <PatchForm
+              values={exec.patch}
+              onChange={(patch) => dispatch({ type: 'exec_patch_form', patch })}
+              fleet={context === null ? null : fleet}
+              production={production}
+              disabledReason={disabledReason}
+              busy={busy}
+              error={planError}
+              onPlan={onPlanPatch}
+            />
+          ) : exec.choice === 'connectivity' ? (
             <ConnectivityForm
               values={exec.conn}
               onChange={(conn) => dispatch({ type: 'exec_conn_form', conn })}

@@ -1,9 +1,13 @@
 import { useEffect, useRef } from 'react';
+import type { FleetDto } from '../../generated/FleetDto';
 import type { PlanDto } from '../../generated/PlanDto';
 import { lineCount, mmss, shortId } from './format';
+import { nodeName } from './NodePicker';
 
 interface Props {
   plan: PlanDto;
+  /** The loaded fleet, for the Name tag of excluded nodes. */
+  fleet?: FleetDto | null;
   /** Seconds until the plan expires, counted down by the parent. */
   left: number;
   busy: boolean;
@@ -27,10 +31,22 @@ const EFFECT: Record<string, string> = {
   Unknown: 'UNKNOWN effect. Treat as destructive.',
 };
 
+const PATCH_EFFECT: Record<string, string> = {
+  ReadOnly: 'Read only. Scan reports missing patches and installs nothing.',
+  Mutating: 'INSTALLS PATCHES and may reboot the node, depending on the reboot option.',
+};
 /** Plan review (design section 3). Every value is a text child. The one Execute button is the
  * action itself: no dialog, no typed text, no second step (ADR-0014). Focus starts on the heading
  * so that Enter on load does nothing. */
-export function PlanReview({ plan, left, busy, readOnly, onExecute, onDiscard }: Props) {
+export function PlanReview({
+  plan,
+  fleet = null,
+  left,
+  busy,
+  readOnly,
+  onExecute,
+  onDiscard,
+}: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.focus();
@@ -68,7 +84,11 @@ export function PlanReview({ plan, left, busy, readOnly, onExecute, onDiscard }:
       </p>
       <p className="warnbox">
         <strong>Effect: </strong>
-        {EFFECT[plan.effect_class] ?? EFFECT.Unknown}
+        {(plan.document_name === 'AWS-RunPatchBaseline'
+          ? PATCH_EFFECT[plan.effect_class]
+          : undefined) ??
+          EFFECT[plan.effect_class] ??
+          EFFECT.Unknown}
       </p>
       {plan.preset !== null && (
         <section className="preset-block" aria-label="Connectivity check preset">
@@ -101,14 +121,18 @@ export function PlanReview({ plan, left, busy, readOnly, onExecute, onDiscard }:
           </table>
         </section>
       )}
-      <h4>
-        Script (full, text only, {lineCount(scriptText)}{' '}
-        {lineCount(scriptText) === 1 ? 'line' : 'lines'})
-      </h4>
-      <pre className="script-box" tabIndex={0} aria-label="Script">
-        {scriptText}
-      </pre>
-      {script?.redacted === true && <p className="note">Parts of the script were redacted.</p>}
+      {script !== undefined && (
+        <>
+          <h4>
+            Script (full, text only, {lineCount(scriptText)}{' '}
+            {lineCount(scriptText) === 1 ? 'line' : 'lines'})
+          </h4>
+          <pre className="script-box" tabIndex={0} aria-label="Script">
+            {scriptText}
+          </pre>
+          {script?.redacted === true && <p className="note">Parts of the script were redacted.</p>}
+        </>
+      )}
       {others.length > 0 && (
         <>
           <h4>Other parameters</h4>
@@ -137,6 +161,7 @@ export function PlanReview({ plan, left, busy, readOnly, onExecute, onDiscard }:
         <ul className="plan-excluded">
           {plan.excluded.map((x) => (
             <li key={x.id}>
+              {nodeName(fleet, x.id) !== null && <span>{nodeName(fleet, x.id)} </span>}
               <code>{x.id}</code>: {REASON[x.reason] ?? x.reason}
             </li>
           ))}

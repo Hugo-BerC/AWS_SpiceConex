@@ -9,7 +9,12 @@ use crate::domain::context::Generation;
 use crate::domain::database::{DbCluster, DbInstance};
 use crate::domain::disk::Volume;
 use crate::domain::dns::{DnsRecord, HostedZone, ResolverEndpoint, ResolverRule, Route53Profile};
+use crate::domain::edge::{Certificate, Distribution};
 use crate::domain::fleet_inputs::{Ec2Instance, SsmInstance};
+use crate::domain::instance_detail::{
+    AmiInfo, InstanceFacts, InstanceRecommendation, SecurityGroup, StatusChecks, SubnetInfo,
+    VolumeDetail, VolumeRecommendation,
+};
 use crate::domain::inventory::{Aggregator, CountFilter, CountGroup, ResourceCount, ResourceKey};
 use crate::domain::preflight::Tool;
 use crate::domain::region::Region;
@@ -566,6 +571,81 @@ pub trait AwsApi: Send + Sync {
         scope: &Scope<'_>,
         name: &str,
     ) -> impl Future<Output = Result<(), AppError>> + Send;
+    /// `DescribeInstances` for one instance, with everything the detail sections need. `None`
+    /// when the instance does not exist. Read client.
+    fn describe_instance_facts(
+        &self,
+        scope: &Scope<'_>,
+        instance_id: &str,
+    ) -> impl Future<Output = Result<Option<InstanceFacts>, AppError>> + Send;
+    /// `DescribeImages` for one AMI. `None` for a deregistered or not visible image.
+    fn describe_image(
+        &self,
+        scope: &Scope<'_>,
+        image_id: &str,
+    ) -> impl Future<Output = Result<Option<AmiInfo>, AppError>> + Send;
+    /// `DescribeVolumes` of an instance with encryption and key.
+    fn describe_instance_volumes(
+        &self,
+        scope: &Scope<'_>,
+        instance_id: &str,
+    ) -> impl Future<Output = Result<Vec<VolumeDetail>, AppError>> + Send;
+    /// `DescribeSecurityGroups` by ID, with inbound and outbound rules as text.
+    fn describe_security_groups(
+        &self,
+        scope: &Scope<'_>,
+        group_ids: &[String],
+    ) -> impl Future<Output = Result<Vec<SecurityGroup>, AppError>> + Send;
+    /// `DescribeSubnets` by ID.
+    fn describe_subnets(
+        &self,
+        scope: &Scope<'_>,
+        subnet_ids: &[String],
+    ) -> impl Future<Output = Result<Vec<SubnetInfo>, AppError>> + Send;
+    /// `DescribeAddresses` filtered by instance: the Elastic IPs attached to it.
+    fn describe_instance_addresses(
+        &self,
+        scope: &Scope<'_>,
+        instance_id: &str,
+    ) -> impl Future<Output = Result<Vec<String>, AppError>> + Send;
+    /// `DescribeInstanceStatus` including stopped instances. `None` when no status is reported.
+    fn describe_instance_status(
+        &self,
+        scope: &Scope<'_>,
+        instance_id: &str,
+    ) -> impl Future<Output = Result<Option<StatusChecks>, AppError>> + Send;
+    /// Compute Optimizer `GetEC2InstanceRecommendations`. `None` when there is no recommendation.
+    /// An account that has not opted in fails with `Unsupported` and `OptInRequiredException` in
+    /// the detail.
+    fn get_instance_recommendation(
+        &self,
+        scope: &Scope<'_>,
+        instance_arn: &str,
+    ) -> impl Future<Output = Result<Option<InstanceRecommendation>, AppError>> + Send;
+    /// Compute Optimizer `GetEBSVolumeRecommendations`.
+    fn get_volume_recommendations(
+        &self,
+        scope: &Scope<'_>,
+        volume_arns: &[String],
+    ) -> impl Future<Output = Result<Vec<VolumeRecommendation>, AppError>> + Send;
+    /// CloudFront `ListDistributions`, all pages. Global service. Read client.
+    fn list_cloudfront_distributions(
+        &self,
+        scope: &Scope<'_>,
+    ) -> impl Future<Output = Result<Vec<Distribution>, AppError>> + Send;
+    /// ACM `ListCertificates` (all statuses and key types), all pages, in `region`.
+    fn list_acm_certificates(
+        &self,
+        scope: &Scope<'_>,
+        region: &str,
+    ) -> impl Future<Output = Result<Vec<Certificate>, AppError>> + Send;
+    /// ACM `DescribeCertificate` in `region`.
+    fn describe_acm_certificate(
+        &self,
+        scope: &Scope<'_>,
+        region: &str,
+        arn: &str,
+    ) -> impl Future<Output = Result<Certificate, AppError>> + Send;
     /// Config `DescribeConfigurationAggregators`, all pages (Inventory, ADR-0017). Read client.
     fn describe_config_aggregators(
         &self,

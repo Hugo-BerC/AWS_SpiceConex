@@ -203,7 +203,7 @@ Added 2026-12-09 in M8 phase 5. Same format and same checker as sections 1 and 2
 | run-command/1.5 | No execute key on disk | `crates/app/tests/exec_commands.rs` | `execute_mode_is_off_at_start_and_after_a_context_change` | integration | covered |
 | run-command/1.6 | Mode off before Execute sends nothing, monitoring continues | `crates/core/src/services/remote_exec_tests.rs` | `mode_off_before_execute_sends_nothing_but_monitoring_continues` | unit | covered |
 | run-command/2.1 | Document only as a fixed key | `crates/app/tests/exec_commands.rs` | `every_validation_row_is_rejected_at_the_boundary_without_an_aws_call` | integration | covered |
-| run-command/2.1 | Fixed keys and data file | `crates/core/src/domain/remote_exec.rs` | `document_key_accepts_only_fixed_keys; data_file_has_exactly_the_two_reviewed_rows` | unit | covered |
+| run-command/2.1 | Fixed keys and data file | `crates/core/src/domain/remote_exec.rs` | `document_key_accepts_only_fixed_keys; data_file_has_exactly_the_three_reviewed_rows` | unit | covered |
 | run-command/2.2 | Numeric version and hash, unusable documents refused | `crates/core/src/services/remote_exec_tests.rs` | `plan_uses_numeric_version_and_refuses_unusable_documents` | unit | covered |
 | run-command/2.3 | Target ID bounds and dedup | `crates/core/src/domain/remote_exec.rs` | `targets_bounds_and_dedup` | unit | covered |
 | run-command/2.3 | Not in fleet, 0 AWS calls | `crates/core/src/services/remote_exec_tests.rs` | `plan_rejects_bad_input_with_no_aws_call` | unit | covered |

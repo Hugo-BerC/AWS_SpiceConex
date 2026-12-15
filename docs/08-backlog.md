@@ -46,7 +46,11 @@ The owner widened the scope with read-only modules. They supersede the earlier r
 | B82 | Route 53: private zones and records, Profiles and Resolver rules | DONE (M12): Network screen, hosted zones (private by default, public optional) with VPCs and records, Route 53 Profiles, Resolver rules and endpoints | M + M | B78, `aws-sdk-route53`, `-route53resolver`, `-route53profiles` |
 | B83 | Containers: ECS clusters, services, task health, EKS clusters | DONE (M13): Containers screen, ECS clusters, services and task health with problem highlighting, EKS clusters with node groups, Fargate profiles and add-ons (read-only, AWS APIs only) | L | B78, `aws-sdk-ecs`, `aws-sdk-eks` |
 | B84 | Inventory: resources of an AWS Config aggregator through advanced query (ADR-0017) | DONE (M15): Inventory area with its own aggregator-account context, aggregator, resource type, account and region pickers with counts, paged listing with row limit, column picker over configuration fields, search, sort, CSV export, configuration item viewer | M | B78, `aws-sdk-config` |
-| B85 | Inventory follow-ups: saved inventory views, more than one resource type per query, relationship navigation from the detail | NEXT (not planned) | M | B84 |
+| B86 | Fleet instance detail: summary, AMI, storage, security, network, monitoring | DONE (M21): six lazily loaded tabs, copy buttons, per-section denied messages | M | B78, `aws-sdk-ec2` |
+| B87 | Instance performance: disk dashboard preview and Compute Optimizer | DONE (M21): dashboard with queue, idle, burst and agent widgets and a preview, instance and EBS recommendations, not-opted-in message | M | B79, `aws-sdk-computeoptimizer` |
+| B88 | AWS-RunPatchBaseline in Run Command | DONE (M21): ADR-0014 amendment, Scan read only, Install mutating | S | B1 |
+| B89 | Network: CloudFront distributions and ACM certificates | DONE (M21): lists, detail, expiry and validation highlights | M | B82, `aws-sdk-cloudfront`, `aws-sdk-acm` |
+| B90 | Collapsible sidebar groups | DONE (M21): saved in settings | S | B78 || B85 | Inventory follow-ups: saved inventory views, more than one resource type per query, relationship navigation from the detail | NEXT (not planned) | M | B84 |
 | B6 | SSH and RDP tunnel presets (existing item, row above) | IN PR #21, not merged. Placement: Connect area | S | Tunnels (M3) |
 ## NEXT
 

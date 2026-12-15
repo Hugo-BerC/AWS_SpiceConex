@@ -113,6 +113,14 @@ pub fn run(state: AppState) -> Result<(), tauri::Error> {
             commands::config_preview,
             commands::config_write,
             commands::config_cancel,
+            commands::get_instance_detail,
+            commands::get_instance_recommendations,
+            commands::preview_dashboard,
+            commands::list_cloudfront_distributions,
+            commands::list_acm_certificates,
+            commands::get_acm_certificate,
+            commands::set_collapsed_groups,
+            commands::plan_patch_baseline,
         ])
         .run(tauri::generate_context!())
 }

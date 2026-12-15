@@ -74,6 +74,7 @@ pub enum DocumentClass {
 pub enum DocumentKey {
     Shell,
     PowerShell,
+    PatchBaseline,
 }
 
 impl DocumentKey {
@@ -82,6 +83,7 @@ impl DocumentKey {
         match s {
             "shell" => Ok(Self::Shell),
             "powershell" => Ok(Self::PowerShell),
+            "patch_baseline" => Ok(Self::PatchBaseline),
             _ => Err(AppError::validation("Unknown document key")),
         }
     }
@@ -90,6 +92,7 @@ impl DocumentKey {
         match self {
             Self::Shell => "shell",
             Self::PowerShell => "powershell",
+            Self::PatchBaseline => "patch_baseline",
         }
     }
 }
@@ -176,7 +179,91 @@ pub fn class_of_document(name: &str) -> DocumentClass {
         .map_or(DocumentClass::Unknown, |r| r.class)
 }
 
-// ---------------------------------------------------------------- inputs
+/// Parameters of `AWS-RunPatchBaseline` as the form sends them (ADR-0014 amendment).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PatchParams {
+    pub install: bool,
+    pub reboot_if_needed: bool,
+    pub install_override_list: Option<String>,
+    pub baseline_override: Option<String>,
+}
+const MAX_PATCH_OVERRIDE: usize = 16 * 1024;
+impl PatchParams {
+    /// `operation` is `Scan` or `Install`, `reboot_option` is `RebootIfNeeded` or `NoReboot`.
+    /// The two override texts are optional, at most 16 KiB, without control characters other
+    /// than tab and line breaks. Empty text counts as not given.
+    pub fn new(
+        operation: &str,
+        reboot_option: &str,
+        install_override_list: Option<&str>,
+        baseline_override: Option<&str>,
+    ) -> Result<Self, AppError> {
+        let install = match operation {
+            "Scan" => false,
+            "Install" => true,
+            _ => return Err(AppError::validation("Operation must be Scan or Install")),
+        };
+        let reboot_if_needed = match reboot_option {
+            "RebootIfNeeded" => true,
+            "NoReboot" => false,
+            _ => {
+                return Err(AppError::validation(
+                    "Reboot option must be RebootIfNeeded or NoReboot",
+                ))
+            }
+        };
+        let clean = |t: Option<&str>, what: &str| -> Result<Option<String>, AppError> {
+            let Some(t) = t.map(str::trim).filter(|t| !t.is_empty()) else {
+                return Ok(None);
+            };
+            if t.len() > MAX_PATCH_OVERRIDE || has_bad_control(t) {
+                return Err(AppError::validation(&format!(
+                    "{what} is too long or has a control character"
+                )));
+            }
+            Ok(Some(t.to_owned()))
+        };
+        Ok(Self {
+            install,
+            reboot_if_needed,
+            install_override_list: clean(install_override_list, "The install override list")?,
+            baseline_override: clean(baseline_override, "The baseline override")?,
+        })
+    }
+    /// The `Parameters` map of `SendCommand`.
+    pub fn parameters(&self) -> BTreeMap<String, Vec<String>> {
+        let mut m = BTreeMap::from([
+            (
+                "Operation".to_owned(),
+                vec![if self.install { "Install" } else { "Scan" }.to_owned()],
+            ),
+            (
+                "RebootOption".to_owned(),
+                vec![if self.reboot_if_needed {
+                    "RebootIfNeeded"
+                } else {
+                    "NoReboot"
+                }
+                .to_owned()],
+            ),
+        ]);
+        if let Some(t) = &self.install_override_list {
+            m.insert("InstallOverrideList".to_owned(), vec![t.clone()]);
+        }
+        if let Some(t) = &self.baseline_override {
+            m.insert("BaselineOverride".to_owned(), vec![t.clone()]);
+        }
+        m
+    }
+    /// Scan only reports (read-only effect). Install changes the node and may reboot it.
+    pub fn class(&self) -> DocumentClass {
+        if self.install {
+            DocumentClass::Mutating
+        } else {
+            DocumentClass::ReadOnly
+        }
+    }
+}
 
 fn has_bad_control(s: &str) -> bool {
     s.chars()
@@ -501,7 +588,7 @@ impl Plan {
                 .targets
                 .iter()
                 .map(|t| PlanTarget {
-                    name: t.name.as_deref().map(redact),
+                    name: t.name.as_deref().map(crate::redact::redact_name),
                     ..t.clone()
                 })
                 .collect(),
@@ -712,15 +799,38 @@ mod tests {
     use super::*;
 
     #[test]
-    fn data_file_has_exactly_the_two_reviewed_rows() {
+    fn data_file_has_exactly_the_three_reviewed_rows() {
         let rows = document_rows();
-        assert_eq!(rows.len(), 2);
+        assert_eq!(rows.len(), 3);
         assert_eq!(rows[0].name, "AWS-RunShellScript");
         assert_eq!(rows[1].name, "AWS-RunPowerShellScript");
-        assert!(rows.iter().all(|r| r.class == DocumentClass::ArbitraryCode));
-        assert!(rows.iter().all(|r| r.parameter == "commands"));
+        assert_eq!(rows[2].name, "AWS-RunPatchBaseline");
+        assert!(rows[..2]
+            .iter()
+            .all(|r| r.class == DocumentClass::ArbitraryCode && r.parameter == "commands"));
+        assert_eq!(rows[2].class, DocumentClass::Mutating);
+        assert_eq!(rows[2].parameter, "Operation");
     }
-
+    #[test]
+    fn patch_params_are_validated_and_scan_is_read_only() {
+        let scan = PatchParams::new("Scan", "NoReboot", None, Some("  ")).unwrap();
+        assert_eq!(scan.class(), DocumentClass::ReadOnly);
+        assert_eq!(scan.parameters().len(), 2);
+        let install =
+            PatchParams::new("Install", "RebootIfNeeded", Some("s3://b/list.txt"), None).unwrap();
+        assert_eq!(install.class(), DocumentClass::Mutating);
+        assert_eq!(install.parameters()["RebootOption"], vec!["RebootIfNeeded"]);
+        assert_eq!(install.parameters()["InstallOverrideList"].len(), 1);
+        assert!(PatchParams::new("scan", "NoReboot", None, None).is_err());
+        assert!(PatchParams::new("Scan", "Reboot", None, None).is_err());
+        assert!(PatchParams::new("Scan", "NoReboot", Some("a\u{7}b"), None).is_err());
+        let long = "x".repeat(20_000);
+        assert!(PatchParams::new("Scan", "NoReboot", None, Some(&long)).is_err());
+        assert_eq!(
+            DocumentKey::parse("patch_baseline").unwrap(),
+            DocumentKey::PatchBaseline
+        );
+    }
     #[test]
     fn class_comes_from_data_not_from_the_name() {
         assert_eq!(

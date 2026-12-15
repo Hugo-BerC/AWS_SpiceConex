@@ -3,14 +3,16 @@
 use super::audit::AuditService;
 use super::context::ContextService;
 use super::fleet::FleetService;
-use super::remote_exec::{ConnectivityPlanInput, PlanInput, RemoteExecService, NOT_FOUND_TEXT};
+use super::remote_exec::{
+    ConnectivityPlanInput, PatchPlanInput, PlanInput, RemoteExecService, NOT_FOUND_TEXT,
+};
 use crate::domain::audit::{verify_chain, AuditAction, AuditRecord, Outcome};
 use crate::domain::connectivity::ConnectivityKind;
 use crate::domain::fleet_inputs::{Ec2Instance, SsmInstance};
 use crate::domain::patterns::ContextPatterns;
 use crate::domain::readiness::PingStatus;
 use crate::domain::remote_exec::{
-    ExcludeReason, InvocationState, ModeStatus, RunState, INVOCATION_DOES_NOT_EXIST,
+    DocumentClass, ExcludeReason, InvocationState, ModeStatus, RunState, INVOCATION_DOES_NOT_EXIST,
 };
 use crate::error::{AppError, ErrorKind};
 use crate::fakes::{
@@ -1674,4 +1676,74 @@ async fn raw_output_loses_escape_and_bidi_controls_and_keeps_the_protocol_lines(
         );
     }
     assert!(out.raw_stdout.contains("SCX1|0|OK\n"));
+}
+
+// ---------------------------------------------------------------- AWS-RunPatchBaseline
+fn patch_input(ids: &[usize], operation: &str) -> PatchPlanInput {
+    PatchPlanInput {
+        node_ids: ids.iter().map(|i| id(*i)).collect(),
+        operation: operation.to_owned(),
+        reboot_option: "NoReboot".to_owned(),
+        install_override_list: None,
+        baseline_override: None,
+        max_concurrency: None,
+        max_errors: None,
+        timeout_seconds: None,
+    }
+}
+#[tokio::test]
+async fn patch_scan_is_read_only_and_sends_only_its_parameters() {
+    let r = ready_on().await;
+    let v = r
+        .svc
+        .plan_patch(&patch_input(&[0, WINDOWS], "Scan"))
+        .await
+        .unwrap();
+    assert_eq!(v.document_name, "AWS-RunPatchBaseline");
+    assert_eq!(v.effect_class, DocumentClass::ReadOnly);
+    assert_eq!(v.targets.len(), 2);
+    let names: Vec<&str> = v.parameters.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names, ["Operation", "RebootOption"]);
+    r.svc.execute_plan(&v.plan_id).await.unwrap();
+    let sent = r.aws.send_requests();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].document_name, "AWS-RunPatchBaseline");
+    assert_eq!(sent[0].parameters["Operation"], ["Scan"]);
+    assert_eq!(sent[0].parameters["RebootOption"], ["NoReboot"]);
+    assert!(!sent[0].parameters.contains_key("commands"));
+}
+#[tokio::test]
+async fn patch_install_is_mutating_and_carries_the_overrides() {
+    let r = ready_on().await;
+    let mut inp = patch_input(&[0], "Install");
+    inp.reboot_option = "RebootIfNeeded".to_owned();
+    inp.install_override_list = Some("s3://bucket/list.txt".to_owned());
+    let v = r.svc.plan_patch(&inp).await.unwrap();
+    assert_eq!(v.effect_class, DocumentClass::Mutating);
+    assert!(v.parameters.iter().any(|p| p.name == "InstallOverrideList"));
+    r.svc.execute_plan(&v.plan_id).await.unwrap();
+    let sent = r.aws.send_requests();
+    assert_eq!(sent[0].parameters["Operation"], ["Install"]);
+    assert_eq!(sent[0].parameters["RebootOption"], ["RebootIfNeeded"]);
+}
+#[tokio::test]
+async fn patch_needs_execute_mode_and_valid_values_and_the_generic_plan_refuses_it() {
+    let r = ready(false, false).await;
+    let e = r
+        .svc
+        .plan_patch(&patch_input(&[0], "Scan"))
+        .await
+        .unwrap_err();
+    assert_eq!(e.kind, ErrorKind::ExecuteModeOff);
+    r.svc.set_execute_mode(true).await.unwrap();
+    let e = r
+        .svc
+        .plan_patch(&patch_input(&[0], "Remove"))
+        .await
+        .unwrap_err();
+    assert_eq!(e.kind, ErrorKind::Validation);
+    let mut generic = input(&[0]);
+    generic.document = "patch_baseline".to_owned();
+    assert!(r.svc.plan_command(&generic).await.is_err());
+    assert_eq!(r.aws.exec_calls().send_command, 0);
 }

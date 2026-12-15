@@ -14,7 +14,12 @@ use core::domain::container::{
 };
 use core::domain::database::{DbCluster, DbInstance};
 use core::domain::dns::{DnsRecord, HostedZone, ResolverEndpoint, ResolverRule, Route53Profile};
+use core::domain::edge::{Certificate, Distribution};
 use core::domain::fleet_inputs::{Ec2Instance, SsmInstance};
+use core::domain::instance_detail::{
+    AmiInfo, InstanceFacts, InstanceRecommendation, SecurityGroup, StatusChecks, SubnetInfo,
+    VolumeDetail, VolumeRecommendation,
+};
 use core::domain::inventory::{Aggregator, CountFilter, CountGroup, ResourceCount, ResourceKey};
 use core::domain::readiness::PingStatus;
 use core::domain::storage::{StorageChild, StorageFs};
@@ -340,6 +345,90 @@ impl AwsApi for SdkAws {
         instance_id: &str,
     ) -> Result<Vec<core::domain::disk::Volume>, AppError> {
         self.do_describe_volumes(s, instance_id).await
+    }
+    async fn describe_instance_facts(
+        &self,
+        s: &Scope<'_>,
+        instance_id: &str,
+    ) -> Result<Option<InstanceFacts>, AppError> {
+        self.do_describe_instance_facts(s, instance_id).await
+    }
+    async fn describe_image(
+        &self,
+        s: &Scope<'_>,
+        image_id: &str,
+    ) -> Result<Option<AmiInfo>, AppError> {
+        self.do_describe_image(s, image_id).await
+    }
+    async fn describe_instance_volumes(
+        &self,
+        s: &Scope<'_>,
+        instance_id: &str,
+    ) -> Result<Vec<VolumeDetail>, AppError> {
+        self.do_describe_instance_volumes(s, instance_id).await
+    }
+    async fn describe_security_groups(
+        &self,
+        s: &Scope<'_>,
+        group_ids: &[String],
+    ) -> Result<Vec<SecurityGroup>, AppError> {
+        self.do_describe_security_groups(s, group_ids).await
+    }
+    async fn describe_subnets(
+        &self,
+        s: &Scope<'_>,
+        subnet_ids: &[String],
+    ) -> Result<Vec<SubnetInfo>, AppError> {
+        self.do_describe_subnets(s, subnet_ids).await
+    }
+    async fn describe_instance_addresses(
+        &self,
+        s: &Scope<'_>,
+        instance_id: &str,
+    ) -> Result<Vec<String>, AppError> {
+        self.do_describe_instance_addresses(s, instance_id).await
+    }
+    async fn describe_instance_status(
+        &self,
+        s: &Scope<'_>,
+        instance_id: &str,
+    ) -> Result<Option<StatusChecks>, AppError> {
+        self.do_describe_instance_status(s, instance_id).await
+    }
+    async fn get_instance_recommendation(
+        &self,
+        s: &Scope<'_>,
+        instance_arn: &str,
+    ) -> Result<Option<InstanceRecommendation>, AppError> {
+        self.do_get_instance_recommendation(s, instance_arn).await
+    }
+    async fn get_volume_recommendations(
+        &self,
+        s: &Scope<'_>,
+        volume_arns: &[String],
+    ) -> Result<Vec<VolumeRecommendation>, AppError> {
+        self.do_get_volume_recommendations(s, volume_arns).await
+    }
+    async fn list_cloudfront_distributions(
+        &self,
+        s: &Scope<'_>,
+    ) -> Result<Vec<Distribution>, AppError> {
+        self.do_list_cloudfront_distributions(s).await
+    }
+    async fn list_acm_certificates(
+        &self,
+        s: &Scope<'_>,
+        region: &str,
+    ) -> Result<Vec<Certificate>, AppError> {
+        self.do_list_acm_certificates(s, region).await
+    }
+    async fn describe_acm_certificate(
+        &self,
+        s: &Scope<'_>,
+        region: &str,
+        arn: &str,
+    ) -> Result<Certificate, AppError> {
+        self.do_describe_acm_certificate(s, region, arn).await
     }
     async fn put_dashboard(&self, s: &Scope<'_>, name: &str, body: &str) -> Result<(), AppError> {
         self.do_put_dashboard(s, name, body).await

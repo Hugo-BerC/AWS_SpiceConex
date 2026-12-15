@@ -51,6 +51,20 @@ pub struct PlanRequest {
     pub timeout_seconds: Option<u32>,
 }
 
+/// The patch form (`AWS-RunPatchBaseline`). `operation` is `Scan` or `Install`, `reboot_option`
+/// is `RebootIfNeeded` or `NoReboot`. The two overrides are optional text. No document name.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, TS)]
+#[ts(export)]
+pub struct PatchPlanRequest {
+    pub node_ids: Vec<String>,
+    pub operation: String,
+    pub reboot_option: String,
+    pub install_override_list: Option<String>,
+    pub baseline_override: Option<String>,
+    pub max_concurrency: Option<u32>,
+    pub max_errors: Option<u32>,
+    pub timeout_seconds: Option<u32>,
+}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
 pub struct ParamDto {
@@ -169,7 +183,7 @@ impl From<&PlanView> for PlanDto {
                 .iter()
                 .map(|t| PlanTargetDto {
                     id: t.id.clone(),
-                    name: t.name.as_deref().map(redact),
+                    name: t.name.as_deref().map(spice_core::redact::redact_name),
                     platform: spice_core::redact::redact_name(&t.platform),
                     ping_status: spice_core::redact::redact_name(&t.ping_status),
                 })
@@ -235,7 +249,7 @@ impl From<&NodeRow> for NodeRowDto {
     fn from(n: &NodeRow) -> Self {
         Self {
             id: n.id.clone(),
-            name: n.name.as_deref().map(redact),
+            name: n.name.as_deref().map(spice_core::redact::redact_name),
             chip: chip(&n.state).to_owned(),
             terminal: n.state.is_terminal(),
             not_visible_yet: n.state == InvocationState::NotVisibleYet,

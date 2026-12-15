@@ -214,6 +214,7 @@ export function Automation({ context, fleet, api }: Props) {
       {screen === 'review' && plan !== null ? (
         <AutomationReview
           plan={plan.plan}
+          fleet={context === null ? null : fleet}
           left={planLeft}
           busy={busy}
           readOnly={readOnly}
@@ -260,6 +261,9 @@ export function Automation({ context, fleet, api }: Props) {
               Recent executions
             </button>
           </div>
+          <p className="note">
+            Patching with AWS-RunPatchBaseline is under Commands (it is a Run Command document).
+          </p>
           {notice !== null && (
             <p role="note" className="warnbox">
               {notice}

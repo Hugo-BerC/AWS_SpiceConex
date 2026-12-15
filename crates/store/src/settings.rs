@@ -26,6 +26,8 @@ pub struct Settings {
     pub refresh_minutes: u32,
     /// Show an opt-in notice when a new version exists.
     pub update_notice: bool,
+    /// Sidebar groups the user collapsed (display preference only).
+    pub collapsed_groups: Vec<String>,
 }
 
 impl Default for Settings {
@@ -39,6 +41,7 @@ impl Default for Settings {
             plugin_path: None,
             refresh_minutes: 5,
             update_notice: false,
+            collapsed_groups: Vec::new(),
         }
     }
 }

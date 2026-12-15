@@ -20,7 +20,11 @@ use crate::dto::{
     ContextDto, DiagnosisDto, DiagnosticsDto, FavouriteDto, FleetDto, OpenResultDto, PreflightDto,
     ProfileListDto, RunDto, SettingsDto, SettingsInput, TerminalDataEvent, TunnelRequest,
 };
-use crate::exec_dto::{CommandRunDto, ExecModeDto, OutputDto, PlanDto, PlanRequest};
+use crate::edge_dto::{CertificateDto, CertificateListDto, DistributionListDto};
+use crate::exec_dto::{
+    CommandRunDto, ExecModeDto, OutputDto, PatchPlanRequest, PlanDto, PlanRequest,
+};
+use crate::instance_dto::{DashboardPreviewDto, InstanceDetailDto, RecommendationsDto};
 use crate::inventory_dto::{
     InventoryAggregatorDto, InventoryAggregatorListDto, InventoryCountListDto, InventoryItemDto,
     InventoryListingDto, InventoryRunRequest,
@@ -35,13 +39,14 @@ use spice_core::domain::automation::{
 use spice_core::domain::connectivity::ConnectivityRows;
 use spice_core::domain::disk::{dashboard_name, validate_instance_id};
 use spice_core::domain::disk_perf::{analyze_csv, MAX_CSV_BYTES};
+use spice_core::domain::instance_detail::Section;
 use spice_core::domain::inventory::{
     validate_account_id, validate_aggregator_name, validate_resource_type, CountFilter, CountGroup,
     QuerySpec,
 };
 use spice_core::domain::remote_exec::{
-    validate_commands, validate_exec_targets, DocumentKey, PlanId, MAX_CONCURRENCY, MAX_TARGETS,
-    MAX_TIMEOUT_SECONDS, MIN_TIMEOUT_SECONDS,
+    validate_commands, validate_exec_targets, DocumentKey, PatchParams, PlanId, MAX_CONCURRENCY,
+    MAX_TARGETS, MAX_TIMEOUT_SECONDS, MIN_TIMEOUT_SECONDS,
 };
 use spice_core::domain::session::RunId;
 use spice_core::domain::storage::{StorageService, FSX_TYPES};
@@ -55,7 +60,7 @@ use spice_core::ports::{
 };
 use spice_core::services::audit::AuditRequest;
 use spice_core::services::automation::AutomationPlanInput;
-use spice_core::services::remote_exec::{ConnectivityPlanInput, PlanInput};
+use spice_core::services::remote_exec::{ConnectivityPlanInput, PatchPlanInput, PlanInput};
 use spice_core::services::session::{OpenSessions, MAX_INPUT_BYTES, MAX_TERMINAL_DIMENSION};
 use spice_core::services::tunnel::OpenTunnel;
 use std::sync::{Mutex, MutexGuard};
@@ -68,6 +73,7 @@ pub type ApiResult<T> = Result<T, AppErrorDto>;
 pub const SIGN_IN_RUN_ID: &str = "sign-in";
 
 const MAX_PATTERNS: usize = 50;
+const MAX_GROUPS: usize = 20;
 /// A node ID is at most 20 characters ("mi-" plus 17). Longer input is refused before the pattern check.
 const MAX_DIAGNOSE_ID_CHARS: usize = 20;
 const MAX_PATTERN_LEN: usize = 128;
@@ -376,6 +382,76 @@ where
         ))
     }
 
+    /// One section of one EC2 instance (Inspect): the section name and the instance ID are
+    /// checked here, then one service call.
+    pub async fn get_instance_detail(
+        &self,
+        instance_id: &str,
+        section: &str,
+    ) -> ApiResult<InstanceDetailDto> {
+        check_instance_id(instance_id)?;
+        let section = Section::parse(section).ok_or_else(|| bad("Invalid section"))?;
+        Ok(InstanceDetailDto::from(
+            &self
+                .rt
+                .instance_detail
+                .section(instance_id, section)
+                .await?,
+        ))
+    }
+    /// Compute Optimizer recommendations of one instance and its volumes (Inspect).
+    pub async fn get_instance_recommendations(
+        &self,
+        instance_id: &str,
+    ) -> ApiResult<RecommendationsDto> {
+        check_instance_id(instance_id)?;
+        Ok(RecommendationsDto::from(
+            &self.rt.instance_detail.recommendations(instance_id).await?,
+        ))
+    }
+    /// The dashboard the create button would make: name, link and widget titles (Inspect).
+    pub async fn preview_dashboard(&self, instance_id: &str) -> ApiResult<DashboardPreviewDto> {
+        check_instance_id(instance_id)?;
+        Ok(DashboardPreviewDto::from(
+            &self.rt.disks.preview_dashboard(instance_id).await?,
+        ))
+    }
+    /// CloudFront distributions (Inspect, global service).
+    pub async fn list_cloudfront_distributions(&self) -> ApiResult<DistributionListDto> {
+        Ok(DistributionListDto::from(
+            &self.rt.edge.distributions().await?,
+        ))
+    }
+    /// ACM certificates of the context region, and of us-east-1 when asked (Inspect).
+    pub async fn list_acm_certificates(
+        &self,
+        include_us_east_1: bool,
+    ) -> ApiResult<CertificateListDto> {
+        Ok(CertificateListDto::from(
+            &self.rt.edge.certificates(include_us_east_1).await?,
+        ))
+    }
+    /// One ACM certificate with SANs, users and validation state (Inspect).
+    pub async fn get_acm_certificate(&self, region: &str, arn: &str) -> ApiResult<CertificateDto> {
+        Ok(CertificateDto::from(
+            &self.rt.edge.certificate(region, arn).await?,
+        ))
+    }
+    /// Remember which sidebar groups are collapsed. A display preference: no warning, no audit.
+    pub fn set_collapsed_groups(&self, groups: &[String]) -> ApiResult<SettingsDto> {
+        if groups.len() > MAX_GROUPS
+            || groups
+                .iter()
+                .any(|g| g.is_empty() || g.len() > 40 || has_control(g))
+        {
+            return Err(bad("Invalid sidebar groups"));
+        }
+        let mut next = lock(&self.settings).clone();
+        next.collapsed_groups = groups.to_vec();
+        self.settings_store.save(&next)?;
+        *lock(&self.settings) = next.clone();
+        Ok(SettingsDto::new(&next, self.rt.demo))
+    }
     /// ECS clusters of the context region (Inspect).
     pub async fn list_ecs_clusters(&self) -> ApiResult<EcsClusterListDto> {
         Ok(EcsClusterListDto::from(
@@ -823,6 +899,31 @@ where
         ))
     }
 
+    /// Resolve and store a patch baseline plan (ADR-0014 amendment). The request has the four
+    /// parameters of `AWS-RunPatchBaseline` and the limits. There is no document name.
+    pub async fn plan_patch_baseline(&self, req: PatchPlanRequest) -> ApiResult<PlanDto> {
+        validate_exec_targets(&req.node_ids)?;
+        PatchParams::new(
+            &req.operation,
+            &req.reboot_option,
+            req.install_override_list.as_deref(),
+            req.baseline_override.as_deref(),
+        )?;
+        check_limit_fields(req.max_concurrency, req.max_errors, req.timeout_seconds)?;
+        let input = PatchPlanInput {
+            node_ids: req.node_ids,
+            operation: req.operation,
+            reboot_option: req.reboot_option,
+            install_override_list: req.install_override_list,
+            baseline_override: req.baseline_override,
+            max_concurrency: req.max_concurrency,
+            max_errors: req.max_errors,
+            timeout_seconds: req.timeout_seconds,
+        };
+        Ok(PlanDto::from(
+            &self.rt.remote_exec.plan_patch(&input).await?,
+        ))
+    }
     /// Resolve and store a connectivity check plan (ADR-0015). The request carries rows of host
     /// and port and nothing else: no script, document or parameter. The rows are checked here and
     /// again by the domain constructor, which builds the command from the fixed script.

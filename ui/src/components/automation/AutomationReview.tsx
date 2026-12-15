@@ -1,9 +1,13 @@
 import { useEffect, useRef } from 'react';
 import type { AutomationPlanDto } from '../../generated/AutomationPlanDto';
+import type { FleetDto } from '../../generated/FleetDto';
 import { mmss, shortId } from '../commands/format';
+import { InstanceNames } from '../commands/NodePicker';
 
 interface Props {
   plan: AutomationPlanDto;
+  /** The loaded fleet, for the Name tag next to instance IDs in values. */
+  fleet?: FleetDto | null;
   /** Seconds until the plan expires, counted down by the parent. */
   left: number;
   busy: boolean;
@@ -15,7 +19,15 @@ interface Props {
 /** Review of an Automation plan (ADR-0018). Every value is a text child and shown in full. The
  * one Execute button is the action: no dialog, no typed text (ADR-0014). Focus starts on the
  * heading so that Enter on load does nothing. */
-export function AutomationReview({ plan, left, busy, readOnly, onExecute, onDiscard }: Props) {
+export function AutomationReview({
+  plan,
+  fleet = null,
+  left,
+  busy,
+  readOnly,
+  onExecute,
+  onDiscard,
+}: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.focus();
@@ -87,6 +99,7 @@ export function AutomationReview({ plan, left, busy, readOnly, onExecute, onDisc
                 <pre className="script-box" tabIndex={0} aria-label={`Value of ${q.name}`}>
                   {q.values.join('\n')}
                 </pre>
+                <InstanceNames fleet={fleet} text={q.values.join(' ')} />
                 {q.redacted && <p className="note">Parts of this value were redacted.</p>}
               </dd>
             </div>
