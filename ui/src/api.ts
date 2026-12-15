@@ -21,6 +21,13 @@ import type { ConnectivityResultDto } from './generated/ConnectivityResultDto';
 import type { ContextDto } from './generated/ContextDto';
 import type { DiagnosticsDto } from './generated/DiagnosticsDto';
 import type { LogDto } from './generated/LogDto';
+import type { EbsVolumeListDto } from './generated/EbsVolumeListDto';
+import type { BucketDetailDto } from './generated/BucketDetailDto';
+import type { BucketListDto } from './generated/BucketListDto';
+import type { DynamoTableDetailDto } from './generated/DynamoTableDetailDto';
+import type { DynamoTableListDto } from './generated/DynamoTableListDto';
+import type { MetricsDto } from './generated/MetricsDto';
+import type { MetricsRequest } from './generated/MetricsRequest';
 import type { FavouriteDto } from './generated/FavouriteDto';
 import type { CertificateDto } from './generated/CertificateDto';
 import type { CertificateListDto } from './generated/CertificateListDto';
@@ -194,6 +201,23 @@ export const api = {
   // The profile's configured region (aws configure get region), null when unset.
   getDiagnostics: (profile: string) => invoke<DiagnosticsDto>('get_diagnostics', { profile }),
   readLog: (after: number) => invoke<LogDto>('read_log', { after }),
+  // A node picker reports its source and counts to the Log panel (fixed words and numbers).
+  logPicker: (
+    screen: string,
+    origin: 'fleet-store' | 'loaded-on-open' | 'empty',
+    total: number,
+    managed: number,
+    selectable: number,
+  ) => invoke<null>('log_picker', { screen, origin, total, managed, selectable }),
+  getMetrics: (request: MetricsRequest) => invoke<MetricsDto>('get_metrics', { request }),
+  listEbsVolumes: () => invoke<EbsVolumeListDto>('list_ebs_volumes'),
+  listDynamodbTables: () => invoke<DynamoTableListDto>('list_dynamodb_tables'),
+  getDynamodbTable: (name: string) => invoke<DynamoTableDetailDto>('get_dynamodb_table', { name }),
+  listS3Buckets: () => invoke<BucketListDto>('list_s3_buckets'),
+  getS3Bucket: (name: string, region: string | null) =>
+    invoke<BucketDetailDto>('get_s3_bucket', { name, region }),
+  createVolumeDashboard: (volumeIds: string[]) =>
+    invoke<DashboardDto>('create_volume_dashboard', { volume_ids: volumeIds }),
   profileRegion: (profile: string) => invoke<string | null>('profile_region', { profile }),
   // Create config file (ADR-0019). Discover signs in to the Organizations account and lists the
   // accounts, or takes the pasted list. Write backs up the config and runs aws configure set.

@@ -13,7 +13,9 @@ use core::domain::container::{
     EcsCluster, EcsService, EcsTask, EksAddon, EksCluster, EksFargateProfile, EksNodegroup,
 };
 use core::domain::database::{DbCluster, DbInstance};
+use core::domain::disk::RegionVolume;
 use core::domain::dns::{DnsRecord, HostedZone, ResolverEndpoint, ResolverRule, Route53Profile};
+use core::domain::dynamodb::{DynamoTable, TableExtras};
 use core::domain::edge::{Certificate, Distribution};
 use core::domain::fleet_inputs::{Ec2Instance, SsmInstance};
 use core::domain::instance_detail::{
@@ -21,7 +23,9 @@ use core::domain::instance_detail::{
     VolumeDetail, VolumeRecommendation,
 };
 use core::domain::inventory::{Aggregator, CountFilter, CountGroup, ResourceCount, ResourceKey};
+use core::domain::metrics::{MetricQuery, MetricSeries};
 use core::domain::readiness::PingStatus;
+use core::domain::s3::{Bucket, BucketDetail};
 use core::domain::storage::{StorageChild, StorageFs};
 use core::domain::tunnel::TunnelDocument;
 use core::domain::validate::validate_node_id;
@@ -422,6 +426,50 @@ impl AwsApi for SdkAws {
     ) -> Result<Vec<Certificate>, AppError> {
         self.do_list_acm_certificates(s, region).await
     }
+    async fn list_dynamodb_tables(&self, s: &Scope<'_>) -> Result<Vec<String>, AppError> {
+        self.do_list_dynamodb_tables(s).await
+    }
+    async fn describe_dynamodb_table(
+        &self,
+        s: &Scope<'_>,
+        name: &str,
+    ) -> Result<DynamoTable, AppError> {
+        self.do_describe_dynamodb_table(s, name).await
+    }
+    async fn dynamodb_table_extras(
+        &self,
+        s: &Scope<'_>,
+        name: &str,
+        arn: Option<&str>,
+    ) -> Result<TableExtras, AppError> {
+        self.do_dynamodb_table_extras(s, name, arn).await
+    }
+    async fn list_s3_buckets(&self, s: &Scope<'_>) -> Result<Vec<Bucket>, AppError> {
+        self.do_list_s3_buckets(s).await
+    }
+    async fn s3_bucket_region(&self, s: &Scope<'_>, name: &str) -> Result<String, AppError> {
+        self.do_s3_bucket_region(s, name).await
+    }
+    async fn s3_bucket_detail(
+        &self,
+        s: &Scope<'_>,
+        region: &str,
+        name: &str,
+    ) -> Result<BucketDetail, AppError> {
+        self.do_s3_bucket_detail(s, region, name).await
+    }
+    async fn get_metric_data(
+        &self,
+        s: &Scope<'_>,
+        region: &str,
+        queries: &[MetricQuery],
+        start: i64,
+        end: i64,
+        period: u32,
+    ) -> Result<Vec<MetricSeries>, AppError> {
+        self.do_get_metric_data(s, region, queries, start, end, period)
+            .await
+    }
     async fn describe_acm_certificate(
         &self,
         s: &Scope<'_>,
@@ -429,6 +477,9 @@ impl AwsApi for SdkAws {
         arn: &str,
     ) -> Result<Certificate, AppError> {
         self.do_describe_acm_certificate(s, region, arn).await
+    }
+    async fn describe_region_volumes(&self, s: &Scope<'_>) -> Result<Vec<RegionVolume>, AppError> {
+        self.do_describe_region_volumes(s).await
     }
     async fn put_dashboard(&self, s: &Scope<'_>, name: &str, body: &str) -> Result<(), AppError> {
         self.do_put_dashboard(s, name, body).await

@@ -7,8 +7,9 @@ use crate::domain::container::{
 };
 use crate::domain::context::Generation;
 use crate::domain::database::{DbCluster, DbInstance};
-use crate::domain::disk::Volume;
+use crate::domain::disk::{RegionVolume, Volume};
 use crate::domain::dns::{DnsRecord, HostedZone, ResolverEndpoint, ResolverRule, Route53Profile};
+use crate::domain::dynamodb::{DynamoTable, TableExtras};
 use crate::domain::edge::{Certificate, Distribution};
 use crate::domain::fleet_inputs::{Ec2Instance, SsmInstance};
 use crate::domain::instance_detail::{
@@ -16,8 +17,10 @@ use crate::domain::instance_detail::{
     VolumeDetail, VolumeRecommendation,
 };
 use crate::domain::inventory::{Aggregator, CountFilter, CountGroup, ResourceCount, ResourceKey};
+use crate::domain::metrics::{MetricQuery, MetricSeries};
 use crate::domain::preflight::Tool;
 use crate::domain::region::Region;
+use crate::domain::s3::{Bucket, BucketDetail};
 use crate::domain::storage::{StorageChild, StorageFs};
 use crate::error::AppError;
 use crate::secret::Secret;
@@ -558,6 +561,11 @@ pub trait AwsApi: Send + Sync {
         scope: &Scope<'_>,
         instance_id: &str,
     ) -> impl Future<Output = Result<Vec<Volume>, AppError>> + Send;
+    /// `DescribeVolumes` of the region, all pages (EBS page). Read client.
+    fn describe_region_volumes(
+        &self,
+        scope: &Scope<'_>,
+    ) -> impl Future<Output = Result<Vec<RegionVolume>, AppError>> + Send;
     /// `PutDashboard` (M9, ADR-0016). A write: never retried. `body` is the dashboard JSON.
     fn put_dashboard(
         &self,
@@ -646,6 +654,56 @@ pub trait AwsApi: Send + Sync {
         region: &str,
         arn: &str,
     ) -> impl Future<Output = Result<Certificate, AppError>> + Send;
+    /// DynamoDB `ListTables`, all pages: table names of the context region. Read client.
+    fn list_dynamodb_tables(
+        &self,
+        scope: &Scope<'_>,
+    ) -> impl Future<Output = Result<Vec<String>, AppError>> + Send;
+    /// DynamoDB `DescribeTable`.
+    fn describe_dynamodb_table(
+        &self,
+        scope: &Scope<'_>,
+        name: &str,
+    ) -> impl Future<Output = Result<DynamoTable, AppError>> + Send;
+    /// `DescribeTimeToLive`, `DescribeContinuousBackups` and `ListTagsOfResource` of one
+    /// table: `(ttl, pitr, tags, notes)`. A refused part becomes a note.
+    fn dynamodb_table_extras(
+        &self,
+        scope: &Scope<'_>,
+        name: &str,
+        arn: Option<&str>,
+    ) -> impl Future<Output = Result<TableExtras, AppError>> + Send;
+    /// S3 `ListBuckets`, all pages (no object is listed). Read client.
+    fn list_s3_buckets(
+        &self,
+        scope: &Scope<'_>,
+    ) -> impl Future<Output = Result<Vec<Bucket>, AppError>> + Send;
+    /// S3 `GetBucketLocation`: the bucket's region.
+    fn s3_bucket_region(
+        &self,
+        scope: &Scope<'_>,
+        name: &str,
+    ) -> impl Future<Output = Result<String, AppError>> + Send;
+    /// The configuration reads of one bucket with a client of its region: versioning,
+    /// encryption, Block Public Access, policy status, object lock, lifecycle, replication,
+    /// logging and tags. A refused or failed part becomes a note.
+    fn s3_bucket_detail(
+        &self,
+        scope: &Scope<'_>,
+        region: &str,
+        name: &str,
+    ) -> impl Future<Output = Result<BucketDetail, AppError>> + Send;
+    /// CloudWatch `GetMetricData` for one panel: every query in one call (all pages of the
+    /// answer), over `[start, end]` unix seconds with `period` seconds per point. Read client.
+    fn get_metric_data(
+        &self,
+        scope: &Scope<'_>,
+        region: &str,
+        queries: &[MetricQuery],
+        start: i64,
+        end: i64,
+        period: u32,
+    ) -> impl Future<Output = Result<Vec<MetricSeries>, AppError>> + Send;
     /// Config `DescribeConfigurationAggregators`, all pages (Inventory, ADR-0017). Read client.
     fn describe_config_aggregators(
         &self,

@@ -314,6 +314,35 @@ async fn dispatch(state: &AppState, cmd: &str, args: &Value) -> Reply {
                 .get_diagnostics(&arg::<String>(args, "profile")?)
                 .await?,
         ),
+        "log_picker" => to_value(state.log_picker(
+            &arg::<String>(args, "screen")?,
+            &arg::<String>(args, "origin")?,
+            arg::<u32>(args, "total")?,
+            arg::<u32>(args, "managed")?,
+            arg::<u32>(args, "selectable")?,
+        )?),
+        "list_dynamodb_tables" => to_value(state.list_dynamodb_tables().await?),
+        "get_dynamodb_table" => to_value(
+            state
+                .get_dynamodb_table(&arg::<String>(args, "name")?)
+                .await?,
+        ),
+        "list_s3_buckets" => to_value(state.list_s3_buckets().await?),
+        "get_s3_bucket" => to_value(
+            state
+                .get_s3_bucket(
+                    &arg::<String>(args, "name")?,
+                    arg::<Option<String>>(args, "region")?.as_deref(),
+                )
+                .await?,
+        ),
+        "list_ebs_volumes" => to_value(state.list_ebs_volumes().await?),
+        "create_volume_dashboard" => to_value(
+            state
+                .create_volume_dashboard(&arg::<Vec<String>>(args, "volume_ids")?)
+                .await?,
+        ),
+        "get_metrics" => to_value(state.get_metrics(arg(args, "request")?).await?),
         "read_log" => to_value(state.read_log(arg::<u32>(args, "after")?)),
         "profile_region" => to_value(
             state

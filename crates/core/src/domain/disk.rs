@@ -29,6 +29,87 @@ pub struct Volume {
     pub state: String,
 }
 
+/// A volume of the region, as the EBS page lists it (`DescribeVolumes` without a filter).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RegionVolume {
+    pub volume: Volume,
+    /// The `Name` tag.
+    pub name: Option<String>,
+    pub availability_zone: String,
+    pub encrypted: bool,
+    /// Instances the volume is attached to (more than one with Multi-Attach).
+    pub instance_ids: Vec<String>,
+    pub created: Option<String>,
+}
+
+impl RegionVolume {
+    pub fn attached(&self) -> bool {
+        !self.instance_ids.is_empty()
+    }
+    /// Why the volume needs a look: `error` or `impaired` state, unattached (it is paid for),
+    /// gp2 (gp3 gives a 3,000 IOPS baseline at a lower price), not encrypted. Fixed texts.
+    pub fn problems(&self) -> Vec<&'static str> {
+        let mut out = Vec::new();
+        match self.volume.state.as_str() {
+            "error" => out.push("State is error"),
+            "impaired" => out.push("State is impaired"),
+            _ => {}
+        }
+        if !self.attached() && self.volume.state == "available" {
+            out.push("Not attached: you still pay for it");
+        }
+        if self.volume.volume_type == "gp2" {
+            out.push("gp2: consider gp3 (3,000 IOPS and 125 MiB/s baseline, lower price per GiB)");
+        }
+        if !self.encrypted {
+            out.push("Not encrypted");
+        }
+        out
+    }
+}
+
+/// Volumes on one dashboard of the EBS page, at most.
+pub const MAX_DASHBOARD_VOLUMES: usize = 20;
+
+/// Name of the dashboard of a volume selection: `SpiceConex-EBS-<first id>` and, for more than
+/// one volume, `-and-<n>-more`. The ids are sorted so the same selection keeps its name.
+pub fn volume_dashboard_name(volume_ids: &[String]) -> Result<String, AppError> {
+    let mut ids: Vec<&String> = volume_ids.iter().collect();
+    ids.sort();
+    ids.dedup();
+    let first = ids
+        .first()
+        .ok_or_else(|| AppError::validation("Select at least one volume"))?;
+    if ids.len() > MAX_DASHBOARD_VOLUMES {
+        return Err(AppError::validation("Select at most 20 volumes"));
+    }
+    if !ids.iter().all(|i| is_volume_id(i)) {
+        return Err(AppError::validation("Invalid volume ID"));
+    }
+    Ok(if ids.len() == 1 {
+        format!("SpiceConex-EBS-{first}")
+    } else {
+        format!("SpiceConex-EBS-{first}-and-{}-more", ids.len() - 1)
+    })
+}
+
+/// True for a name `volume_dashboard_name` can produce.
+pub fn is_volume_dashboard_name(name: &str) -> bool {
+    let Some(rest) = name.strip_prefix("SpiceConex-EBS-") else {
+        return false;
+    };
+    let (id, tail) = rest.find("-and-").map_or((rest, ""), |i| rest.split_at(i));
+    is_volume_id(id)
+        && (tail.is_empty()
+            || tail
+                .strip_prefix("-and-")
+                .and_then(|t| t.strip_suffix("-more"))
+                .is_some_and(|n| {
+                    n.parse::<usize>()
+                        .is_ok_and(|n| (1..MAX_DASHBOARD_VOLUMES).contains(&n))
+                }))
+}
+
 /// An instance ID of the form `i-` plus 8 or 17 hex characters. Hybrid `mi-` nodes have no EBS.
 pub fn validate_instance_id(id: &str) -> Result<(), AppError> {
     validate_node_id(id)?;
@@ -137,6 +218,23 @@ pub fn dashboard_body(
     volumes: &[Volume],
 ) -> Result<String, AppError> {
     validate_instance_id(instance_id)?;
+    body_for(region, Some(instance_id), volumes)
+}
+
+/// The same widgets for a selection of volumes of the EBS page. Without one instance there is no
+/// CloudWatch agent widget.
+pub fn volume_dashboard_body(region: &Region, volumes: &[Volume]) -> Result<String, AppError> {
+    if volumes.len() > MAX_DASHBOARD_VOLUMES {
+        return Err(AppError::validation("Select at most 20 volumes"));
+    }
+    body_for(region, None, volumes)
+}
+
+fn body_for(
+    region: &Region,
+    instance_id: Option<&str>,
+    volumes: &[Volume],
+) -> Result<String, AppError> {
     if volumes.is_empty() {
         return Err(AppError::validation("This instance has no EBS volumes"));
     }
@@ -211,6 +309,10 @@ pub fn dashboard_body(
             ));
         }
     }
+    let Some(instance_id) = instance_id else {
+        return serde_json::to_string(&json!({"widgets": widgets}))
+            .map_err(|_| AppError::internal("Could not build the dashboard"));
+    };
     let last = u32::try_from(volumes.len()).unwrap_or(0).saturating_mul(2);
     let search = format!(
         "SEARCH('{{CWAgent,InstanceId,device,fstype,path}} InstanceId=\"{instance_id}\" MetricName=\"disk_used_percent\"', 'Average', 300)"
@@ -327,6 +429,54 @@ mod tests {
         let body = dashboard_body(&region(), INST, &[v]).unwrap();
         assert!(body.contains("VolumeThroughputPercentage"));
         assert!(!body.contains("BurstBalance"));
+    }
+    #[test]
+    fn volume_dashboards_have_a_stable_checked_name_and_no_agent_widget() {
+        let a = "vol-0123456789abcdef0".to_owned();
+        let b = "vol-0123456789abcdef1".to_owned();
+        assert_eq!(
+            volume_dashboard_name(std::slice::from_ref(&a)).unwrap(),
+            "SpiceConex-EBS-vol-0123456789abcdef0"
+        );
+        let two = volume_dashboard_name(&[b.clone(), a.clone()]).unwrap();
+        assert_eq!(two, "SpiceConex-EBS-vol-0123456789abcdef0-and-1-more");
+        assert_eq!(two, volume_dashboard_name(&[a.clone(), b.clone()]).unwrap());
+        assert!(is_volume_dashboard_name(&two));
+        assert!(is_volume_dashboard_name(
+            "SpiceConex-EBS-vol-0123456789abcdef0"
+        ));
+        assert!(!is_volume_dashboard_name(
+            "SpiceConex-EBS-vol-0123456789abcdef0-and-x-more"
+        ));
+        assert!(!is_volume_dashboard_name("SpiceConex-EBS-other"));
+        assert!(volume_dashboard_name(&[]).is_err());
+        assert!(volume_dashboard_name(&["vol-x".to_owned()]).is_err());
+        let body = volume_dashboard_body(&region(), &[vol(&a, None, None)]).unwrap();
+        assert!(body.contains("(m1+m2)/(PERIOD(m1)-m5)"));
+        assert!(!body.contains("CWAgent"));
+    }
+    #[test]
+    fn region_volume_problems() {
+        let rv = |state: &str, t: &str, attached: bool, enc: bool| RegionVolume {
+            volume: Volume {
+                state: state.to_owned(),
+                volume_type: t.to_owned(),
+                ..vol("vol-0123456789abcdef0", None, None)
+            },
+            name: None,
+            availability_zone: "eu-west-1a".to_owned(),
+            encrypted: enc,
+            instance_ids: if attached {
+                vec!["i-0123456789abcdef0".to_owned()]
+            } else {
+                vec![]
+            },
+            created: None,
+        };
+        assert!(rv("in-use", "gp3", true, true).problems().is_empty());
+        assert_eq!(rv("available", "gp3", false, true).problems().len(), 1);
+        assert!(rv("in-use", "gp2", true, true).problems()[0].starts_with("gp2"));
+        assert_eq!(rv("error", "gp3", true, false).problems().len(), 2);
     }
     #[test]
     fn titles_for_the_preview() {

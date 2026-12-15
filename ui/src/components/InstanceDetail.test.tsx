@@ -234,6 +234,19 @@ describe('InstanceDetail', () => {
     expect(screen.getByText('34.56 USD')).toBeInTheDocument();
   });
 
+  it('the EBS performance dashboard button opens Performance with the create action', async () => {
+    const api = setup({});
+    await userEvent.click(screen.getByRole('button', { name: 'EBS performance dashboard' }));
+    expect(screen.getByRole('tab', { name: 'Performance' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(await screen.findByText('Dashboard preview: SpiceConex-' + ID)).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Create performance dashboard' }),
+    ).toBeInTheDocument();
+    expect(api.listVolumes).toHaveBeenCalledWith(ID);
+  });
   it('performance explains a missing opt-in', async () => {
     setup(
       {},
@@ -245,5 +258,28 @@ describe('InstanceDetail', () => {
     );
     await userEvent.click(screen.getByRole('tab', { name: 'Performance' }));
     expect(await screen.findByText(/not enabled for this account/)).toBeInTheDocument();
+  });
+});
+describe('instance metrics tab', () => {
+  it('asks for the EC2 metrics of this instance in the context region', async () => {
+    const { invoke } = await import('@tauri-apps/api/core');
+    vi.mocked(invoke).mockReset();
+    vi.mocked(invoke).mockResolvedValue({
+      range: '6h',
+      region: 'us-east-1',
+      period_seconds: 300,
+      start: 0,
+      end: 1,
+      console_url: 'https://example.invalid/',
+      charts: [],
+      denied: null,
+      no_data: true,
+    });
+    setup({});
+    await userEvent.click(screen.getByRole('tab', { name: 'Metrics' }));
+    expect(await screen.findByText(/has no data for this resource/)).toBeInTheDocument();
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith('get_metrics', {
+      request: { kind: 'ec2', id: ID, id2: null, region: ctx().region, range: '6h' },
+    });
   });
 });

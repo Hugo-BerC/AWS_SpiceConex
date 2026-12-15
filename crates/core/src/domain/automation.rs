@@ -27,9 +27,8 @@ pub const MAX_PLANS: usize = 5;
 pub const SHOWN_TEXT_CHARS: usize = 2000;
 pub const MAX_SHOWN_OUTPUTS: usize = 50;
 pub const MAX_STEP_PAGES: usize = 5;
-pub const MAX_DOC_PAGES_PER_CALL: usize = 10;
-/// Documents returned by one list call once a search is active.
-pub const DOC_PAGE_TARGET: usize = 50;
+/// Pages of 50 read for one list: 5,000 runbooks. A longer listing returns a token.
+pub const MAX_DOC_PAGES_PER_CALL: usize = 100;
 pub const MAX_RECENT_VIEWS: usize = 20;
 pub const PLAN_LIFETIME: time::Duration = PLAN_TTL;
 pub const CANCEL_TEXT: &str =
@@ -151,34 +150,53 @@ pub fn api_document_name(name: &str, owner: &str, own_account: &str, region: &st
 
 // ------------------------------------------------------------------ owners
 
+/// Who owns the documents to list. The `Owner` filter of `ListDocuments` accepts only `Amazon`,
+/// `Private`, `Public`, `Self` and `ThirdParty` (API_DocumentKeyValuesFilter), so "shared with me"
+/// is `Private` minus the account's own documents, and "all" sends no `Owner` filter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DocOwner {
     Amazon,
     SelfOwned,
+    /// Documents other accounts shared with this one (`Owner=Private`, own documents removed).
     Shared,
+    Public,
+    ThirdParty,
+    All,
 }
-
 impl DocOwner {
     pub fn parse(s: &str) -> Result<Self, AppError> {
         match s.to_ascii_lowercase().as_str() {
             "amazon" => Ok(Self::Amazon),
             "self" => Ok(Self::SelfOwned),
             "shared" => Ok(Self::Shared),
-            _ => Err(AppError::validation("Owner must be Amazon, Self or Shared")),
+            "public" => Ok(Self::Public),
+            "thirdparty" => Ok(Self::ThirdParty),
+            "all" => Ok(Self::All),
+            _ => Err(AppError::validation(
+                "Owner must be Amazon, Self, Shared, Public, ThirdParty or All",
+            )),
         }
     }
-
-    /// Value of the `Owner` filter of `ListDocuments`.
-    pub fn filter_value(self) -> &'static str {
+    /// Value of the `Owner` filter of `ListDocuments`, or `None` for no `Owner` filter.
+    pub fn filter_value(self) -> Option<&'static str> {
         match self {
-            Self::Amazon => "Amazon",
-            Self::SelfOwned => "Self",
-            Self::Shared => "Shared",
+            Self::Amazon => Some("Amazon"),
+            Self::SelfOwned => Some("Self"),
+            Self::Shared => Some("Private"),
+            Self::Public => Some("Public"),
+            Self::ThirdParty => Some("ThirdParty"),
+            Self::All => None,
         }
     }
-}
-
-// ------------------------------------------------------------------ parameter schema
+    /// Whether a document of `owner` belongs in this listing. `Shared` drops the account's own
+    /// documents, which `Owner=Private` also returns.
+    pub fn keeps(self, owner: &str, own_account: &str) -> bool {
+        match self {
+            Self::Shared => owner != own_account && owner != "Amazon",
+            _ => true,
+        }
+    }
+} // ------------------------------------------------------------------ parameter schema
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -1000,8 +1018,18 @@ mod tests {
         assert!(validate_version_choice("$OTHER").is_err());
         assert!(validate_execution_id("0a1b2c3d-0000-4000-8000-0123456789ab").is_ok());
         assert!(validate_execution_id("x").is_err());
-        assert_eq!(DocOwner::parse("SELF").unwrap().filter_value(), "Self");
-        assert!(DocOwner::parse("all").is_err());
+        assert_eq!(
+            DocOwner::parse("SELF").unwrap().filter_value(),
+            Some("Self")
+        );
+        assert_eq!(
+            DocOwner::parse("shared").unwrap().filter_value(),
+            Some("Private")
+        );
+        assert_eq!(DocOwner::parse("all").unwrap().filter_value(), None);
+        assert!(DocOwner::parse("mine").is_err());
+        assert!(DocOwner::Shared.keeps("210987654321", "123456789012"));
+        assert!(!DocOwner::Shared.keeps("123456789012", "123456789012"));
         assert_eq!(
             api_document_name("Doc", "111122223333", "123456789012", "eu-west-1"),
             "arn:aws:ssm:eu-west-1:111122223333:document/Doc"

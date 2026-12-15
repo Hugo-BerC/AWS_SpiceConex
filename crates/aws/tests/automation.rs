@@ -171,6 +171,32 @@ fn list_documents_filters_by_type_and_owner() {
 }
 
 #[test]
+fn shared_sends_private_and_all_sends_no_owner_filter() {
+    let page = r#"{"DocumentIdentifiers":[]}"#;
+    let (aws, replay) = adapter(vec![event(200, page), event(200, page)]);
+    scope!(c, r, scope);
+    run(aws.list_automation_documents(&scope, DocOwner::Shared, None)).unwrap();
+    run(aws.list_automation_documents(&scope, DocOwner::All, None)).unwrap();
+    let b = bodies(&replay);
+    let shared = b[0]["Filters"].as_array().unwrap();
+    assert_eq!(shared[1]["Key"], "Owner");
+    assert_eq!(shared[1]["Values"][0], "Private");
+    let all = b[1]["Filters"].as_array().unwrap();
+    assert_eq!(all.len(), 1);
+    assert_eq!(all[0]["Key"], "DocumentType");
+}
+#[test]
+fn an_invalid_filter_value_gets_a_clear_message() {
+    let body = r#"{"__type":"InvalidFilterValue","message":"bad"}"#;
+    let (aws, _replay) = adapter(vec![event(400, body)]);
+    scope!(c, r, scope);
+    let e = run(aws.list_automation_documents(&scope, DocOwner::Public, None)).unwrap_err();
+    assert!(
+        e.user_message.contains("refused the document filter"),
+        "{e:?}"
+    );
+}
+#[test]
 fn executions_steps_and_stop_are_read_and_sent_as_designed() {
     let get = format!(
         r#"{{"AutomationExecution":{{"AutomationExecutionId":"{EXEC}","DocumentName":"Doc-1","DocumentVersion":"7","AutomationExecutionStatus":"InProgress","ParentAutomationExecutionId":"0aaaaaaa-0000-4000-8000-000000000001","Outputs":{{"a.b":["c"]}}}}}}"#

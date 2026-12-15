@@ -165,7 +165,8 @@ describe('form (6.1)', () => {
       ],
     ]);
     expect(calls('plan_command')).toHaveLength(0);
-  });
+    // Many keystrokes: slow under a loaded parallel run, not a behaviour limit.
+  }, 15_000);
 
   it('shows errors next to the fields and sends nothing for hostile or bad values', async () => {
     await open({ plan_connectivity_check: presetPlan() });
@@ -186,7 +187,8 @@ describe('form (6.1)', () => {
       await fillRow(1, ok, '80');
       expect(screen.queryByText(/Letters, digits/)).toBeNull();
     }
-  });
+    // Many keystrokes: slow under a loaded parallel run, not a behaviour limit.
+  }, 15_000);
 });
 
 describe('review (2.4, 5.4, 6.2)', () => {

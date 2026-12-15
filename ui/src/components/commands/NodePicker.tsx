@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { api } from '../../api';
 import type { FleetDto } from '../../generated/FleetDto';
 import type { NodeDto } from '../../generated/NodeDto';
 
@@ -12,40 +13,104 @@ export function nodeName(fleet: FleetDto | null, id: string): string | null {
   return n?.name != null && n.name !== '' ? n.name : null;
 }
 
+/** The screens that report their picker to the Log panel. */
+export type PickerScreen = 'commands' | 'patch' | 'connectivity' | 'automation';
+/** Why a fleet row cannot be a target whatever the screen: not an SSM managed node, or its SSM
+ * state is unknown because the listing was refused. Null when the screen's own rule applies. */
+export function baseReason(n: NodeDto): string | null {
+  if (n.managed) return null;
+  if (n.readiness === 'Unknown')
+    return 'SSM status unknown (ssm:DescribeInstanceInformation was refused)';
+  return 'not managed by SSM';
+}
+/** Counts the Log panel line carries: rows, managed rows, rows the screen lets you pick. */
+export function pickerCounts(
+  fleet: FleetDto | null,
+  unavailable: (n: NodeDto) => string | null,
+): { total: number; managed: number; selectable: number } {
+  const rows = fleet?.rows ?? [];
+  return {
+    total: rows.length,
+    managed: rows.filter((r) => r.managed).length,
+    selectable: rows.filter((r) => baseReason(r) === null && unavailable(r) === null).length,
+  };
+}
+/** One Log panel line per fleet a picker shows. Fixed words and numbers only. */
+export function useLogPicker(
+  screen: PickerScreen,
+  fleet: FleetDto | null,
+  unavailable: (n: NodeDto) => string | null,
+) {
+  const rule = useRef(unavailable);
+  useEffect(() => {
+    rule.current = unavailable;
+  });
+  useEffect(() => {
+    const c = pickerCounts(fleet, rule.current);
+    // Best effort: the log line never blocks or breaks the picker.
+    Promise.resolve()
+      .then(() =>
+        api.logPicker(
+          screen,
+          fleet === null ? 'empty' : 'fleet-store',
+          c.total,
+          c.managed,
+          c.selectable,
+        ),
+      )
+      .catch(() => undefined);
+  }, [screen, fleet]);
+}
 interface Props {
+  screen: PickerScreen;
   fleet: FleetDto | null;
   selected: string[];
   onChange: (ids: string[]) => void;
-  /** A reason the node cannot be chosen, or null. */
+  /** A reason the node cannot be chosen on this screen, or null. */
   unavailable: (n: NodeDto) => string | null;
   legend: string;
 }
-/** Checkbox list of managed nodes. Every row shows the Name tag next to the ID, and the filter
- * finds a node by name or ID. Names came from AWS and are rendered as text. */
-export function NodePicker({ fleet, selected, onChange, unavailable, legend }: Props) {
+/** Checkbox list of every node of the loaded fleet: name, ID, platform and ping status. A node
+ * that cannot be chosen stays in the list, disabled, with the reason next to it. The filter finds
+ * a node by name or ID. Names came from AWS and are rendered as text. */
+export function NodePicker({ screen, fleet, selected, onChange, unavailable, legend }: Props) {
   const [filter, setFilter] = useState('');
+  useLogPicker(screen, fleet, unavailable);
+  const all = useMemo(() => fleet?.rows ?? [], [fleet]);
   const rows = useMemo(() => {
     const f = filter.trim().toLowerCase();
-    return (fleet?.rows ?? []).filter(
-      (r) =>
-        r.managed &&
-        (f === '' || r.id.toLowerCase().includes(f) || (r.name ?? '').toLowerCase().includes(f)),
+    return all.filter(
+      (r) => f === '' || r.id.toLowerCase().includes(f) || (r.name ?? '').toLowerCase().includes(f),
     );
-  }, [fleet, filter]);
+  }, [all, filter]);
+  const counts = pickerCounts(fleet, unavailable);
   return (
     <>
       <legend>{legend}</legend>
       {fleet === null ? (
-        <p className="empty">Load the fleet first (Fleet screen).</p>
+        <p className="empty">Loading the fleet of this context…</p>
       ) : (
         <>
           <label>
             Filter nodes
             <input value={filter} onChange={(e) => setFilter(e.target.value)} />
           </label>
+          <p className="note">
+            {counts.total} nodes, {counts.selectable} selectable
+          </p>
+          {all.length === 0 && (
+            <p className="empty">The fleet of this context has no nodes. Refresh it in Fleet.</p>
+          )}
+          {all.length > 0 && counts.managed === 0 && (
+            <p role="note" className="warnbox">
+              No node is listed as managed by SSM. Run Command needs nodes that SSM reports as
+              Online. Check the SSM agent, the instance profile and that this identity may call
+              ssm:DescribeInstanceInformation.
+            </p>
+          )}
           <ul className="target-list" aria-label="Nodes">
             {rows.map((r) => {
-              const why = unavailable(r);
+              const why = baseReason(r) ?? unavailable(r);
               return (
                 <li key={r.id}>
                   <label className="inline">
@@ -62,9 +127,10 @@ export function NodePicker({ fleet, selected, onChange, unavailable, legend }: P
                         )
                       }
                     />
-                    <span className="mono">{r.id}</span>
                     <span>{r.name ?? ''}</span>
+                    <span className="mono">{r.id}</span>
                     <span>{r.platform ?? ''}</span>
+                    <span>{r.readiness === 'Ready' ? 'Online' : r.readiness}</span>
                     {why !== null && <span className="note">{why}</span>}
                   </label>
                 </li>
@@ -77,7 +143,6 @@ export function NodePicker({ fleet, selected, onChange, unavailable, legend }: P
     </>
   );
 }
-
 const INSTANCE_ID = /\b(?:i-[0-9a-f]{8}(?:[0-9a-f]{9})?|mi-[0-9a-f]{17})\b/g;
 /** Instance IDs found in a text, in order, without repeats. */
 export function instanceIds(text: string): string[] {

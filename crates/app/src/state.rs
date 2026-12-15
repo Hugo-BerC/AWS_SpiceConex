@@ -13,9 +13,12 @@ use crate::connectivity_dto::{ConnectivityPlanRequest, ConnectivityResultDto};
 use crate::container_dto::{
     EcsClusterListDto, EcsServiceListDto, EcsTaskListDto, EksClusterListDto, EksDetailDto,
 };
+use crate::data_store_dto::{
+    BucketDetailDto, BucketListDto, DynamoTableDetailDto, DynamoTableListDto,
+};
 use crate::database_dto::DatabasesDto;
 use crate::demo_config::DemoConfigFile;
-use crate::disk_dto::{DashboardDto, DiskAnalysisDto, VolumeDto};
+use crate::disk_dto::{DashboardDto, DiskAnalysisDto, EbsVolumeListDto, VolumeDto};
 use crate::dns_dto::{DnsRegionalDto, DnsZoneDetailDto, DnsZoneListDto};
 use crate::dto::{
     AuditVerifyDto, ContextDto, DiagnosisDto, DiagnosticsDto, FavouriteDto, FleetDto, LogDto,
@@ -30,6 +33,7 @@ use crate::inventory_dto::{
     InventoryAggregatorListDto, InventoryCountListDto, InventoryItemDto, InventoryListingDto,
     InventoryRunRequest,
 };
+use crate::metrics_dto::{MetricsDto, MetricsRequest};
 use crate::storage_dto::{StorageDetailDto, StorageListDto};
 use auth::{CliConfigFile, ExportCredentialsSource};
 use aws::SdkAws;
@@ -117,6 +121,30 @@ impl AppState {
     pub fn read_log(&self, after: u32) -> LogDto {
         LogDto::since(after)
     }
+    /// Local: one line in the Log panel about a node picker (Commands, Patch, Connectivity,
+    /// Automation): which screen, where its nodes came from and how many it shows. Fixed words
+    /// and numbers only, so no free text reaches the log from the UI.
+    pub fn log_picker(
+        &self,
+        screen: &str,
+        origin: &str,
+        total: u32,
+        managed: u32,
+        selectable: u32,
+    ) -> ApiResult<()> {
+        const SCREENS: [&str; 4] = ["commands", "patch", "connectivity", "automation"];
+        const ORIGINS: [&str; 3] = ["fleet-store", "loaded-on-open", "empty"];
+        if !SCREENS.contains(&screen) || !ORIGINS.contains(&origin) {
+            return Err(AppError::validation("Unknown picker").into());
+        }
+        spice_core::applog::info(
+            "picker",
+            &format!(
+                "{screen}: source={origin} nodes={total} managed={managed} selectable={selectable}"
+            ),
+        );
+        Ok(())
+    }
     pub async fn config_discover(
         &self,
         input: &ConfigSetupInput,
@@ -203,6 +231,31 @@ impl AppState {
     }
     pub async fn get_acm_certificate(&self, region: &str, arn: &str) -> ApiResult<CertificateDto> {
         each!(self, a => a.get_acm_certificate(region, arn).await)
+    }
+    pub async fn list_dynamodb_tables(&self) -> ApiResult<DynamoTableListDto> {
+        each!(self, a => a.list_dynamodb_tables().await)
+    }
+    pub async fn get_dynamodb_table(&self, name: &str) -> ApiResult<DynamoTableDetailDto> {
+        each!(self, a => a.get_dynamodb_table(name).await)
+    }
+    pub async fn list_s3_buckets(&self) -> ApiResult<BucketListDto> {
+        each!(self, a => a.list_s3_buckets().await)
+    }
+    pub async fn get_s3_bucket(
+        &self,
+        name: &str,
+        region: Option<&str>,
+    ) -> ApiResult<BucketDetailDto> {
+        each!(self, a => a.get_s3_bucket(name, region).await)
+    }
+    pub async fn list_ebs_volumes(&self) -> ApiResult<EbsVolumeListDto> {
+        each!(self, a => a.list_ebs_volumes().await)
+    }
+    pub async fn create_volume_dashboard(&self, volume_ids: &[String]) -> ApiResult<DashboardDto> {
+        each!(self, a => a.create_volume_dashboard(volume_ids).await)
+    }
+    pub async fn get_metrics(&self, req: MetricsRequest) -> ApiResult<MetricsDto> {
+        each!(self, a => a.get_metrics(req).await)
     }
     pub fn set_collapsed_groups(&self, groups: &[String]) -> ApiResult<SettingsDto> {
         each!(self, a => a.set_collapsed_groups(groups))

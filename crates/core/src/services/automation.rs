@@ -18,8 +18,8 @@ use crate::domain::automation::{
     validate_execution_id, validate_page_token, validate_search, validate_status_filter,
     validate_version_choice, AutomationPlan, AutomationPlanView, DocListView, DocOwner,
     DocSummaryView, DocView, ExecutionListView, ExecutionView, ParamSpec, ParamSpecView, StepView,
-    ASSUME_ROLE_PARAMETER, CANCEL_TEXT, DOC_PAGE_TARGET, MAX_DOC_PAGES_PER_CALL, MAX_PLANS,
-    MAX_RECENT_VIEWS, MAX_STEP_PAGES, OUTCOME_UNKNOWN_TEXT, PLAN_LIFETIME, PROBLEM_STATUSES,
+    ASSUME_ROLE_PARAMETER, CANCEL_TEXT, MAX_DOC_PAGES_PER_CALL, MAX_PLANS, MAX_RECENT_VIEWS,
+    MAX_STEP_PAGES, OUTCOME_UNKNOWN_TEXT, PLAN_LIFETIME, PROBLEM_STATUSES,
 };
 use crate::domain::context::Context;
 use crate::domain::remote_exec::{poll_delay_seconds, PlanId};
@@ -277,6 +277,7 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> AutomationService<A
             items.extend(
                 page.items
                     .into_iter()
+                    .filter(|d| owner.keeps(&d.owner, &ctx.account_id))
                     .filter(|d| needle.is_empty() || d.name.to_lowercase().contains(&needle))
                     .map(|d| DocSummaryView {
                         api_name: api_document_name(
@@ -295,10 +296,19 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> AutomationService<A
                             .collect(),
                     }),
             );
-            if token.is_none() || items.len() >= DOC_PAGE_TARGET || needle.is_empty() {
+            if token.is_none() {
                 break;
             }
         }
+        crate::applog::info(
+            "automation",
+            &format!(
+                "documents listed: owner={owner:?} search_len={} matches={} more={}",
+                needle.len(),
+                items.len(),
+                token.is_some()
+            ),
+        );
         if !session.is_current() {
             return Err(AppError::cancelled());
         }

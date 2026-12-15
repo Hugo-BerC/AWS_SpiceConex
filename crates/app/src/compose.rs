@@ -13,12 +13,15 @@ use spice_core::services::context::ContextService;
 use spice_core::services::databases::DatabaseService;
 use spice_core::services::disks::DiskService;
 use spice_core::services::dns::DnsService;
+use spice_core::services::dynamodb::DynamoDbService;
 use spice_core::services::edge::EdgeService;
 use spice_core::services::fleet::FleetService;
 use spice_core::services::instance_detail::InstanceDetailService;
 use spice_core::services::inventory::InventoryService;
+use spice_core::services::metrics::MetricsService;
 use spice_core::services::preflight::PreflightService;
 use spice_core::services::remote_exec::RemoteExecService;
+use spice_core::services::s3::S3Service;
 use spice_core::services::session::SessionService;
 use spice_core::services::storage::StorageService;
 use spice_core::services::tunnel::TunnelService;
@@ -60,6 +63,9 @@ pub struct Runtime<A, C, S, K, P: ProcessHost, Q, T> {
     pub instance_detail: InstanceDetailService<A, C, S, K>,
     /// CloudFront distributions and ACM certificates.
     pub edge: EdgeService<A, C, S, K>,
+    pub metrics: MetricsService<A, C, S, K>,
+    pub dynamodb: DynamoDbService<A, C, S, K>,
+    pub s3: S3Service<A, C, S, K>,
     /// ECS and EKS (M13).
     pub containers: ContainerService<A, C, S, K>,
     /// AWS Config aggregator inventory, with its own context (ADR-0017).
@@ -142,6 +148,9 @@ where
     let containers = ContainerService::new(context.clone(), aws.clone());
     let instance_detail = InstanceDetailService::new(context.clone(), aws.clone(), clock.clone());
     let edge = EdgeService::new(context.clone(), aws.clone(), clock.clone());
+    let metrics = MetricsService::new(context.clone(), aws.clone(), clock.clone());
+    let dynamodb = DynamoDbService::new(context.clone(), aws.clone());
+    let s3 = S3Service::new(context.clone(), aws.clone());
     let tunnels = TunnelService::new(
         context.clone(),
         fleet.clone(),
@@ -168,6 +177,9 @@ where
         containers,
         instance_detail,
         edge,
+        metrics,
+        dynamodb,
+        s3,
         inventory,
         demo: false,
     }

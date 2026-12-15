@@ -3,6 +3,7 @@ import type { CertificateDto } from '../generated/CertificateDto';
 import type { CertificateListDto } from '../generated/CertificateListDto';
 import type { DistributionDto } from '../generated/DistributionDto';
 import type { DistributionListDto } from '../generated/DistributionListDto';
+import { WithMetrics } from './MetricsPanel';
 import { CopyButton, errorText } from './InstanceDetail';
 
 /** Read-only calls of the CloudFront and ACM lists. */
@@ -202,7 +203,15 @@ export function CloudFront({ api }: { api: EdgeApi }) {
           </table>
         </div>
       )}
-      {chosen !== null && <DistributionDetail key={chosen.id} d={chosen} />}
+      {chosen !== null && (
+        <WithMetrics
+          key={chosen.id}
+          name={chosen.id}
+          target={{ kind: 'cloudfront', id: chosen.id, id2: null, region: null }}
+        >
+          <DistributionDetail d={chosen} />
+        </WithMetrics>
+      )}
     </>
   );
 }
@@ -431,7 +440,15 @@ export function Certificates({ api, region }: { api: EdgeApi; region: string }) 
           </table>
         </div>
       )}
-      {chosen !== null && <CertDetail key={chosen.arn} c={chosen} api={api} />}
+      {chosen !== null && (
+        <WithMetrics
+          key={chosen.arn}
+          name={chosen.domain}
+          target={{ kind: 'acm', id: chosen.arn, id2: null, region: chosen.region }}
+        >
+          <CertDetail c={chosen} api={api} />
+        </WithMetrics>
+      )}
     </>
   );
 }

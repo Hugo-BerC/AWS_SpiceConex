@@ -9,6 +9,8 @@ import { ErrorList } from './components/DeniedNotice';
 import { Containers } from './components/Containers';
 import { Databases, type TunnelPrefill } from './components/Databases';
 import { DiskPerformance } from './components/DiskPerformance';
+import { DynamoDb, S3 } from './components/DataStores';
+import { Ebs } from './components/Ebs';
 import { Fleet } from './components/Fleet';
 import type { EdgeApi } from './components/EdgePanels';
 import type { InstanceDetailApi } from './components/InstanceDetail';
@@ -50,9 +52,32 @@ const AREAS: { area: string; tabs: { id: Tab; label: string }[] }[] = [
     ],
   },
   { area: 'Databases', tabs: [{ id: 'databases', label: 'Databases' }] },
-  { area: 'Storage', tabs: [{ id: 'storage', label: 'Storage' }] },
-  { area: 'Network', tabs: [{ id: 'network', label: 'Network' }] },
-  { area: 'Containers', tabs: [{ id: 'containers', label: 'Containers' }] },
+  {
+    area: 'Storage',
+    tabs: [
+      { id: 'efs', label: 'EFS' },
+      { id: 'fsx', label: 'FSx' },
+      { id: 'ebs', label: 'EBS' },
+      { id: 's3', label: 'S3' },
+      { id: 'dynamodb', label: 'DynamoDB' },
+    ],
+  },
+  // One entry per service; each opens its own page.
+  {
+    area: 'Network',
+    tabs: [
+      { id: 'route53', label: 'Route 53' },
+      { id: 'cloudfront', label: 'CloudFront' },
+      { id: 'acm', label: 'ACM' },
+    ],
+  },
+  {
+    area: 'Containers',
+    tabs: [
+      { id: 'ecs', label: 'ECS' },
+      { id: 'eks', label: 'EKS' },
+    ],
+  },
   { area: 'Inventory', tabs: [{ id: 'inventory', label: 'Inventory' }] },
   { area: 'Performance', tabs: [{ id: 'disks', label: 'Disk performance' }] },
 ];
@@ -166,6 +191,27 @@ export default function App() {
     if (r.warning !== null) dispatch({ type: 'warning', text: r.warning });
   };
 
+  // Commands and Automation pick nodes from the fleet: when it is not loaded yet for this context,
+  // opening either screen loads it (the same fleet store the Fleet screen fills).
+  const fleetAsked = useRef<number | null>(null);
+  useEffect(() => {
+    if (s.context === null || s.fleet !== null) return;
+    if (s.tab !== 'commands' && s.tab !== 'automation' && s.tab !== 'ebs') return;
+    if (fleetAsked.current === s.context.generation) return;
+    fleetAsked.current = s.context.generation;
+    const screen = s.tab;
+    api.loadFleet(false).then((f) => {
+      if (f === null) return;
+      dispatch({ type: 'fleet_loaded', fleet: f });
+      // The EBS page only uses the fleet for instance names: no picker line.
+      if (screen === 'ebs') return;
+      const managed = f.rows.filter((r) => r.managed).length;
+      const online = f.rows.filter((r) => r.managed && r.readiness === 'Ready').length;
+      Promise.resolve()
+        .then(() => api.logPicker(screen, 'loaded-on-open', f.rows.length, managed, online))
+        .catch(() => undefined);
+    }, fail);
+  }, [s.tab, s.context, s.fleet, fail]);
   // Automation makes no AWS call until its screen is opened for the current context.
   const generation = s.context?.generation ?? 0;
   const [autoGen, setAutoGen] = useState<number | null>(null);
@@ -342,9 +388,10 @@ export default function App() {
               }}
             />
           )}
-          {s.tab === 'containers' && (
+          {(s.tab === 'ecs' || s.tab === 'eks') && (
             <Containers
-              key={s.context?.generation ?? 0}
+              key={`-${s.context?.generation ?? 0}`}
+              part={s.tab}
               context={s.context}
               onEcsClusters={api.listEcsClusters}
               onEcsServices={api.listEcsServices}
@@ -353,9 +400,10 @@ export default function App() {
               onEksDetail={api.getEksDetail}
             />
           )}
-          {s.tab === 'network' && (
+          {(s.tab === 'route53' || s.tab === 'cloudfront' || s.tab === 'acm') && (
             <Network
-              key={s.context?.generation ?? 0}
+              key={`-${s.context?.generation ?? 0}`}
+              part={s.tab}
               context={s.context}
               onZones={api.listDnsZones}
               onZoneDetail={api.getDnsZoneDetail}
@@ -363,12 +411,38 @@ export default function App() {
               edge={edgeApi}
             />
           )}
-          {s.tab === 'storage' && (
+          {(s.tab === 'efs' || s.tab === 'fsx') && (
             <Storage
-              key={s.context?.generation ?? 0}
+              key={`-${s.context?.generation ?? 0}`}
+              service={s.tab === 'efs' ? 'EFS' : 'FSx'}
               context={s.context}
               onList={api.listStorage}
               onDetail={api.getStorageDetail}
+            />
+          )}
+          {s.tab === 'dynamodb' && (
+            <DynamoDb
+              key={s.context?.generation ?? 0}
+              context={s.context}
+              onList={api.listDynamodbTables}
+              onDetail={api.getDynamodbTable}
+            />
+          )}
+          {s.tab === 's3' && (
+            <S3
+              key={s.context?.generation ?? 0}
+              context={s.context}
+              onList={api.listS3Buckets}
+              onDetail={api.getS3Bucket}
+            />
+          )}
+          {s.tab === 'ebs' && (
+            <Ebs
+              key={s.context?.generation ?? 0}
+              context={s.context}
+              fleet={s.fleet}
+              onList={api.listEbsVolumes}
+              onCreateDashboard={api.createVolumeDashboard}
             />
           )}
           {/* Kept mounted so its own context and loaded rows survive a screen change. */}
@@ -428,7 +502,16 @@ export default function App() {
               execution survives a screen change. A context change clears it. */}
           {autoGen === generation && (
             <div className="auto-host" hidden={s.tab !== 'automation'}>
-              <Automation key={generation} context={s.context} fleet={s.fleet} api={api} />
+              <Automation
+                key={generation}
+                context={s.context}
+                fleet={s.fleet}
+                api={api}
+                onOpenPatchInCommands={() => {
+                  dispatch({ type: 'exec_choice', choice: 'patch' });
+                  dispatch({ type: 'tab', tab: 'commands' });
+                }}
+              />
             </div>
           )}
           {s.tab === 'preflight' && (

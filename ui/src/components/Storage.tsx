@@ -3,6 +3,7 @@ import { toAppError } from '../api';
 import type { ContextDto } from '../generated/ContextDto';
 import type { StorageDetailDto } from '../generated/StorageDetailDto';
 import type { StorageFsDto } from '../generated/StorageFsDto';
+import { WithMetrics } from './MetricsPanel';
 import type { StorageListDto } from '../generated/StorageListDto';
 
 interface Props {
@@ -132,11 +133,15 @@ function Detail({ fs, onDetail }: { fs: StorageFsDto; onDetail: Props['onDetail'
 
 /** EFS and FSx file systems of the context (M11). Read-only. Every value came from AWS and is
  * rendered as text. The screen is keyed by context generation, so a switch clears it. */
-export function Storage({ context, onList, onDetail }: Props) {
+export function Storage({
+  context,
+  onList,
+  onDetail,
+  service = 'EFS',
+}: Props & { service?: 'EFS' | 'FSx' }) {
   const [data, setData] = useState<StorageListDto | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
-  const [service, setService] = useState('');
   const [fsType, setFsType] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
@@ -167,7 +172,7 @@ export function Storage({ context, onList, onDetail }: Props) {
     const q = query.trim().toLowerCase();
     return (data?.items ?? []).filter(
       (f) =>
-        (service === '' || f.service === service) &&
+        f.service === service &&
         (fsType === '' || f.fs_type === fsType) &&
         (q === '' ||
           [f.id, f.name ?? '', f.fs_type, f.lifecycle, f.dns_name ?? '', ...f.tags]
@@ -180,31 +185,23 @@ export function Storage({ context, onList, onDetail }: Props) {
 
   if (context === null) {
     return (
-      <section aria-label="Storage">
+      <section aria-label={service}>
         <div className="screen-head">
-          <h2>Storage</h2>
+          <h2>{service}</h2>
         </div>
         <p className="empty">Select a profile and region first.</p>
       </section>
     );
   }
   return (
-    <section aria-label="Storage">
+    <section aria-label={service}>
       <div className="screen-head">
-        <h2>Storage</h2>
+        <h2>{service}</h2>
       </div>
       <div className="toolbar">
         <label>
           Search
           <input value={query} onChange={(e) => setQuery(e.target.value)} />
-        </label>
-        <label>
-          Service
-          <select value={service} onChange={(e) => setService(e.target.value)}>
-            <option value="">All services</option>
-            <option value="EFS">EFS</option>
-            <option value="FSx">FSx</option>
-          </select>
         </label>
         <label>
           Type
@@ -268,7 +265,20 @@ export function Storage({ context, onList, onDetail }: Props) {
           </table>
         </div>
       )}
-      {chosen !== null && <Detail key={chosen.id} fs={chosen} onDetail={onDetail} />}
+      {chosen !== null && (
+        <WithMetrics
+          key={chosen.id}
+          name={chosen.id}
+          target={{
+            kind: chosen.service === 'FSx' ? 'fsx' : 'efs',
+            id: chosen.id,
+            id2: null,
+            region: context.region,
+          }}
+        >
+          <Detail fs={chosen} onDetail={onDetail} />
+        </WithMetrics>
+      )}
     </section>
   );
 }

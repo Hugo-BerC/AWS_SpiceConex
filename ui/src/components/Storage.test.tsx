@@ -64,26 +64,32 @@ const detail = (over: Partial<StorageDetailDto> = {}): StorageDetailDto => ({
   ...over,
 });
 
-function setup(data: StorageListDto = listing(), d: StorageDetailDto = detail()) {
+function setup(
+  data: StorageListDto = listing(),
+  d: StorageDetailDto = detail(),
+  service: 'EFS' | 'FSx' = 'FSx',
+) {
   const onList = vi.fn().mockResolvedValue(data);
   const onDetail = vi.fn().mockResolvedValue(d);
-  render(<Storage context={ctx()} onList={onList} onDetail={onDetail} />);
+  render(<Storage context={ctx()} onList={onList} onDetail={onDetail} service={service} />);
   return { onList, onDetail };
 }
 
 describe('Storage', () => {
-  it('lists EFS and FSx and filters by service, type and search', async () => {
-    setup();
+  it('the EFS page lists EFS only and filters by type and search', async () => {
+    setup(listing(), detail(), 'EFS');
     expect(await screen.findByRole('button', { name: 'fs-0efs' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'fs-0ontap' })).toBeInTheDocument();
-    await userEvent.selectOptions(screen.getByLabelText('Service'), 'FSx');
-    expect(screen.queryByRole('button', { name: 'fs-0efs' })).toBeNull();
-    await userEvent.selectOptions(screen.getByLabelText('Service'), '');
-    await userEvent.selectOptions(screen.getByLabelText('Type'), 'EFS');
     expect(screen.queryByRole('button', { name: 'fs-0ontap' })).toBeNull();
-    await userEvent.selectOptions(screen.getByLabelText('Type'), '');
+    expect(screen.getByRole('heading', { name: 'EFS' })).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText('Search'), 'netapp');
     expect(screen.queryByRole('button', { name: 'fs-0efs' })).toBeNull();
+  });
+  it('the FSx page lists FSx only', async () => {
+    setup();
+    expect(await screen.findByRole('button', { name: 'fs-0ontap' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'fs-0efs' })).toBeNull();
+    await userEvent.selectOptions(screen.getByLabelText('Type'), 'ONTAP');
+    expect(screen.getByRole('button', { name: 'fs-0ontap' })).toBeInTheDocument();
   });
 
   it('shows the detail with type properties and mount targets', async () => {
@@ -95,7 +101,11 @@ describe('Storage', () => {
   });
 
   it('shows a denied list message and keeps the other list', async () => {
-    setup(listing({ items: [fs()], fsx_denied: 'Access denied: fsx:DescribeFileSystems' }));
+    setup(
+      listing({ items: [fs()], fsx_denied: 'Access denied: fsx:DescribeFileSystems' }),
+      detail(),
+      'EFS',
+    );
     expect(await screen.findByText(/fsx:DescribeFileSystems/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'fs-0efs' })).toBeInTheDocument();
   });
@@ -108,7 +118,11 @@ describe('Storage', () => {
   });
 
   it('renders AWS text as text', async () => {
-    setup(listing({ items: [fs({ id: 'fs-1', name: '<img src=x onerror=alert(1)>' })] }));
+    setup(
+      listing({ items: [fs({ id: 'fs-1', name: '<img src=x onerror=alert(1)>' })] }),
+      detail(),
+      'EFS',
+    );
     await waitFor(() =>
       expect(screen.getByText('<img src=x onerror=alert(1)>')).toBeInTheDocument(),
     );

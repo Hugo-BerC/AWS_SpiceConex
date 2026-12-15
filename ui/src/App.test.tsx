@@ -367,9 +367,9 @@ describe('area navigation', () => {
     ['Connect', ['Fleet', 'Sessions', 'Tunnels']],
     ['Remote execution', ['Commands', 'Automation']],
     ['Databases', ['Databases']],
-    ['Storage', ['Storage']],
-    ['Network', ['Network']],
-    ['Containers', ['Containers']],
+    ['Storage', ['EFS', 'FSx', 'EBS', 'S3', 'DynamoDB']],
+    ['Network', ['Route 53', 'CloudFront', 'ACM']],
+    ['Containers', ['ECS', 'EKS']],
     ['Inventory', ['Inventory']],
     ['Performance', ['Disk performance']],
   ] as const;

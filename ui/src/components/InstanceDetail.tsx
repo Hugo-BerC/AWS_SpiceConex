@@ -9,6 +9,7 @@ import type { RecommendationsDto } from '../generated/RecommendationsDto';
 import type { SgRuleDto } from '../generated/SgRuleDto';
 import type { VolumeDto } from '../generated/VolumeDto';
 import { DisksPanel } from './DisksPanel';
+import { MetricsPanel } from './MetricsPanel';
 
 /** Calls of the detail panel. Every one is read-only except create and delete of the dashboard. */
 export interface InstanceDetailApi {
@@ -34,6 +35,7 @@ const TABS = [
   ['network', 'Network'],
   ['monitoring', 'Monitoring'],
   ['performance', 'Performance'],
+  ['metrics', 'Metrics'],
 ] as const;
 type TabId = (typeof TABS)[number][0];
 
@@ -593,6 +595,10 @@ export function InstanceDetail({ node, context, api }: Props) {
         return s((d) => <Monitoring d={d} />);
       case 'performance':
         return <Performance node={node} context={context} api={api} />;
+      case 'metrics':
+        return (
+          <MetricsPanel target={{ kind: 'ec2', id: node.id, id2: null, region: context.region }} />
+        );
     }
   };
   return (
@@ -601,6 +607,12 @@ export function InstanceDetail({ node, context, api }: Props) {
         {node.name ?? node.id} <span className="id">{node.id}</span>{' '}
         <CopyButton text={node.id} label="instance ID" />
       </h3>
+      <div className="toolbar">
+        {/* The EBS performance dashboard of all volumes of this instance (legacy disk dashboard). */}
+        <button type="button" onClick={() => open('performance')}>
+          EBS performance dashboard
+        </button>
+      </div>
       <div role="tablist" className="tabstrip" aria-label="Instance sections">
         {TABS.map(([id, label]) => (
           <button

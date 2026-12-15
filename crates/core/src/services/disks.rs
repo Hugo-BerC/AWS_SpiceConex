@@ -4,8 +4,10 @@
 use super::audit::{AuditRequest, AuditService};
 use super::context::{ContextService, Session};
 use crate::domain::audit::{AuditAction, OpClass, Outcome};
+use crate::domain::disk::widget_titles;
 use crate::domain::disk::{
-    console_url, dashboard_body, dashboard_name, validate_instance_id, widget_titles, Volume,
+    console_url, dashboard_body, dashboard_name, validate_instance_id, volume_dashboard_body,
+    volume_dashboard_name, RegionVolume, Volume,
 };
 use crate::error::{AppError, ErrorKind};
 use crate::ports::{AuditSink, AwsApi, Clock, CredentialSource};
@@ -24,6 +26,12 @@ pub struct DashboardPreview {
     pub name: String,
     pub console_url: String,
     pub widgets: Vec<String>,
+}
+/// The EBS page: every volume of the region, or the denied action.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct RegionVolumes {
+    pub items: Vec<RegionVolume>,
+    pub denied: Option<String>,
 }
 pub struct DiskService<A, C, S, K> {
     ctx: Arc<ContextService<A, C, S, K>>,
@@ -103,6 +111,74 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> DiskService<A, C, S
         })
     }
 
+    /// Every volume of the region (Inspect). A refusal is a message for the page.
+    pub async fn region_volumes(&self) -> Result<RegionVolumes, AppError> {
+        let mut session = self.ctx.session().await?;
+        let mut r = self.aws.describe_region_volumes(&session.scope()).await;
+        if r.as_ref()
+            .is_err_and(|e| e.kind == ErrorKind::CredentialError)
+        {
+            session = self.ctx.refresh().await?;
+            r = self.aws.describe_region_volumes(&session.scope()).await;
+        }
+        if !session.is_current() {
+            return Err(AppError::cancelled());
+        }
+        match r {
+            Ok(items) => Ok(RegionVolumes {
+                items,
+                denied: None,
+            }),
+            Err(e) if e.kind == ErrorKind::AccessDenied => Ok(RegionVolumes {
+                items: Vec::new(),
+                denied: Some(
+                    "Access denied: this identity cannot call ec2:DescribeVolumes".to_owned(),
+                ),
+            }),
+            Err(e) => Err(e),
+        }
+    }
+    /// Create or replace the performance dashboard of a volume selection of the EBS page. The
+    /// volumes are read again so only volumes of this region are charted. Same write rules as the
+    /// instance dashboard: refused when read-only, audited first, one attempt.
+    pub async fn create_volume_dashboard(
+        &self,
+        volume_ids: &[String],
+    ) -> Result<DashboardInfo, AppError> {
+        let name = volume_dashboard_name(volume_ids)?;
+        let session = self.ctx.session().await?;
+        if session.context.read_only {
+            return Err(AppError::read_only_context());
+        }
+        let all = self.aws.describe_region_volumes(&session.scope()).await?;
+        if !session.is_current() {
+            return Err(AppError::cancelled());
+        }
+        let mut volumes: Vec<Volume> = all
+            .into_iter()
+            .filter(|v| volume_ids.contains(&v.volume.id))
+            .map(|v| v.volume)
+            .collect();
+        volumes.sort_by(|a, b| a.id.cmp(&b.id));
+        volumes.dedup_by(|a, b| a.id == b.id);
+        if volumes.is_empty() {
+            return Err(AppError::validation(
+                "None of the selected volumes exists in this Region",
+            ));
+        }
+        let body = volume_dashboard_body(&session.context.region, &volumes)?;
+        let mut req = AuditRequest::new(AuditAction::DashboardCreate, OpClass::Change)
+            .with_context(&session.context);
+        req.targets = vec![name.clone()];
+        self.audit.record_intent(req.clone()).await?;
+        let result = self.aws.put_dashboard(&session.scope(), &name, &body).await;
+        self.finish(req, &result).await;
+        result?;
+        Ok(DashboardInfo {
+            console_url: console_url(&session.context.region, &name),
+            name,
+        })
+    }
     /// Delete the dashboard of `instance_id` and nothing else.
     pub async fn delete_dashboard(&self, instance_id: &str) -> Result<(), AppError> {
         validate_instance_id(instance_id)?;
@@ -228,6 +304,49 @@ mod tests {
         assert_eq!(aws.disk_calls("delete_dashboard"), 0);
     }
 
+    #[tokio::test]
+    async fn the_ebs_page_lists_region_volumes_and_charts_a_selection() {
+        let (svc, aws, sink) = setup(ContextPatterns::default()).await;
+        let l = svc.region_volumes().await.unwrap();
+        assert_eq!(l.items.len(), 1);
+        assert_eq!(l.items[0].instance_ids, [INSTANCE]);
+        let ids = vec![
+            "vol-0123456789abcdef0".to_owned(),
+            "vol-0aaaaaaaaaaaaaaaa".to_owned(),
+        ];
+        let d = svc.create_volume_dashboard(&ids).await.unwrap();
+        // The name counts the selection; only the volume that exists is charted.
+        assert_eq!(d.name, "SpiceConex-EBS-vol-0123456789abcdef0-and-1-more");
+        let body = aws.dashboards().get(&d.name).cloned().unwrap();
+        assert!(body.contains("vol-0123456789abcdef0") && !body.contains("vol-0aaaa"));
+        assert!(sink
+            .snapshot()
+            .iter()
+            .any(|r| r.entry.action == AuditAction::DashboardCreate
+                && r.entry.outcome == Outcome::Intent));
+        assert!(svc
+            .create_volume_dashboard(&["vol-0bbbbbbbbbbbbbbbb".to_owned()])
+            .await
+            .is_err());
+        aws.set_disk_error(
+            "describe_region_volumes",
+            Some(AppError::access_denied("ec2:DescribeVolumes", "no")),
+        );
+        assert!(svc.region_volumes().await.unwrap().denied.is_some());
+    }
+    #[tokio::test]
+    async fn read_only_refuses_the_volume_dashboard() {
+        let patterns = ContextPatterns {
+            production: Vec::new(),
+            read_only: vec!["dev".into()],
+        };
+        let (svc, aws, _) = setup(patterns).await;
+        assert!(svc
+            .create_volume_dashboard(&["vol-0123456789abcdef0".to_owned()])
+            .await
+            .is_err());
+        assert_eq!(aws.disk_calls("put_dashboard"), 0);
+    }
     #[tokio::test]
     async fn an_instance_without_volumes_or_a_hybrid_node_is_refused() {
         let (svc, aws, _) = setup(ContextPatterns::default()).await;

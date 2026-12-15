@@ -4,6 +4,7 @@ import type { ConnectivityPlanRequest } from '../../generated/ConnectivityPlanRe
 import type { FleetDto } from '../../generated/FleetDto';
 import { DeniedNotice } from '../DeniedNotice';
 import { checkConnForm, MAX_ROWS, type ConnForm } from './connModel';
+import { NodePicker } from './NodePicker';
 
 interface Props {
   values: ConnForm;
@@ -20,23 +21,12 @@ interface Props {
 /** Connectivity check form (spec connectivity-preset 6.1). Linux nodes, rows of host and port and
  * the Run Command limits. There is no field for script text: the backend builds the command. */
 export function ConnectivityForm(p: Props) {
-  const [filter, setFilter] = useState('');
   const [touched, setTouched] = useState(false);
   const { problems, request } = useMemo(
     () => checkConnForm(p.values, p.production),
     [p.values, p.production],
   );
-  const nodes = useMemo(() => {
-    const f = filter.trim().toLowerCase();
-    return (p.fleet?.rows ?? []).filter(
-      (r) =>
-        r.managed &&
-        (f === '' || r.id.toLowerCase().includes(f) || (r.name ?? '').toLowerCase().includes(f)),
-    );
-  }, [p.fleet, filter]);
   const set = (patch: Partial<ConnForm>) => p.onChange({ ...p.values, ...patch });
-  const toggle = (id: string, on: boolean) =>
-    set({ selected: on ? [...p.values.selected, id] : p.values.selected.filter((x) => x !== id) });
   const setRow = (i: number, patch: Partial<{ host: string; port: string }>) =>
     set({ rows: p.values.rows.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
   const show = (k: string) => (touched ? problems[k] : undefined);
@@ -57,46 +47,20 @@ export function ConnectivityForm(p: Props) {
         script is fixed and runs on Linux nodes only.
       </p>
       <fieldset disabled={off}>
-        <legend>Nodes (1 to 50, Online Linux nodes only)</legend>
-        {p.fleet === null ? (
-          <p className="empty">Load the fleet first (Fleet screen).</p>
-        ) : (
-          <>
-            <label>
-              Filter nodes
-              <input value={filter} onChange={(e) => setFilter(e.target.value)} />
-            </label>
-            <ul className="target-list" aria-label="Nodes">
-              {nodes.map((r) => {
-                const online = r.readiness === 'Ready';
-                const linux = (r.platform ?? '').toLowerCase() === 'linux';
-                const why = !online
-                  ? `not Online (${r.not_ready_cause ?? r.readiness})`
-                  : !linux
-                    ? 'not selectable: preset is Linux only'
-                    : null;
-                return (
-                  <li key={r.id}>
-                    <label className="inline">
-                      <input
-                        type="checkbox"
-                        aria-label={`Target ${r.id}`}
-                        checked={p.values.selected.includes(r.id)}
-                        disabled={why !== null}
-                        onChange={(e) => toggle(r.id, e.target.checked)}
-                      />
-                      <span className="mono">{r.id}</span>
-                      <span>{r.name ?? ''}</span>
-                      <span>{r.platform ?? ''}</span>
-                      {why !== null && <span className="note">{why}</span>}
-                    </label>
-                  </li>
-                );
-              })}
-            </ul>
-          </>
-        )}
-        <p className="count">{p.values.selected.length} selected</p>
+        <NodePicker
+          screen="connectivity"
+          fleet={p.fleet}
+          selected={p.values.selected}
+          onChange={(selected) => set({ selected })}
+          legend="Nodes (1 to 50, Online Linux nodes only)"
+          unavailable={(r) =>
+            r.readiness !== 'Ready'
+              ? `not Online (${r.not_ready_cause ?? r.readiness})`
+              : (r.platform ?? '').toLowerCase() !== 'linux'
+                ? 'not selectable: preset is Linux only'
+                : null
+          }
+        />
         {show('targets') !== undefined && <p role="alert">{show('targets')}</p>}
       </fieldset>
       <fieldset disabled={off}>

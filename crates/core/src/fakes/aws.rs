@@ -1,5 +1,9 @@
 use super::automation::{demo_automation, AutomationState};
 use super::containers::{demo_containers, ContainerState};
+use super::data_stores::{
+    demo_bucket_detail, demo_bucket_region, demo_buckets, demo_table_extras, demo_tables,
+    DataStoreState,
+};
 use super::detail::{
     demo_addresses, demo_certificates, demo_distributions, demo_facts, demo_groups, demo_image,
     demo_recommendation, demo_status, demo_subnets, demo_volume_details,
@@ -13,8 +17,9 @@ use crate::domain::container::{
 };
 use crate::domain::context::GenerationGate;
 use crate::domain::database::{ClusterMember, DbCluster, DbInstance};
-use crate::domain::disk::Volume;
+use crate::domain::disk::{RegionVolume, Volume};
 use crate::domain::dns::{DnsRecord, HostedZone, ResolverEndpoint, ResolverRule, Route53Profile};
+use crate::domain::dynamodb::{DynamoTable, TableExtras};
 use crate::domain::edge::{Certificate, Distribution};
 use crate::domain::fleet_inputs::{Ec2Instance, SsmInstance};
 use crate::domain::instance_detail::{
@@ -22,7 +27,9 @@ use crate::domain::instance_detail::{
     VolumeDetail, VolumeRecommendation,
 };
 use crate::domain::inventory::{Aggregator, CountFilter, CountGroup, ResourceCount, ResourceKey};
+use crate::domain::metrics::{MetricQuery, MetricSeries};
 use crate::domain::readiness::PingStatus;
+use crate::domain::s3::{Bucket, BucketDetail};
 use crate::domain::storage::{StorageChild, StorageFs, StorageService};
 use crate::error::{AppError, ErrorKind};
 use crate::ports::{
@@ -182,6 +189,17 @@ struct DiskState {
     calls: BTreeMap<&'static str, usize>,
 }
 
+/// A region listing row for a fake volume: named after its device, encrypted unless it is gp2.
+fn region_volume(volume: Volume, instance: Option<&str>) -> RegionVolume {
+    RegionVolume {
+        name: volume.device.as_ref().map(|d| format!("data {d}")),
+        availability_zone: "eu-west-1a".to_owned(),
+        encrypted: volume.volume_type != "gp2",
+        instance_ids: instance.map(|i| vec![i.to_owned()]).unwrap_or_default(),
+        created: Some("2026-01-01T00:00:00Z".to_owned()),
+        volume,
+    }
+}
 fn demo_volume_set(instance_id: &str) -> Vec<Volume> {
     let hex = instance_id.strip_prefix("i-").unwrap_or(instance_id);
     let tail = hex.get(1..).unwrap_or_default();
@@ -692,10 +710,18 @@ pub struct FakeAws {
     automation: Mutex<AutomationState>,
     detail: Mutex<DetailState>,
     edge: Mutex<EdgeState>,
+    metrics: Mutex<MetricsState>,
+    data_stores: Mutex<DataStoreState>,
     ssm_override: Mutex<Option<Vec<Vec<SsmInstance>>>>,
     log: Mutex<Vec<&'static str>>,
 }
 
+#[derive(Default)]
+struct MetricsState {
+    error: Option<AppError>,
+    empty: bool,
+    calls: Vec<(String, usize, u32)>,
+}
 impl FakeAws {
     pub fn new(identity: Identity) -> Self {
         Self {
@@ -760,6 +786,8 @@ impl FakeAws {
             automation: Mutex::new(AutomationState::default()),
             detail: Mutex::new(DetailState::default()),
             edge: Mutex::new(EdgeState::default()),
+            metrics: Mutex::new(MetricsState::default()),
+            data_stores: Mutex::new(DataStoreState::default()),
             log: Mutex::new(Vec::new()),
             ssm_override: Mutex::new(None),
         }
@@ -823,6 +851,7 @@ impl FakeAws {
         *lock(&aws.automation) = demo_automation();
         lock(&aws.detail).demo_any = true;
         lock(&aws.edge).enabled = true;
+        lock(&aws.data_stores).enabled = true;
         {
             let (instances, clusters) = demo_databases();
             let mut g = lock(&aws.dbs);
@@ -1122,6 +1151,30 @@ impl FakeAws {
         g.errors.get(op).cloned().map_or(Ok(()), Err)
     }
     /// CloudFront and ACM demo data, for tests that do not use the demo fleet.
+    /// Make `GetMetricData` fail with `err` (or work again).
+    pub fn set_metrics_error(&self, err: Option<AppError>) {
+        lock(&self.metrics).error = err;
+    }
+    /// Make `GetMetricData` answer without any data point.
+    pub fn set_metrics_empty(&self, empty: bool) {
+        lock(&self.metrics).empty = empty;
+    }
+    /// `(region, query count, period)` of every `GetMetricData` call.
+    pub fn metric_calls(&self) -> Vec<(String, usize, u32)> {
+        lock(&self.metrics).calls.clone()
+    }
+    /// Demo DynamoDB tables and S3 buckets.
+    pub fn use_demo_data_stores(&self) {
+        lock(&self.data_stores).enabled = true;
+    }
+    /// Make a DynamoDB or S3 operation fail (by port method name), or work again.
+    pub fn set_data_store_error(&self, op: &'static str, err: Option<AppError>) {
+        let mut g = lock(&self.data_stores);
+        match err {
+            Some(e) => g.errors.insert(op, e),
+            None => g.errors.remove(op),
+        };
+    }
     pub fn use_demo_edge(&self) {
         lock(&self.edge).enabled = true;
     }
@@ -1820,6 +1873,41 @@ impl AwsApi for FakeAws {
             None => Vec::new(),
         })
     }
+    async fn describe_region_volumes(
+        &self,
+        _scope: &Scope<'_>,
+    ) -> Result<Vec<RegionVolume>, AppError> {
+        self.disk_enter("describe_region_volumes")?;
+        let g = lock(&self.disks);
+        let mut out: Vec<RegionVolume> = g
+            .volumes
+            .iter()
+            .flat_map(|(instance, vols)| {
+                vols.iter()
+                    .map(move |v| region_volume(v.clone(), Some(instance)))
+            })
+            .collect();
+        if g.demo_volumes {
+            out.extend(
+                demo_volume_set("i-0123456789abcdef0")
+                    .into_iter()
+                    .map(|v| region_volume(v, Some("i-0123456789abcdef0"))),
+            );
+            out.push(region_volume(
+                Volume {
+                    id: "vol-0fedcba9876543210".to_owned(),
+                    device: None,
+                    size_gib: 100,
+                    volume_type: "gp2".to_owned(),
+                    iops: Some(300),
+                    throughput_mibps: None,
+                    state: "available".to_owned(),
+                },
+                None,
+            ));
+        }
+        Ok(out)
+    }
     async fn put_dashboard(
         &self,
         _scope: &Scope<'_>,
@@ -1954,6 +2042,103 @@ impl AwsApi for FakeAws {
             .into_iter()
             .find(|c| on && c.arn == arn)
             .ok_or_else(|| AppError::new(ErrorKind::NotFound, "Certificate not found", "", true))
+    }
+    async fn list_dynamodb_tables(&self, _s: &Scope<'_>) -> Result<Vec<String>, AppError> {
+        self.note("list_dynamodb_tables");
+        let on = lock(&self.data_stores).enter("list_dynamodb_tables")?;
+        Ok(if on {
+            demo_tables().into_iter().map(|t| t.name).collect()
+        } else {
+            Vec::new()
+        })
+    }
+    async fn describe_dynamodb_table(
+        &self,
+        _s: &Scope<'_>,
+        name: &str,
+    ) -> Result<DynamoTable, AppError> {
+        self.note("describe_dynamodb_table");
+        let on = lock(&self.data_stores).enter("describe_dynamodb_table")?;
+        demo_tables()
+            .into_iter()
+            .find(|t| on && t.name == name)
+            .ok_or_else(|| AppError::new(ErrorKind::NotFound, "Table not found", "", true))
+    }
+    async fn dynamodb_table_extras(
+        &self,
+        _s: &Scope<'_>,
+        name: &str,
+        _arn: Option<&str>,
+    ) -> Result<TableExtras, AppError> {
+        self.note("dynamodb_table_extras");
+        lock(&self.data_stores).enter("dynamodb_table_extras")?;
+        Ok(demo_table_extras(name))
+    }
+    async fn list_s3_buckets(&self, _s: &Scope<'_>) -> Result<Vec<Bucket>, AppError> {
+        self.note("list_s3_buckets");
+        let on = lock(&self.data_stores).enter("list_s3_buckets")?;
+        Ok(if on { demo_buckets() } else { Vec::new() })
+    }
+    async fn s3_bucket_region(&self, _s: &Scope<'_>, name: &str) -> Result<String, AppError> {
+        self.note("s3_bucket_region");
+        lock(&self.data_stores).enter("s3_bucket_region")?;
+        demo_bucket_region(name)
+    }
+    async fn s3_bucket_detail(
+        &self,
+        _s: &Scope<'_>,
+        region: &str,
+        name: &str,
+    ) -> Result<BucketDetail, AppError> {
+        self.note("s3_bucket_detail");
+        lock(&self.data_stores).enter("s3_bucket_detail")?;
+        demo_bucket_detail(region, name)
+    }
+    async fn get_metric_data(
+        &self,
+        _s: &Scope<'_>,
+        region: &str,
+        queries: &[MetricQuery],
+        start: i64,
+        end: i64,
+        period: u32,
+    ) -> Result<Vec<MetricSeries>, AppError> {
+        self.note("get_metric_data");
+        let mut g = lock(&self.metrics);
+        g.calls.push((region.to_owned(), queries.len(), period));
+        if let Some(e) = g.error.clone() {
+            return Err(e);
+        }
+        let step = i64::from(period.max(60));
+        let n = usize::try_from(((end - start) / step).clamp(0, 1500)).unwrap_or(0);
+        Ok(queries
+            .iter()
+            .enumerate()
+            .map(|(k, q)| {
+                let none = g.empty || q.metric_name.contains("ReplicaLag");
+                let mut s = MetricSeries {
+                    query_id: q.id.clone(),
+                    label: q.label.clone(),
+                    ..MetricSeries::default()
+                };
+                if !none {
+                    for i in 0..n {
+                        let x = f64::from(u32::try_from(i + k * 7).unwrap_or(0));
+                        let wave = (x / 9.0).sin().abs();
+                        let (base, scale) = match q.unit {
+                            "percent" => (10.0, 40.0),
+                            "bytes" => (1.0e6, 9.0e6),
+                            "seconds" => (0.001, 0.004),
+                            _ => (5.0, 95.0),
+                        };
+                        s.timestamps
+                            .push(start + step * i64::from(u32::try_from(i).unwrap_or(0)));
+                        s.values.push(base + scale * wave);
+                    }
+                }
+                s
+            })
+            .collect())
     }
     async fn describe_config_aggregators(
         &self,

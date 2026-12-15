@@ -66,6 +66,25 @@ describe('collapsible sidebar groups', () => {
     expect(nav.getByRole('button', { name: 'Fleet' })).toBeVisible();
   });
 
+  it('lists each network, storage and container service as its own entry with its own page', async () => {
+    const nav = await open();
+    for (const [entry, heading] of [
+      ['Route 53', 'Route 53'],
+      ['CloudFront', 'CloudFront'],
+      ['ACM', 'Certificate Manager (ACM)'],
+      ['EFS', 'EFS'],
+      ['FSx', 'FSx'],
+      ['EBS', 'EBS'],
+      ['S3', 'S3'],
+      ['DynamoDB', 'DynamoDB'],
+      ['ECS', 'ECS'],
+      ['EKS', 'EKS'],
+    ]) {
+      await userEvent.click(nav.getByRole('button', { name: entry }));
+      expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
+      expect(nav.getByRole('button', { name: entry })).toHaveAttribute('aria-current', 'page');
+    }
+  });
   it('keeps the Help button at the bottom', async () => {
     const nav = await open(['Remote execution', 'Network']);
     expect(nav.getByRole('button', { name: 'Help' })).toBeVisible();

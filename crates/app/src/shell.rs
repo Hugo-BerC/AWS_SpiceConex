@@ -121,6 +121,14 @@ pub fn run(state: AppState) -> Result<(), tauri::Error> {
             commands::get_acm_certificate,
             commands::set_collapsed_groups,
             commands::plan_patch_baseline,
+            commands::log_picker,
+            commands::get_metrics,
+            commands::list_ebs_volumes,
+            commands::create_volume_dashboard,
+            commands::list_dynamodb_tables,
+            commands::get_dynamodb_table,
+            commands::list_s3_buckets,
+            commands::get_s3_bucket,
         ])
         .run(tauri::generate_context!())
 }

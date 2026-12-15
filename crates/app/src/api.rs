@@ -12,8 +12,11 @@ use crate::connectivity_dto::{ConnectivityPlanRequest, ConnectivityResultDto};
 use crate::container_dto::{
     EcsClusterListDto, EcsServiceListDto, EcsTaskListDto, EksClusterListDto, EksDetailDto,
 };
+use crate::data_store_dto::{
+    BucketDetailDto, BucketListDto, DynamoTableDetailDto, DynamoTableListDto,
+};
 use crate::database_dto::DatabasesDto;
-use crate::disk_dto::{DashboardDto, DiskAnalysisDto, VolumeDto};
+use crate::disk_dto::{DashboardDto, DiskAnalysisDto, EbsVolumeListDto, VolumeDto};
 use crate::dns_dto::{DnsRegionalDto, DnsZoneDetailDto, DnsZoneListDto};
 use crate::dto::{
     base64, AppErrorDto, AuditVerifyDto, ConfirmationPromptDto, ConfirmationRequiredDto,
@@ -29,6 +32,7 @@ use crate::inventory_dto::{
     InventoryAggregatorDto, InventoryAggregatorListDto, InventoryCountListDto, InventoryItemDto,
     InventoryListingDto, InventoryRunRequest,
 };
+use crate::metrics_dto::{MetricsDto, MetricsRequest};
 use crate::storage_dto::{StorageDetailDto, StorageListDto};
 use spice_core::domain::audit::{AuditAction, OpClass, Outcome};
 use spice_core::domain::automation::{
@@ -37,7 +41,9 @@ use spice_core::domain::automation::{
     MAX_PARAMETERS as MAX_AUTOMATION_PARAMETERS,
 };
 use spice_core::domain::connectivity::ConnectivityRows;
-use spice_core::domain::disk::{dashboard_name, validate_instance_id};
+use spice_core::domain::disk::{
+    dashboard_name, is_volume_id, validate_instance_id, MAX_DASHBOARD_VOLUMES,
+};
 use spice_core::domain::disk_perf::{analyze_csv, MAX_CSV_BYTES};
 use spice_core::domain::instance_detail::Section;
 use spice_core::domain::inventory::{
@@ -437,6 +443,52 @@ where
             &self.rt.edge.certificate(region, arn).await?,
         ))
     }
+    /// Inspect: DynamoDB tables of the context region (ListTables, DescribeTable).
+    pub async fn list_dynamodb_tables(&self) -> ApiResult<DynamoTableListDto> {
+        Ok(DynamoTableListDto::from(&self.rt.dynamodb.tables().await?))
+    }
+    /// Inspect: one table with TTL, point-in-time recovery and tags.
+    pub async fn get_dynamodb_table(&self, name: &str) -> ApiResult<DynamoTableDetailDto> {
+        if name.len() > 255 {
+            return Err(bad("Invalid DynamoDB table name"));
+        }
+        Ok(DynamoTableDetailDto::from(
+            &self.rt.dynamodb.table(name).await?,
+        ))
+    }
+    /// Inspect: S3 buckets of the account (ListBuckets; no object is listed).
+    pub async fn list_s3_buckets(&self) -> ApiResult<BucketListDto> {
+        Ok(BucketListDto::from(&self.rt.s3.buckets().await?))
+    }
+    /// Inspect: the configuration of one bucket, read in its region.
+    pub async fn get_s3_bucket(
+        &self,
+        name: &str,
+        region: Option<&str>,
+    ) -> ApiResult<BucketDetailDto> {
+        if name.len() > 63 || region.is_some_and(|r| r.len() > 32) {
+            return Err(bad("Invalid S3 bucket"));
+        }
+        Ok(BucketDetailDto::from(
+            &self.rt.s3.bucket(name, region).await?,
+        ))
+    }
+    /// Inspect: the metrics of one resource over a time range, one GetMetricData call.
+    pub async fn get_metrics(&self, req: MetricsRequest) -> ApiResult<MetricsDto> {
+        Ok(MetricsDto::from(
+            &self
+                .rt
+                .metrics
+                .panel(
+                    &req.kind,
+                    &req.id,
+                    req.id2.as_deref(),
+                    req.region.as_deref(),
+                    &req.range,
+                )
+                .await?,
+        ))
+    }
     /// Remember which sidebar groups are collapsed. A display preference: no warning, no audit.
     pub fn set_collapsed_groups(&self, groups: &[String]) -> ApiResult<SettingsDto> {
         if groups.len() > MAX_GROUPS
@@ -623,6 +675,26 @@ where
         check_instance_id(instance_id)?;
         Ok(DashboardDto::from(
             &self.rt.disks.create_dashboard(instance_id).await?,
+        ))
+    }
+
+    /// Every EBS volume of the region (Inspect, `DescribeVolumes` pages).
+    pub async fn list_ebs_volumes(&self) -> ApiResult<EbsVolumeListDto> {
+        Ok(EbsVolumeListDto::from(
+            &self.rt.disks.region_volumes().await?,
+        ))
+    }
+
+    /// Create or replace the performance dashboard of 1 to 20 volumes (PutDashboard). Audited.
+    pub async fn create_volume_dashboard(&self, volume_ids: &[String]) -> ApiResult<DashboardDto> {
+        if volume_ids.is_empty()
+            || volume_ids.len() > MAX_DASHBOARD_VOLUMES
+            || !volume_ids.iter().all(|v| is_volume_id(v))
+        {
+            return Err(bad("Select 1 to 20 EBS volumes"));
+        }
+        Ok(DashboardDto::from(
+            &self.rt.disks.create_volume_dashboard(volume_ids).await?,
         ))
     }
 
