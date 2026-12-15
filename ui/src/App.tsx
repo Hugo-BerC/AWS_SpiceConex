@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useReducer, useState } from 'react';
+import { Fragment, useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { api, toAppError } from './api';
 import { Automation } from './components/automation/Automation';
 import { Commands } from './components/commands/Commands';
@@ -65,7 +65,20 @@ export default function App() {
 
   const fail = useCallback((e: unknown) => dispatch({ type: 'error', error: toAppError(e) }), []);
   // A failed listing is kept in its own field, so it stays visible next to the dropdown.
+  // One `profile_region` call per profile: the context bar and Inventory both preselect from it.
+  // Cleared when the profiles are listed again, so a changed config file is read anew.
+  const regions = useRef(new Map<string, Promise<string | null>>());
+  const loadRegion = useCallback((profile: string) => {
+    let answer = regions.current.get(profile);
+    if (answer === undefined) {
+      answer = api.profileRegion(profile);
+      regions.current.set(profile, answer);
+      answer.catch(() => regions.current.delete(profile));
+    }
+    return answer;
+  }, []);
   const loadProfiles = useCallback(() => {
+    regions.current.clear();
     api.listProfiles().then(
       (list) => dispatch({ type: 'profiles', list }),
       (e: unknown) => dispatch({ type: 'profiles_error', error: toAppError(e) }),
@@ -208,7 +221,7 @@ export default function App() {
           onCancelSignIn={() => {
             api.stop('sign-in').catch(fail);
           }}
-          loadRegion={api.profileRegion}
+          loadRegion={loadRegion}
           onCreateConfig={() => setCreateConfig(true)}
           notice={
             <MarkerNotice
@@ -316,7 +329,7 @@ export default function App() {
           )}
           {/* Kept mounted so its own context and loaded rows survive a screen change. */}
           <div className="inv-host" hidden={s.tab !== 'inventory'}>
-            <Inventory profiles={s.profiles} api={api} loadRegion={api.profileRegion} />
+            <Inventory profiles={s.profiles} api={api} loadRegion={loadRegion} />
           </div>
           {s.tab === 'disks' && (
             <DiskPerformance
