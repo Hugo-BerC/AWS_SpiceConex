@@ -214,6 +214,7 @@ export function Automation({ context, fleet, api }: Props) {
       {screen === 'review' && plan !== null ? (
         <AutomationReview
           plan={plan.plan}
+          fleet={context === null ? null : fleet}
           left={planLeft}
           busy={busy}
           readOnly={readOnly}

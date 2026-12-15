@@ -1,9 +1,13 @@
 import { useEffect, useRef } from 'react';
+import type { FleetDto } from '../../generated/FleetDto';
 import type { PlanDto } from '../../generated/PlanDto';
 import { lineCount, mmss, shortId } from './format';
+import { nodeName } from './NodePicker';
 
 interface Props {
   plan: PlanDto;
+  /** The loaded fleet, for the Name tag of excluded nodes. */
+  fleet?: FleetDto | null;
   /** Seconds until the plan expires, counted down by the parent. */
   left: number;
   busy: boolean;
@@ -34,7 +38,15 @@ const PATCH_EFFECT: Record<string, string> = {
 /** Plan review (design section 3). Every value is a text child. The one Execute button is the
  * action itself: no dialog, no typed text, no second step (ADR-0014). Focus starts on the heading
  * so that Enter on load does nothing. */
-export function PlanReview({ plan, left, busy, readOnly, onExecute, onDiscard }: Props) {
+export function PlanReview({
+  plan,
+  fleet = null,
+  left,
+  busy,
+  readOnly,
+  onExecute,
+  onDiscard,
+}: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.focus();
@@ -149,6 +161,7 @@ export function PlanReview({ plan, left, busy, readOnly, onExecute, onDiscard }:
         <ul className="plan-excluded">
           {plan.excluded.map((x) => (
             <li key={x.id}>
+              {nodeName(fleet, x.id) !== null && <span>{nodeName(fleet, x.id)} </span>}
               <code>{x.id}</code>: {REASON[x.reason] ?? x.reason}
             </li>
           ))}

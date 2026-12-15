@@ -183,7 +183,7 @@ impl From<&PlanView> for PlanDto {
                 .iter()
                 .map(|t| PlanTargetDto {
                     id: t.id.clone(),
-                    name: t.name.as_deref().map(redact),
+                    name: t.name.as_deref().map(spice_core::redact::redact_name),
                     platform: spice_core::redact::redact_name(&t.platform),
                     ping_status: spice_core::redact::redact_name(&t.ping_status),
                 })
@@ -249,7 +249,7 @@ impl From<&NodeRow> for NodeRowDto {
     fn from(n: &NodeRow) -> Self {
         Self {
             id: n.id.clone(),
-            name: n.name.as_deref().map(redact),
+            name: n.name.as_deref().map(spice_core::redact::redact_name),
             chip: chip(&n.state).to_owned(),
             terminal: n.state.is_terminal(),
             not_visible_yet: n.state == InvocationState::NotVisibleYet,

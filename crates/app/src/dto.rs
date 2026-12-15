@@ -154,7 +154,7 @@ impl From<&Node> for NodeDto {
                 NodeKind::Hybrid => "Hybrid",
             }
             .to_owned(),
-            name: n.name.as_deref().map(redact),
+            name: n.name.as_deref().map(spice_core::redact::redact_name),
             managed: n.managed,
             readiness: readiness.to_owned(),
             not_ready_cause: cause,

@@ -71,7 +71,18 @@ The profile list is the output of `aws configure list-profiles`, sorted alphabet
 - Names, tags and errors from AWS are shown as text only.
 - For a node that is not Ready, **Why not reachable?** shows which loaded facts are consistent with that (section 16).
 
-## 6. Sessions
+**Instance detail.** Select exactly one EC2 instance and a detail panel opens under the table. Its tabs load when you first open them and keep their data:
+- **Summary**: name, instance ID, state, type, platform, architecture, launch time, availability zone, tenancy, AMI, SSM readiness and agent version, tags.
+- **AMI**: image ID, name, description, owner, creation date, platform details and deprecation time. A deprecated image and a deregistered or not visible image are flagged.
+- **Storage**: root device, every EBS volume (volume ID, device, size, type, IOPS, throughput, encrypted, KMS key, delete on termination, state) and instance store volumes of the image mapping.
+- **Security**: security groups with inbound and outbound rules (rules open to the internet are marked), instance profile (name and ARN, no IAM call is made), key pair, IMDS settings (tokens required or optional, hop limit) and an EBS encryption summary.
+- **Network**: VPC, subnet with its CIDR, private and public IPs and DNS, Elastic IPs, network interfaces with their IPs and groups, source/destination check.
+- **Monitoring**: detailed monitoring on or off, instance and system status checks, scheduled events.
+- **Performance**: see section 17.
+- Copy buttons copy IDs. A refused call (for example `ec2:DescribeSecurityGroups`) shows its own message in that tab and the other tabs keep working. Changing the context clears the panel.
+- Read-only. Needs `ec2:DescribeInstances`, `DescribeImages`, `DescribeVolumes`, `DescribeSecurityGroups`, `DescribeSubnets`, `DescribeAddresses` and `DescribeInstanceStatus` on your own role.
+## Sidebar groups
+The group headings of the left rail (Connect, Remote execution, Databases, ...) are buttons. Click, Enter or Space collapses or expands the group, the chevron shows the state, and the choice is saved in the settings file. The group of the open screen always stays expanded.## 6. Sessions
 
 **Open N sessions** starts an interactive shell per selected node. The Sessions screen lists the sessions on the left (node, account and region, state, **Stop**) and shows the selected session's terminal (xterm.js, backed by a pseudo-terminal) on the right, with one tab per session above it. Switching screens and back restarts the terminal view and its earlier output is not shown (backlog B64). The app calls `ssm:StartSession`, passes the response to the plugin through an environment variable, and records the session in a registry. **Stop** ends it (`ssm:TerminateSession`, then the local process; it never stops the EC2 instance) and the session's tab closes once it has ended. Each tab also has an **X** (Close session) that does the same, with no confirmation. On a session that already ended or failed, **X** only removes the tab. The registry and audit entries stay. Closing the app with sessions running lists them and offers **Stop all and quit** or **Cancel**.
 
@@ -166,7 +177,7 @@ You need the published policy `policies/run-command-least-privilege.json` (repla
 
 **Limits of the safety net.** The only human check between a plan and a command is your reading of the review and one click. Check the PRODUCTION label, the account ID and the node list before you press Execute. Monitor and cancel permissions cannot be limited to your own commands by IAM, so a principal with the policy can read and cancel any command in the account and Region.
 
-## 15. Connectivity check
+**Patch baseline.** Choose **Patch baseline** in "What to run" to run `AWS-RunPatchBaseline`, a Run Command document (Automation does not list it). Operation **Scan** only reports missing patches and is shown as read only. **Install** installs patches and can reboot, and the review says so. **Reboot option** is RebootIfNeeded or NoReboot (default NoReboot). Optional text: install override list and baseline override. Same plan, review and single Execute button, same execute mode and limits. Every picker and review shows the Name tag next to the instance ID, and the target filter finds a node by name or ID.## 15. Connectivity check
 
 The connectivity check answers one question: can a managed Linux node open a TCP connection to a host and port. It runs on the node, so it sees the node's firewall, routes and DNS. It is a preset of Run Command (section 14): the same execute mode, the same review screen, the same single **Execute** button, the same audit records (ADR-0014, ADR-0015). No new AWS permission is needed. The document is `AWS-RunShellScript`, covered by `policies/run-command-least-privilege.json`.
 
@@ -242,7 +253,9 @@ The left rail is grouped by area: Connect (Fleet, Sessions, Tunnels), Remote exe
 
 **Import CSV.** In the console, open the graph, choose Download .csv, then open Performance > Disk performance and choose the file. The app shows the minimum, average, maximum, P95, P99, the ceiling (maximum plus 10%) and the microbursts above P99 for IOPS and MiB/s, and suggests a volume type, IOPS and throughput. Files up to 5 MiB are read. Headers, separators, timestamps and units are detected. If the headers are not recognised, column 2 is read as IOPS and column 3 as bytes per second, as in the legacy app. In demo mode, **Use sample CSV** loads a synthetic day.
 
-## 18. Databases
+**Performance tab (instance detail).** In the instance detail, the **Performance** tab has two parts.
+- **Disk dashboard.** The panel above lists the volumes and shows a preview of the dashboard before you create it: the name `SpiceConex-<instance-id>`, the title of every widget and a **Copy console link** button. Per volume the dashboard has read and write IOPS (and IOPS while the volume was active), throughput in MiB/s (and while active), queue length with idle time, and the burst balance (gp2, st1, sc1) or the throughput percentage (io1, io2). One more widget searches the CloudWatch agent metric `disk_used_percent` of the instance and stays empty when the agent is not installed. Create and delete are the writes described above.
+- **Compute Optimizer.** Finding (Overprovisioned, Underprovisioned, Optimized), finding reasons, current type and utilisation, lookback period, last refresh and up to three options with instance type, performance risk, projected utilisation and estimated monthly savings. The EBS volume recommendations follow. If the account has not opted in to Compute Optimizer, the tab says so. If there is no recommendation yet (a new instance needs about 30 hours), it says that. Read-only. Needs `compute-optimizer:GetEC2InstanceRecommendations` and `GetEBSVolumeRecommendations`.## 18. Databases
 The **Databases** area of the left rail lists the RDS DB instances and Aurora DB clusters of the selected profile and region. Switching context clears the list.
 
 - The table shows identifier, type, engine and version, status, class, Multi-AZ, endpoint and port. Aurora instances appear under their cluster (as members with a Writer or Reader role), not as separate rows. Search matches identifier, engine, status, endpoint, tags and member names. The Engine list filters by engine.
@@ -265,7 +278,8 @@ The **Network** area of the left rail has two parts. Switching context clears bo
 - **Profiles and Resolver.** These are regional and use the context region. Route 53 Profiles show status, associated VPCs and associated resources (private hosted zones, resolver rules, DNS Firewall rule groups). Resolver rules show domain, rule type (FORWARD, SYSTEM or RECURSIVE), target IPs and ports, resolver endpoint, owner, share status and associated VPCs. Resolver endpoints show direction, status, VPC and IP addresses.
 - Read-only. If a call is denied or the service is not available in the region, only that list shows a message and the rest keeps working. In demo mode there are three zones, records of each type, one profile, forward, system and recursive rules and two endpoints.
 
-## 21. Containers (ECS and EKS)
+**CloudFront.** The **CloudFront** part lists the distributions of the account (a global service): ID, domain name, aliases, status, enabled, origins with their type (S3, custom, VPC), viewer protocol policy, price class, WAF web ACL, certificate (ACM ARN or the default), HTTP version and last modified. Select an ID for the detail. Search matches ID, domain, alias and origin. **Problems only** keeps distributions that are disabled or not deployed. Needs `cloudfront:ListDistributions`.
+**Certificates (ACM).** The **Certificates (ACM)** part lists the certificates of the context region with all statuses and key types. **Also show us-east-1** adds the region where CloudFront certificates live. Columns: domain, status, type (Amazon issued, imported, private), key algorithm, in use, expiry with days left, renewal eligibility and status. Certificates that expire within 30 days, or are pending validation or failed, are marked, and **Problems only** keeps them. The detail adds the names (SANs), what uses the certificate and the validation method and status of each domain. Needs `acm:ListCertificates` and `acm:DescribeCertificate`. A denied region shows its own message.## 21. Containers (ECS and EKS)
 The **Containers** area of the left rail has an ECS part and an EKS part. It is read-only and uses AWS APIs only: no Kubernetes API, no kubeconfig and no kubectl. Both parts use the region of the context. Switching context clears them.
 
 - **ECS clusters.** The list shows status, active services, running and pending tasks, registered container instances, capacity providers, Container Insights setting and tags. Search matches name, tags and capacity providers. The status list filters the table.

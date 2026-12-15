@@ -77,3 +77,24 @@ export function NodePicker({ fleet, selected, onChange, unavailable, legend }: P
     </>
   );
 }
+
+const INSTANCE_ID = /\b(?:i-[0-9a-f]{8}(?:[0-9a-f]{9})?|mi-[0-9a-f]{17})\b/g;
+/** Instance IDs found in a text, in order, without repeats. */
+export function instanceIds(text: string): string[] {
+  return [...new Set(text.match(INSTANCE_ID) ?? [])];
+}
+/** `name (id)` for every instance ID in `text` that the loaded fleet names. Nothing is shown when
+ * the fleet is not loaded or no ID has a name, so the ID alone stays as it is. */
+export function InstanceNames({ fleet, text }: { fleet: FleetDto | null; text: string }) {
+  const named = instanceIds(text)
+    .map((id) => ({ id, name: nodeName(fleet, id) }))
+    .filter((x): x is { id: string; name: string } => x.name !== null);
+  if (named.length === 0) return null;
+  return (
+    <ul className="instance-names" aria-label="Instance names">
+      {named.map((x) => (
+        <li key={x.id}>{`${x.name} (${x.id})`}</li>
+      ))}
+    </ul>
+  );
+}

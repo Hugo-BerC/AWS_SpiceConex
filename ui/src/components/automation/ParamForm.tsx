@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { AutomationDocDto } from '../../generated/AutomationDocDto';
 import type { AutomationParamSpecDto } from '../../generated/AutomationParamSpecDto';
 import type { FleetDto } from '../../generated/FleetDto';
+import { InstanceNames } from '../commands/NodePicker';
 import {
   addInstance,
   ASSUME_ROLE,
@@ -38,10 +39,25 @@ function FleetPick({
   onChange: (v: string) => void;
 }) {
   const [pick, setPick] = useState('');
-  const nodes = (fleet?.rows ?? []).filter((n) => n.managed).slice(0, MAX_PICK);
+  const [filter, setFilter] = useState('');
+  const f = filter.trim().toLowerCase();
+  const nodes = (fleet?.rows ?? [])
+    .filter(
+      (n) =>
+        n.managed &&
+        (f === '' || n.id.toLowerCase().includes(f) || (n.name ?? '').toLowerCase().includes(f)),
+    )
+    .slice(0, MAX_PICK);
   if (fleet === null) return <p className="note">Load the fleet to pick instances from it.</p>;
   return (
     <span className="auto-pick">
+      <input
+        type="search"
+        aria-label={`Search instances for ${param.name}`}
+        placeholder="Search by name or ID"
+        value={filter}
+        onChange={(e) => setFilter(e.target.value)}
+      />
       <select
         aria-label={`Pick an instance for ${param.name}`}
         value={pick}
@@ -61,6 +77,7 @@ function FleetPick({
       >
         {param.kind === 'instance_id' ? 'Use' : 'Add'}
       </button>
+      <InstanceNames fleet={fleet} text={value} />
     </span>
   );
 }

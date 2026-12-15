@@ -253,6 +253,7 @@ export function Commands({ context, fleet, exec, dispatch }: Props) {
       ) : exec.screen === 'review' && exec.plan !== null ? (
         <PlanReview
           plan={exec.plan}
+          fleet={fleet}
           left={planLeft}
           busy={busy}
           readOnly={readOnly}
