@@ -2,7 +2,7 @@
 // build the Tauri app manifest, `commands.rs` registers exactly these handlers, and
 // `tests/ipc_allowlist.rs` checks that the capability file grants exactly these and nothing else.
 /// Every command the UI may call, in registration order.
-pub const COMMAND_NAMES: [&str; 77] = [
+pub const COMMAND_NAMES: [&str; 81] = [
     "list_profiles",
     "select_context",
     "sign_in",
@@ -80,4 +80,8 @@ pub const COMMAND_NAMES: [&str; 77] = [
     "get_metrics",
     "list_ebs_volumes",
     "create_volume_dashboard",
+    "list_dynamodb_tables",
+    "get_dynamodb_table",
+    "list_s3_buckets",
+    "get_s3_bucket",
 ];

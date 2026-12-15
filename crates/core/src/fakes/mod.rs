@@ -6,6 +6,7 @@ mod clock;
 mod config;
 mod containers;
 mod credentials;
+mod data_stores;
 mod detail;
 mod inventory;
 mod probe;

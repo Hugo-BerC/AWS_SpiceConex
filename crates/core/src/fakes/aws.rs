@@ -1,5 +1,9 @@
 use super::automation::{demo_automation, AutomationState};
 use super::containers::{demo_containers, ContainerState};
+use super::data_stores::{
+    demo_bucket_detail, demo_bucket_region, demo_buckets, demo_table_extras, demo_tables,
+    DataStoreState,
+};
 use super::detail::{
     demo_addresses, demo_certificates, demo_distributions, demo_facts, demo_groups, demo_image,
     demo_recommendation, demo_status, demo_subnets, demo_volume_details,
@@ -15,6 +19,7 @@ use crate::domain::context::GenerationGate;
 use crate::domain::database::{ClusterMember, DbCluster, DbInstance};
 use crate::domain::disk::{RegionVolume, Volume};
 use crate::domain::dns::{DnsRecord, HostedZone, ResolverEndpoint, ResolverRule, Route53Profile};
+use crate::domain::dynamodb::{DynamoTable, TableExtras};
 use crate::domain::edge::{Certificate, Distribution};
 use crate::domain::fleet_inputs::{Ec2Instance, SsmInstance};
 use crate::domain::instance_detail::{
@@ -24,6 +29,7 @@ use crate::domain::instance_detail::{
 use crate::domain::inventory::{Aggregator, CountFilter, CountGroup, ResourceCount, ResourceKey};
 use crate::domain::metrics::{MetricQuery, MetricSeries};
 use crate::domain::readiness::PingStatus;
+use crate::domain::s3::{Bucket, BucketDetail};
 use crate::domain::storage::{StorageChild, StorageFs, StorageService};
 use crate::error::{AppError, ErrorKind};
 use crate::ports::{
@@ -705,6 +711,7 @@ pub struct FakeAws {
     detail: Mutex<DetailState>,
     edge: Mutex<EdgeState>,
     metrics: Mutex<MetricsState>,
+    data_stores: Mutex<DataStoreState>,
     ssm_override: Mutex<Option<Vec<Vec<SsmInstance>>>>,
     log: Mutex<Vec<&'static str>>,
 }
@@ -780,6 +787,7 @@ impl FakeAws {
             detail: Mutex::new(DetailState::default()),
             edge: Mutex::new(EdgeState::default()),
             metrics: Mutex::new(MetricsState::default()),
+            data_stores: Mutex::new(DataStoreState::default()),
             log: Mutex::new(Vec::new()),
             ssm_override: Mutex::new(None),
         }
@@ -843,6 +851,7 @@ impl FakeAws {
         *lock(&aws.automation) = demo_automation();
         lock(&aws.detail).demo_any = true;
         lock(&aws.edge).enabled = true;
+        lock(&aws.data_stores).enabled = true;
         {
             let (instances, clusters) = demo_databases();
             let mut g = lock(&aws.dbs);
@@ -1153,6 +1162,18 @@ impl FakeAws {
     /// `(region, query count, period)` of every `GetMetricData` call.
     pub fn metric_calls(&self) -> Vec<(String, usize, u32)> {
         lock(&self.metrics).calls.clone()
+    }
+    /// Demo DynamoDB tables and S3 buckets.
+    pub fn use_demo_data_stores(&self) {
+        lock(&self.data_stores).enabled = true;
+    }
+    /// Make a DynamoDB or S3 operation fail (by port method name), or work again.
+    pub fn set_data_store_error(&self, op: &'static str, err: Option<AppError>) {
+        let mut g = lock(&self.data_stores);
+        match err {
+            Some(e) => g.errors.insert(op, e),
+            None => g.errors.remove(op),
+        };
     }
     pub fn use_demo_edge(&self) {
         lock(&self.edge).enabled = true;
@@ -2021,6 +2042,57 @@ impl AwsApi for FakeAws {
             .into_iter()
             .find(|c| on && c.arn == arn)
             .ok_or_else(|| AppError::new(ErrorKind::NotFound, "Certificate not found", "", true))
+    }
+    async fn list_dynamodb_tables(&self, _s: &Scope<'_>) -> Result<Vec<String>, AppError> {
+        self.note("list_dynamodb_tables");
+        let on = lock(&self.data_stores).enter("list_dynamodb_tables")?;
+        Ok(if on {
+            demo_tables().into_iter().map(|t| t.name).collect()
+        } else {
+            Vec::new()
+        })
+    }
+    async fn describe_dynamodb_table(
+        &self,
+        _s: &Scope<'_>,
+        name: &str,
+    ) -> Result<DynamoTable, AppError> {
+        self.note("describe_dynamodb_table");
+        let on = lock(&self.data_stores).enter("describe_dynamodb_table")?;
+        demo_tables()
+            .into_iter()
+            .find(|t| on && t.name == name)
+            .ok_or_else(|| AppError::new(ErrorKind::NotFound, "Table not found", "", true))
+    }
+    async fn dynamodb_table_extras(
+        &self,
+        _s: &Scope<'_>,
+        name: &str,
+        _arn: Option<&str>,
+    ) -> Result<TableExtras, AppError> {
+        self.note("dynamodb_table_extras");
+        lock(&self.data_stores).enter("dynamodb_table_extras")?;
+        Ok(demo_table_extras(name))
+    }
+    async fn list_s3_buckets(&self, _s: &Scope<'_>) -> Result<Vec<Bucket>, AppError> {
+        self.note("list_s3_buckets");
+        let on = lock(&self.data_stores).enter("list_s3_buckets")?;
+        Ok(if on { demo_buckets() } else { Vec::new() })
+    }
+    async fn s3_bucket_region(&self, _s: &Scope<'_>, name: &str) -> Result<String, AppError> {
+        self.note("s3_bucket_region");
+        lock(&self.data_stores).enter("s3_bucket_region")?;
+        demo_bucket_region(name)
+    }
+    async fn s3_bucket_detail(
+        &self,
+        _s: &Scope<'_>,
+        region: &str,
+        name: &str,
+    ) -> Result<BucketDetail, AppError> {
+        self.note("s3_bucket_detail");
+        lock(&self.data_stores).enter("s3_bucket_detail")?;
+        demo_bucket_detail(region, name)
     }
     async fn get_metric_data(
         &self,

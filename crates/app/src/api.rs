@@ -12,6 +12,9 @@ use crate::connectivity_dto::{ConnectivityPlanRequest, ConnectivityResultDto};
 use crate::container_dto::{
     EcsClusterListDto, EcsServiceListDto, EcsTaskListDto, EksClusterListDto, EksDetailDto,
 };
+use crate::data_store_dto::{
+    BucketDetailDto, BucketListDto, DynamoTableDetailDto, DynamoTableListDto,
+};
 use crate::database_dto::DatabasesDto;
 use crate::disk_dto::{DashboardDto, DiskAnalysisDto, EbsVolumeListDto, VolumeDto};
 use crate::dns_dto::{DnsRegionalDto, DnsZoneDetailDto, DnsZoneListDto};
@@ -438,6 +441,36 @@ where
     pub async fn get_acm_certificate(&self, region: &str, arn: &str) -> ApiResult<CertificateDto> {
         Ok(CertificateDto::from(
             &self.rt.edge.certificate(region, arn).await?,
+        ))
+    }
+    /// Inspect: DynamoDB tables of the context region (ListTables, DescribeTable).
+    pub async fn list_dynamodb_tables(&self) -> ApiResult<DynamoTableListDto> {
+        Ok(DynamoTableListDto::from(&self.rt.dynamodb.tables().await?))
+    }
+    /// Inspect: one table with TTL, point-in-time recovery and tags.
+    pub async fn get_dynamodb_table(&self, name: &str) -> ApiResult<DynamoTableDetailDto> {
+        if name.len() > 255 {
+            return Err(bad("Invalid DynamoDB table name"));
+        }
+        Ok(DynamoTableDetailDto::from(
+            &self.rt.dynamodb.table(name).await?,
+        ))
+    }
+    /// Inspect: S3 buckets of the account (ListBuckets; no object is listed).
+    pub async fn list_s3_buckets(&self) -> ApiResult<BucketListDto> {
+        Ok(BucketListDto::from(&self.rt.s3.buckets().await?))
+    }
+    /// Inspect: the configuration of one bucket, read in its region.
+    pub async fn get_s3_bucket(
+        &self,
+        name: &str,
+        region: Option<&str>,
+    ) -> ApiResult<BucketDetailDto> {
+        if name.len() > 63 || region.is_some_and(|r| r.len() > 32) {
+            return Err(bad("Invalid S3 bucket"));
+        }
+        Ok(BucketDetailDto::from(
+            &self.rt.s3.bucket(name, region).await?,
         ))
     }
     /// Inspect: the metrics of one resource over a time range, one GetMetricData call.

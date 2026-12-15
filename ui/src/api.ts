@@ -22,6 +22,10 @@ import type { ContextDto } from './generated/ContextDto';
 import type { DiagnosticsDto } from './generated/DiagnosticsDto';
 import type { LogDto } from './generated/LogDto';
 import type { EbsVolumeListDto } from './generated/EbsVolumeListDto';
+import type { BucketDetailDto } from './generated/BucketDetailDto';
+import type { BucketListDto } from './generated/BucketListDto';
+import type { DynamoTableDetailDto } from './generated/DynamoTableDetailDto';
+import type { DynamoTableListDto } from './generated/DynamoTableListDto';
 import type { MetricsDto } from './generated/MetricsDto';
 import type { MetricsRequest } from './generated/MetricsRequest';
 import type { FavouriteDto } from './generated/FavouriteDto';
@@ -207,6 +211,11 @@ export const api = {
   ) => invoke<null>('log_picker', { screen, origin, total, managed, selectable }),
   getMetrics: (request: MetricsRequest) => invoke<MetricsDto>('get_metrics', { request }),
   listEbsVolumes: () => invoke<EbsVolumeListDto>('list_ebs_volumes'),
+  listDynamodbTables: () => invoke<DynamoTableListDto>('list_dynamodb_tables'),
+  getDynamodbTable: (name: string) => invoke<DynamoTableDetailDto>('get_dynamodb_table', { name }),
+  listS3Buckets: () => invoke<BucketListDto>('list_s3_buckets'),
+  getS3Bucket: (name: string, region: string | null) =>
+    invoke<BucketDetailDto>('get_s3_bucket', { name, region }),
   createVolumeDashboard: (volumeIds: string[]) =>
     invoke<DashboardDto>('create_volume_dashboard', { volume_ids: volumeIds }),
   profileRegion: (profile: string) => invoke<string | null>('profile_region', { profile }),

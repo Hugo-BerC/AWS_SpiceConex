@@ -105,6 +105,8 @@ describe('rail', () => {
       'EFS',
       'FSx',
       'EBS',
+      'S3',
+      'DynamoDB',
       'Route 53',
       'CloudFront',
       'ACM',

@@ -75,6 +75,8 @@ describe('collapsible sidebar groups', () => {
       ['EFS', 'EFS'],
       ['FSx', 'FSx'],
       ['EBS', 'EBS'],
+      ['S3', 'S3'],
+      ['DynamoDB', 'DynamoDB'],
       ['ECS', 'ECS'],
       ['EKS', 'EKS'],
     ]) {

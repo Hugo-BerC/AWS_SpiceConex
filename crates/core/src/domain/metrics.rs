@@ -70,6 +70,8 @@ pub enum MetricKind {
     CloudFront,
     Acm,
     Ebs,
+    DynamoDb,
+    S3,
 }
 
 impl MetricKind {
@@ -84,6 +86,8 @@ impl MetricKind {
             "cloudfront" => Ok(Self::CloudFront),
             "acm" => Ok(Self::Acm),
             "ebs" => Ok(Self::Ebs),
+            "dynamodb" => Ok(Self::DynamoDb),
+            "s3" => Ok(Self::S3),
             _ => Err(AppError::validation("Unknown resource kind for metrics")),
         }
     }
@@ -558,6 +562,92 @@ const EBS: &[Def] = &[
         true,
     ),
 ];
+const DYNAMODB: &[Def] = &[
+    d(
+        "Consumed read capacity",
+        "count",
+        "AWS/DynamoDB",
+        "ConsumedReadCapacityUnits",
+        "Sum",
+        false,
+    ),
+    d(
+        "Consumed write capacity",
+        "count",
+        "AWS/DynamoDB",
+        "ConsumedWriteCapacityUnits",
+        "Sum",
+        false,
+    ),
+    d(
+        "Read throttle events",
+        "count",
+        "AWS/DynamoDB",
+        "ReadThrottleEvents",
+        "Sum",
+        true,
+    ),
+    d(
+        "Write throttle events",
+        "count",
+        "AWS/DynamoDB",
+        "WriteThrottleEvents",
+        "Sum",
+        true,
+    ),
+];
+/// Metrics found by a search expression: their dimension set has more keys than the resource
+/// id (the DynamoDB operation, the S3 storage class) or none (the Region-wide UserErrors).
+/// `{id}` and `{p}` are replaced by the checked id and the period.
+struct SearchDef {
+    label: &'static str,
+    unit: &'static str,
+    template: &'static str,
+    optional: bool,
+}
+const DYNAMODB_SEARCH: &[SearchDef] = &[
+    SearchDef {
+        label: "Throttled requests by operation",
+        unit: "count",
+        template: "SEARCH('{AWS/DynamoDB,Operation,TableName} MetricName=\"ThrottledRequests\" TableName=\"{id}\"', 'Sum', {p})",
+        optional: true,
+    },
+    SearchDef {
+        label: "Successful request latency by operation",
+        unit: "milliseconds",
+        template: "SEARCH('{AWS/DynamoDB,Operation,TableName} MetricName=\"SuccessfulRequestLatency\" TableName=\"{id}\"', 'Average', {p})",
+        optional: false,
+    },
+    SearchDef {
+        label: "System errors by operation",
+        unit: "count",
+        template: "SEARCH('{AWS/DynamoDB,Operation,TableName} MetricName=\"SystemErrors\" TableName=\"{id}\"', 'Sum', {p})",
+        optional: true,
+    },
+    SearchDef {
+        label: "User errors (whole Region, not per table)",
+        unit: "count",
+        template: "SEARCH('{AWS/DynamoDB} MetricName=\"UserErrors\"', 'Sum', {p})",
+        optional: true,
+    },
+];
+const S3_SEARCH: &[SearchDef] = &[
+    SearchDef {
+        label: "Bucket size by storage class (daily)",
+        unit: "bytes",
+        template: "SEARCH('{AWS/S3,BucketName,StorageType} MetricName=\"BucketSizeBytes\" BucketName=\"{id}\"', 'Average', {p})",
+        optional: false,
+    },
+    SearchDef {
+        label: "Number of objects (daily)",
+        unit: "count",
+        template: "SEARCH('{AWS/S3,BucketName,StorageType} MetricName=\"NumberOfObjects\" BucketName=\"{id}\"', 'Average', {p})",
+        optional: false,
+    },
+];
+/// S3 storage metrics are daily: one point per day over at least 14 days.
+pub const S3_PERIOD: u32 = 86_400;
+pub const S3_MIN_WINDOW: i64 = 14 * 86_400;
 const ACM: &[Def] = &[d(
     "Days to expiry",
     "count",
@@ -584,6 +674,8 @@ fn dims(t: &MetricTarget) -> Vec<(String, String)> {
         ],
         MetricKind::Acm => one("CertificateArn"),
         MetricKind::Ebs => one("VolumeId"),
+        MetricKind::DynamoDb => one("TableName"),
+        MetricKind::S3 => one("BucketName"),
     }
 }
 
@@ -601,6 +693,8 @@ pub fn build_queries(t: &MetricTarget, period: u32) -> Vec<MetricQuery> {
         MetricKind::CloudFront => CLOUDFRONT,
         MetricKind::Acm => ACM,
         MetricKind::Ebs => EBS,
+        MetricKind::DynamoDb => DYNAMODB,
+        MetricKind::S3 => &[],
     };
     let dimensions = dims(t);
     let mut out: Vec<MetricQuery> = defs
@@ -618,6 +712,29 @@ pub fn build_queries(t: &MetricTarget, period: u32) -> Vec<MetricQuery> {
             dimensions: dimensions.clone(),
         })
         .collect();
+    let searches: &[SearchDef] = match t.kind {
+        MetricKind::DynamoDb => DYNAMODB_SEARCH,
+        MetricKind::S3 => S3_SEARCH,
+        _ => &[],
+    };
+    for s in searches {
+        let i = out.len();
+        out.push(MetricQuery {
+            id: format!("m{i}"),
+            label: s.label.to_owned(),
+            unit: s.unit,
+            optional: s.optional,
+            search: Some(
+                s.template
+                    .replace("{id}", &t.id)
+                    .replace("{p}", &period.to_string()),
+            ),
+            namespace: String::new(),
+            metric_name: String::new(),
+            stat: "Average",
+            dimensions: Vec::new(),
+        });
+    }
     if t.kind == MetricKind::Ec2 {
         for (label, name) in [
             ("Memory used (CloudWatch agent)", "mem_used_percent"),
@@ -752,6 +869,22 @@ mod tests {
         assert_eq!(
             build_queries(&t("acm", "arn:aws:acm:eu-west-1:1:certificate/x"), 300)[0].stat,
             "Minimum"
+        );
+        let s3 = build_queries(&t("s3", "logs.example"), S3_PERIOD);
+        assert_eq!(s3.len(), 2);
+        assert!(s3[0]
+            .search
+            .as_deref()
+            .unwrap()
+            .contains("BucketName=\"logs.example\"', 'Average', 86400)"));
+        let ddb = build_queries(&t("dynamodb", "orders"), 300);
+        assert!(ddb.iter().any(|q| q
+            .search
+            .as_deref()
+            .is_some_and(|s| s.contains("SuccessfulRequestLatency"))));
+        assert_eq!(
+            ddb[0].dimensions,
+            [("TableName".to_owned(), "orders".to_owned())]
         );
         for k in ["efs", "fsx", "rds_cluster", "ebs"] {
             assert!(!build_queries(&t(k, "x-1"), 300).is_empty());

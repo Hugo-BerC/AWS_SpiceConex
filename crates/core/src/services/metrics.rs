@@ -3,8 +3,8 @@
 //! that tab only.
 use super::context::ContextService;
 use crate::domain::metrics::{
-    build_queries, console_url, metrics_region, summarize, target, MetricRange, MetricSeries,
-    Summary, MAX_POINTS, MAX_SERIES_PER_CHART,
+    build_queries, console_url, metrics_region, summarize, target, MetricKind, MetricRange,
+    MetricSeries, Summary, MAX_POINTS, MAX_SERIES_PER_CHART, S3_MIN_WINDOW, S3_PERIOD,
 };
 use crate::error::{AppError, ErrorKind};
 use crate::ports::{AuditSink, AwsApi, Clock, CredentialSource};
@@ -81,12 +81,25 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> MetricsService<A, C
     ) -> Result<MetricsView, AppError> {
         let range = MetricRange::parse(range)?;
         let mut session = self.ctx.session().await?;
-        let region =
-            region.map_or_else(|| session.context.region.as_str().to_owned(), str::to_owned);
+        let region = match region {
+            Some(r) => r.to_owned(),
+            // A bucket's metrics are in the bucket's Region, which the list may not know.
+            None if kind == "s3" => {
+                crate::domain::s3::validate_bucket_name(id)?;
+                self.aws.s3_bucket_region(&session.scope(), id).await?
+            }
+            None => session.context.region.as_str().to_owned(),
+        };
         let tgt = target(kind, id, id2, &region)?;
-        let queries = build_queries(&tgt, range.period());
+        // S3 storage metrics are written once a day.
+        let (period, window) = if tgt.kind == MetricKind::S3 {
+            (S3_PERIOD, range.seconds().max(S3_MIN_WINDOW))
+        } else {
+            (range.period(), range.seconds())
+        };
+        let queries = build_queries(&tgt, period);
         let end = self.clock.now().unix_timestamp();
-        let start = end - range.seconds();
+        let start = end - window;
         let mut r = self
             .aws
             .get_metric_data(
@@ -95,7 +108,7 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> MetricsService<A, C
                 &queries,
                 start,
                 end,
-                range.period(),
+                period,
             )
             .await;
         if !session.is_current() {
@@ -113,7 +126,7 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> MetricsService<A, C
                     &queries,
                     start,
                     end,
-                    range.period(),
+                    period,
                 )
                 .await;
             if !session.is_current() {
@@ -123,7 +136,7 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> MetricsService<A, C
         let mut view = MetricsView {
             range: range.as_str().to_owned(),
             region: tgt.region.clone(),
-            period_seconds: range.period(),
+            period_seconds: period,
             start,
             end,
             console_url: console_url(&tgt),
@@ -219,6 +232,20 @@ mod tests {
         assert!(s.min <= s.avg && s.avg <= s.max);
         assert!(!v.no_data && v.denied.is_none());
         assert!(v.console_url.contains("region=eu-west-1"));
+    }
+
+    #[tokio::test]
+    async fn s3_reads_daily_points_in_the_bucket_region() {
+        let (svc, aws) = setup().await;
+        aws.use_demo_data_stores();
+        let v = svc
+            .panel("s3", "demo-site-us", None, None, "1h")
+            .await
+            .unwrap();
+        let calls = aws.metric_calls();
+        assert_eq!(calls[0].0, "us-east-1");
+        assert_eq!(calls[0].2, 86_400);
+        assert_eq!(v.end - v.start, 14 * 86_400);
     }
 
     #[tokio::test]

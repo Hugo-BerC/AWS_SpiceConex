@@ -13,6 +13,9 @@ use crate::connectivity_dto::{ConnectivityPlanRequest, ConnectivityResultDto};
 use crate::container_dto::{
     EcsClusterListDto, EcsServiceListDto, EcsTaskListDto, EksClusterListDto, EksDetailDto,
 };
+use crate::data_store_dto::{
+    BucketDetailDto, BucketListDto, DynamoTableDetailDto, DynamoTableListDto,
+};
 use crate::database_dto::DatabasesDto;
 use crate::demo_config::DemoConfigFile;
 use crate::disk_dto::{DashboardDto, DiskAnalysisDto, EbsVolumeListDto, VolumeDto};
@@ -228,6 +231,22 @@ impl AppState {
     }
     pub async fn get_acm_certificate(&self, region: &str, arn: &str) -> ApiResult<CertificateDto> {
         each!(self, a => a.get_acm_certificate(region, arn).await)
+    }
+    pub async fn list_dynamodb_tables(&self) -> ApiResult<DynamoTableListDto> {
+        each!(self, a => a.list_dynamodb_tables().await)
+    }
+    pub async fn get_dynamodb_table(&self, name: &str) -> ApiResult<DynamoTableDetailDto> {
+        each!(self, a => a.get_dynamodb_table(name).await)
+    }
+    pub async fn list_s3_buckets(&self) -> ApiResult<BucketListDto> {
+        each!(self, a => a.list_s3_buckets().await)
+    }
+    pub async fn get_s3_bucket(
+        &self,
+        name: &str,
+        region: Option<&str>,
+    ) -> ApiResult<BucketDetailDto> {
+        each!(self, a => a.get_s3_bucket(name, region).await)
     }
     pub async fn list_ebs_volumes(&self) -> ApiResult<EbsVolumeListDto> {
         each!(self, a => a.list_ebs_volumes().await)

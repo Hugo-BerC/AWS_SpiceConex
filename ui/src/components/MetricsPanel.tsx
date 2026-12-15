@@ -36,6 +36,8 @@ export function formatValue(v: number | null, unit: string): string {
     }
     case 'seconds':
       return `${(v * 1000).toFixed(1)} ms`;
+    case 'milliseconds':
+      return `${v.toFixed(1)} ms`;
     default:
       return Math.abs(v) >= 100 || Number.isInteger(v) ? v.toFixed(0) : v.toFixed(2);
   }

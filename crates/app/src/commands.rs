@@ -10,6 +10,9 @@ use crate::connectivity_dto::{ConnectivityPlanRequest, ConnectivityResultDto};
 use crate::container_dto::{
     EcsClusterListDto, EcsServiceListDto, EcsTaskListDto, EksClusterListDto, EksDetailDto,
 };
+use crate::data_store_dto::{
+    BucketDetailDto, BucketListDto, DynamoTableDetailDto, DynamoTableListDto,
+};
 use crate::database_dto::DatabasesDto;
 use crate::disk_dto::{DashboardDto, DiskAnalysisDto, EbsVolumeListDto, VolumeDto};
 use crate::dns_dto::{DnsRegionalDto, DnsZoneDetailDto, DnsZoneListDto};
@@ -519,6 +522,30 @@ pub async fn get_diagnostics(state: S<'_>, profile: String) -> R<DiagnosticsDto>
 #[tauri::command(rename_all = "snake_case")]
 pub fn read_log(state: S<'_>, after: u32) -> LogDto {
     state.read_log(after)
+}
+/// Inspect: DynamoDB tables of the context region.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn list_dynamodb_tables(state: S<'_>) -> R<DynamoTableListDto> {
+    state.list_dynamodb_tables().await
+}
+/// Inspect: one DynamoDB table with TTL, point-in-time recovery and tags.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn get_dynamodb_table(state: S<'_>, name: String) -> R<DynamoTableDetailDto> {
+    state.get_dynamodb_table(&name).await
+}
+/// Inspect: S3 buckets of the account. No object is listed.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn list_s3_buckets(state: S<'_>) -> R<BucketListDto> {
+    state.list_s3_buckets().await
+}
+/// Inspect: the configuration of one S3 bucket, read in its region.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn get_s3_bucket(
+    state: S<'_>,
+    name: String,
+    region: Option<String>,
+) -> R<BucketDetailDto> {
+    state.get_s3_bucket(&name, region.as_deref()).await
 }
 /// Inspect: every EBS volume of the region.
 #[tauri::command(rename_all = "snake_case")]

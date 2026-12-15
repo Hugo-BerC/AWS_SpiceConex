@@ -27,6 +27,8 @@ export type Tab =
   | 'efs'
   | 'fsx'
   | 'ebs'
+  | 'dynamodb'
+  | 's3'
   | 'route53'
   | 'cloudfront'
   | 'acm'

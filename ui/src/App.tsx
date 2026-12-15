@@ -9,6 +9,7 @@ import { ErrorList } from './components/DeniedNotice';
 import { Containers } from './components/Containers';
 import { Databases, type TunnelPrefill } from './components/Databases';
 import { DiskPerformance } from './components/DiskPerformance';
+import { DynamoDb, S3 } from './components/DataStores';
 import { Ebs } from './components/Ebs';
 import { Fleet } from './components/Fleet';
 import type { EdgeApi } from './components/EdgePanels';
@@ -57,6 +58,8 @@ const AREAS: { area: string; tabs: { id: Tab; label: string }[] }[] = [
       { id: 'efs', label: 'EFS' },
       { id: 'fsx', label: 'FSx' },
       { id: 'ebs', label: 'EBS' },
+      { id: 's3', label: 'S3' },
+      { id: 'dynamodb', label: 'DynamoDB' },
     ],
   },
   // One entry per service; each opens its own page.
@@ -415,6 +418,22 @@ export default function App() {
               context={s.context}
               onList={api.listStorage}
               onDetail={api.getStorageDetail}
+            />
+          )}
+          {s.tab === 'dynamodb' && (
+            <DynamoDb
+              key={s.context?.generation ?? 0}
+              context={s.context}
+              onList={api.listDynamodbTables}
+              onDetail={api.getDynamodbTable}
+            />
+          )}
+          {s.tab === 's3' && (
+            <S3
+              key={s.context?.generation ?? 0}
+              context={s.context}
+              onList={api.listS3Buckets}
+              onDetail={api.getS3Bucket}
             />
           )}
           {s.tab === 'ebs' && (

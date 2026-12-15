@@ -10,6 +10,7 @@ pub mod config_api;
 pub mod config_dto;
 pub mod connectivity_dto;
 pub mod container_dto;
+pub mod data_store_dto;
 pub mod database_dto;
 pub mod demo;
 pub mod demo_config;
