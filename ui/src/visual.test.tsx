@@ -104,6 +104,7 @@ describe('rail', () => {
       'Databases',
       'EFS',
       'FSx',
+      'EBS',
       'Route 53',
       'CloudFront',
       'ACM',

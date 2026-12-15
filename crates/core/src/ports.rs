@@ -7,7 +7,7 @@ use crate::domain::container::{
 };
 use crate::domain::context::Generation;
 use crate::domain::database::{DbCluster, DbInstance};
-use crate::domain::disk::Volume;
+use crate::domain::disk::{RegionVolume, Volume};
 use crate::domain::dns::{DnsRecord, HostedZone, ResolverEndpoint, ResolverRule, Route53Profile};
 use crate::domain::edge::{Certificate, Distribution};
 use crate::domain::fleet_inputs::{Ec2Instance, SsmInstance};
@@ -559,6 +559,11 @@ pub trait AwsApi: Send + Sync {
         scope: &Scope<'_>,
         instance_id: &str,
     ) -> impl Future<Output = Result<Vec<Volume>, AppError>> + Send;
+    /// `DescribeVolumes` of the region, all pages (EBS page). Read client.
+    fn describe_region_volumes(
+        &self,
+        scope: &Scope<'_>,
+    ) -> impl Future<Output = Result<Vec<RegionVolume>, AppError>> + Send;
     /// `PutDashboard` (M9, ADR-0016). A write: never retried. `body` is the dashboard JSON.
     fn put_dashboard(
         &self,

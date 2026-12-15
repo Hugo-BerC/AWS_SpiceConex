@@ -11,7 +11,7 @@ use crate::container_dto::{
     EcsClusterListDto, EcsServiceListDto, EcsTaskListDto, EksClusterListDto, EksDetailDto,
 };
 use crate::database_dto::DatabasesDto;
-use crate::disk_dto::{DashboardDto, DiskAnalysisDto, VolumeDto};
+use crate::disk_dto::{DashboardDto, DiskAnalysisDto, EbsVolumeListDto, VolumeDto};
 use crate::dns_dto::{DnsRegionalDto, DnsZoneDetailDto, DnsZoneListDto};
 use crate::dto::{
     AppErrorDto, AuditVerifyDto, ContextDto, DiagnosisDto, DiagnosticsDto, FavouriteDto, FleetDto,
@@ -519,6 +519,16 @@ pub async fn get_diagnostics(state: S<'_>, profile: String) -> R<DiagnosticsDto>
 #[tauri::command(rename_all = "snake_case")]
 pub fn read_log(state: S<'_>, after: u32) -> LogDto {
     state.read_log(after)
+}
+/// Inspect: every EBS volume of the region.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn list_ebs_volumes(state: S<'_>) -> R<EbsVolumeListDto> {
+    state.list_ebs_volumes().await
+}
+/// Change (ADR-0016): the performance dashboard of 1 to 20 selected volumes. Audited.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn create_volume_dashboard(state: S<'_>, volume_ids: Vec<String>) -> R<DashboardDto> {
+    state.create_volume_dashboard(&volume_ids).await
 }
 /// Inspect: CloudWatch metrics of one resource (one `GetMetricData` call).
 #[tauri::command(rename_all = "snake_case")]

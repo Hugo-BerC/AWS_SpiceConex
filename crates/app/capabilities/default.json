@@ -78,7 +78,9 @@
     "allow-set-collapsed-groups",
     "allow-plan-patch-baseline",
     "allow-log-picker",
-    "allow-get-metrics"
+    "allow-get-metrics",
+    "allow-list-ebs-volumes",
+    "allow-create-volume-dashboard"
   ]
 }
 

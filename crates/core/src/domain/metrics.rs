@@ -69,6 +69,7 @@ pub enum MetricKind {
     EcsService,
     CloudFront,
     Acm,
+    Ebs,
 }
 
 impl MetricKind {
@@ -82,6 +83,7 @@ impl MetricKind {
             "ecs_service" => Ok(Self::EcsService),
             "cloudfront" => Ok(Self::CloudFront),
             "acm" => Ok(Self::Acm),
+            "ebs" => Ok(Self::Ebs),
             _ => Err(AppError::validation("Unknown resource kind for metrics")),
         }
     }
@@ -498,6 +500,64 @@ const CLOUDFRONT: &[Def] = &[
         false,
     ),
 ];
+const EBS: &[Def] = &[
+    d(
+        "Read ops",
+        "count",
+        "AWS/EBS",
+        "VolumeReadOps",
+        "Sum",
+        false,
+    ),
+    d(
+        "Write ops",
+        "count",
+        "AWS/EBS",
+        "VolumeWriteOps",
+        "Sum",
+        false,
+    ),
+    d(
+        "Read bytes",
+        "bytes",
+        "AWS/EBS",
+        "VolumeReadBytes",
+        "Sum",
+        false,
+    ),
+    d(
+        "Write bytes",
+        "bytes",
+        "AWS/EBS",
+        "VolumeWriteBytes",
+        "Sum",
+        false,
+    ),
+    d(
+        "Queue length",
+        "count",
+        "AWS/EBS",
+        "VolumeQueueLength",
+        "Average",
+        false,
+    ),
+    d(
+        "Idle time",
+        "seconds",
+        "AWS/EBS",
+        "VolumeIdleTime",
+        "Sum",
+        false,
+    ),
+    d(
+        "Burst balance",
+        "percent",
+        "AWS/EBS",
+        "BurstBalance",
+        "Average",
+        true,
+    ),
+];
 const ACM: &[Def] = &[d(
     "Days to expiry",
     "count",
@@ -523,6 +583,7 @@ fn dims(t: &MetricTarget) -> Vec<(String, String)> {
             ("Region".to_owned(), "Global".to_owned()),
         ],
         MetricKind::Acm => one("CertificateArn"),
+        MetricKind::Ebs => one("VolumeId"),
     }
 }
 
@@ -539,6 +600,7 @@ pub fn build_queries(t: &MetricTarget, period: u32) -> Vec<MetricQuery> {
         MetricKind::EcsService => ECS,
         MetricKind::CloudFront => CLOUDFRONT,
         MetricKind::Acm => ACM,
+        MetricKind::Ebs => EBS,
     };
     let dimensions = dims(t);
     let mut out: Vec<MetricQuery> = defs
@@ -691,7 +753,7 @@ mod tests {
             build_queries(&t("acm", "arn:aws:acm:eu-west-1:1:certificate/x"), 300)[0].stat,
             "Minimum"
         );
-        for k in ["efs", "fsx", "rds_cluster"] {
+        for k in ["efs", "fsx", "rds_cluster", "ebs"] {
             assert!(!build_queries(&t(k, "x-1"), 300).is_empty());
         }
     }

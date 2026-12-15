@@ -13,7 +13,7 @@ use crate::container_dto::{
     EcsClusterListDto, EcsServiceListDto, EcsTaskListDto, EksClusterListDto, EksDetailDto,
 };
 use crate::database_dto::DatabasesDto;
-use crate::disk_dto::{DashboardDto, DiskAnalysisDto, VolumeDto};
+use crate::disk_dto::{DashboardDto, DiskAnalysisDto, EbsVolumeListDto, VolumeDto};
 use crate::dns_dto::{DnsRegionalDto, DnsZoneDetailDto, DnsZoneListDto};
 use crate::dto::{
     base64, AppErrorDto, AuditVerifyDto, ConfirmationPromptDto, ConfirmationRequiredDto,
@@ -38,7 +38,9 @@ use spice_core::domain::automation::{
     MAX_PARAMETERS as MAX_AUTOMATION_PARAMETERS,
 };
 use spice_core::domain::connectivity::ConnectivityRows;
-use spice_core::domain::disk::{dashboard_name, validate_instance_id};
+use spice_core::domain::disk::{
+    dashboard_name, is_volume_id, validate_instance_id, MAX_DASHBOARD_VOLUMES,
+};
 use spice_core::domain::disk_perf::{analyze_csv, MAX_CSV_BYTES};
 use spice_core::domain::instance_detail::Section;
 use spice_core::domain::inventory::{
@@ -640,6 +642,26 @@ where
         check_instance_id(instance_id)?;
         Ok(DashboardDto::from(
             &self.rt.disks.create_dashboard(instance_id).await?,
+        ))
+    }
+
+    /// Every EBS volume of the region (Inspect, `DescribeVolumes` pages).
+    pub async fn list_ebs_volumes(&self) -> ApiResult<EbsVolumeListDto> {
+        Ok(EbsVolumeListDto::from(
+            &self.rt.disks.region_volumes().await?,
+        ))
+    }
+
+    /// Create or replace the performance dashboard of 1 to 20 volumes (PutDashboard). Audited.
+    pub async fn create_volume_dashboard(&self, volume_ids: &[String]) -> ApiResult<DashboardDto> {
+        if volume_ids.is_empty()
+            || volume_ids.len() > MAX_DASHBOARD_VOLUMES
+            || !volume_ids.iter().all(|v| is_volume_id(v))
+        {
+            return Err(bad("Select 1 to 20 EBS volumes"));
+        }
+        Ok(DashboardDto::from(
+            &self.rt.disks.create_volume_dashboard(volume_ids).await?,
         ))
     }
 

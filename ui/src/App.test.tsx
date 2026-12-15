@@ -367,7 +367,7 @@ describe('area navigation', () => {
     ['Connect', ['Fleet', 'Sessions', 'Tunnels']],
     ['Remote execution', ['Commands', 'Automation']],
     ['Databases', ['Databases']],
-    ['Storage', ['EFS', 'FSx']],
+    ['Storage', ['EFS', 'FSx', 'EBS']],
     ['Network', ['Route 53', 'CloudFront', 'ACM']],
     ['Containers', ['ECS', 'EKS']],
     ['Inventory', ['Inventory']],

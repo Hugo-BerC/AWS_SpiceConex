@@ -13,7 +13,7 @@ use crate::domain::container::{
 };
 use crate::domain::context::GenerationGate;
 use crate::domain::database::{ClusterMember, DbCluster, DbInstance};
-use crate::domain::disk::Volume;
+use crate::domain::disk::{RegionVolume, Volume};
 use crate::domain::dns::{DnsRecord, HostedZone, ResolverEndpoint, ResolverRule, Route53Profile};
 use crate::domain::edge::{Certificate, Distribution};
 use crate::domain::fleet_inputs::{Ec2Instance, SsmInstance};
@@ -183,6 +183,17 @@ struct DiskState {
     calls: BTreeMap<&'static str, usize>,
 }
 
+/// A region listing row for a fake volume: named after its device, encrypted unless it is gp2.
+fn region_volume(volume: Volume, instance: Option<&str>) -> RegionVolume {
+    RegionVolume {
+        name: volume.device.as_ref().map(|d| format!("data {d}")),
+        availability_zone: "eu-west-1a".to_owned(),
+        encrypted: volume.volume_type != "gp2",
+        instance_ids: instance.map(|i| vec![i.to_owned()]).unwrap_or_default(),
+        created: Some("2026-01-01T00:00:00Z".to_owned()),
+        volume,
+    }
+}
 fn demo_volume_set(instance_id: &str) -> Vec<Volume> {
     let hex = instance_id.strip_prefix("i-").unwrap_or(instance_id);
     let tail = hex.get(1..).unwrap_or_default();
@@ -1840,6 +1851,41 @@ impl AwsApi for FakeAws {
             None if g.demo_volumes => demo_volume_set(instance_id),
             None => Vec::new(),
         })
+    }
+    async fn describe_region_volumes(
+        &self,
+        _scope: &Scope<'_>,
+    ) -> Result<Vec<RegionVolume>, AppError> {
+        self.disk_enter("describe_region_volumes")?;
+        let g = lock(&self.disks);
+        let mut out: Vec<RegionVolume> = g
+            .volumes
+            .iter()
+            .flat_map(|(instance, vols)| {
+                vols.iter()
+                    .map(move |v| region_volume(v.clone(), Some(instance)))
+            })
+            .collect();
+        if g.demo_volumes {
+            out.extend(
+                demo_volume_set("i-0123456789abcdef0")
+                    .into_iter()
+                    .map(|v| region_volume(v, Some("i-0123456789abcdef0"))),
+            );
+            out.push(region_volume(
+                Volume {
+                    id: "vol-0fedcba9876543210".to_owned(),
+                    device: None,
+                    size_gib: 100,
+                    volume_type: "gp2".to_owned(),
+                    iops: Some(300),
+                    throughput_mibps: None,
+                    state: "available".to_owned(),
+                },
+                None,
+            ));
+        }
+        Ok(out)
     }
     async fn put_dashboard(
         &self,

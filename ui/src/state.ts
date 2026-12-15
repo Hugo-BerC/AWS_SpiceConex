@@ -26,6 +26,7 @@ export type Tab =
   | 'databases'
   | 'efs'
   | 'fsx'
+  | 'ebs'
   | 'route53'
   | 'cloudfront'
   | 'acm'

@@ -123,6 +123,8 @@ pub fn run(state: AppState) -> Result<(), tauri::Error> {
             commands::plan_patch_baseline,
             commands::log_picker,
             commands::get_metrics,
+            commands::list_ebs_volumes,
+            commands::create_volume_dashboard,
         ])
         .run(tauri::generate_context!())
 }

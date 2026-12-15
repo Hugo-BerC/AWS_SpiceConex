@@ -9,6 +9,7 @@ import { ErrorList } from './components/DeniedNotice';
 import { Containers } from './components/Containers';
 import { Databases, type TunnelPrefill } from './components/Databases';
 import { DiskPerformance } from './components/DiskPerformance';
+import { Ebs } from './components/Ebs';
 import { Fleet } from './components/Fleet';
 import type { EdgeApi } from './components/EdgePanels';
 import type { InstanceDetailApi } from './components/InstanceDetail';
@@ -55,6 +56,7 @@ const AREAS: { area: string; tabs: { id: Tab; label: string }[] }[] = [
     tabs: [
       { id: 'efs', label: 'EFS' },
       { id: 'fsx', label: 'FSx' },
+      { id: 'ebs', label: 'EBS' },
     ],
   },
   // One entry per service; each opens its own page.
@@ -191,13 +193,15 @@ export default function App() {
   const fleetAsked = useRef<number | null>(null);
   useEffect(() => {
     if (s.context === null || s.fleet !== null) return;
-    if (s.tab !== 'commands' && s.tab !== 'automation') return;
+    if (s.tab !== 'commands' && s.tab !== 'automation' && s.tab !== 'ebs') return;
     if (fleetAsked.current === s.context.generation) return;
     fleetAsked.current = s.context.generation;
     const screen = s.tab;
     api.loadFleet(false).then((f) => {
       if (f === null) return;
       dispatch({ type: 'fleet_loaded', fleet: f });
+      // The EBS page only uses the fleet for instance names: no picker line.
+      if (screen === 'ebs') return;
       const managed = f.rows.filter((r) => r.managed).length;
       const online = f.rows.filter((r) => r.managed && r.readiness === 'Ready').length;
       Promise.resolve()
@@ -411,6 +415,15 @@ export default function App() {
               context={s.context}
               onList={api.listStorage}
               onDetail={api.getStorageDetail}
+            />
+          )}
+          {s.tab === 'ebs' && (
+            <Ebs
+              key={s.context?.generation ?? 0}
+              context={s.context}
+              fleet={s.fleet}
+              onList={api.listEbsVolumes}
+              onCreateDashboard={api.createVolumeDashboard}
             />
           )}
           {/* Kept mounted so its own context and loaded rows survive a screen change. */}

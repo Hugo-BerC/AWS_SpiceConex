@@ -4,7 +4,7 @@ use serde::Serialize;
 use spice_core::domain::disk::Volume;
 use spice_core::domain::disk_perf::{DiskAnalysis, Recommendation, SeriesReport};
 use spice_core::redact::redact;
-use spice_core::services::disks::DashboardInfo;
+use spice_core::services::disks::{DashboardInfo, RegionVolumes};
 use ts_rs::TS;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -36,6 +36,59 @@ impl VolumeDto {
     }
 }
 
+/// One row of the EBS page.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct EbsVolumeDto {
+    pub id: String,
+    pub name: Option<String>,
+    pub volume_type: String,
+    pub size_gib: u32,
+    pub iops: Option<u32>,
+    pub throughput_mibps: Option<u32>,
+    pub state: String,
+    pub availability_zone: String,
+    pub encrypted: bool,
+    pub device: Option<String>,
+    /// Instance IDs; the UI adds the Name tags from the loaded fleet.
+    pub instance_ids: Vec<String>,
+    pub created: Option<String>,
+    /// Fixed texts: state, unattached, gp2, not encrypted.
+    pub problems: Vec<String>,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct EbsVolumeListDto {
+    pub items: Vec<EbsVolumeDto>,
+    pub denied: Option<String>,
+}
+impl From<&RegionVolumes> for EbsVolumeListDto {
+    fn from(l: &RegionVolumes) -> Self {
+        let n = |s: &str| spice_core::redact::redact_name(s);
+        Self {
+            items: l
+                .items
+                .iter()
+                .map(|v| EbsVolumeDto {
+                    id: n(&v.volume.id),
+                    name: v.name.as_deref().map(n),
+                    volume_type: n(&v.volume.volume_type),
+                    size_gib: v.volume.size_gib,
+                    iops: v.volume.iops,
+                    throughput_mibps: v.volume.throughput_mibps,
+                    state: n(&v.volume.state),
+                    availability_zone: n(&v.availability_zone),
+                    encrypted: v.encrypted,
+                    device: v.volume.device.as_deref().map(n),
+                    instance_ids: v.instance_ids.iter().map(|i| n(i)).collect(),
+                    created: v.created.as_deref().map(n),
+                    problems: v.problems().iter().map(|p| (*p).to_owned()).collect(),
+                })
+                .collect(),
+            denied: l.denied.clone(),
+        }
+    }
+}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
 pub struct DashboardDto {

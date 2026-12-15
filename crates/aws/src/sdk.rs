@@ -13,6 +13,7 @@ use core::domain::container::{
     EcsCluster, EcsService, EcsTask, EksAddon, EksCluster, EksFargateProfile, EksNodegroup,
 };
 use core::domain::database::{DbCluster, DbInstance};
+use core::domain::disk::RegionVolume;
 use core::domain::dns::{DnsRecord, HostedZone, ResolverEndpoint, ResolverRule, Route53Profile};
 use core::domain::edge::{Certificate, Distribution};
 use core::domain::fleet_inputs::{Ec2Instance, SsmInstance};
@@ -442,6 +443,9 @@ impl AwsApi for SdkAws {
         arn: &str,
     ) -> Result<Certificate, AppError> {
         self.do_describe_acm_certificate(s, region, arn).await
+    }
+    async fn describe_region_volumes(&self, s: &Scope<'_>) -> Result<Vec<RegionVolume>, AppError> {
+        self.do_describe_region_volumes(s).await
     }
     async fn put_dashboard(&self, s: &Scope<'_>, name: &str, body: &str) -> Result<(), AppError> {
         self.do_put_dashboard(s, name, body).await

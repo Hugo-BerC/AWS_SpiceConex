@@ -74,6 +74,7 @@ describe('collapsible sidebar groups', () => {
       ['ACM', 'Certificate Manager (ACM)'],
       ['EFS', 'EFS'],
       ['FSx', 'FSx'],
+      ['EBS', 'EBS'],
       ['ECS', 'ECS'],
       ['EKS', 'EKS'],
     ]) {

@@ -321,6 +321,12 @@ async fn dispatch(state: &AppState, cmd: &str, args: &Value) -> Reply {
             arg::<u32>(args, "managed")?,
             arg::<u32>(args, "selectable")?,
         )?),
+        "list_ebs_volumes" => to_value(state.list_ebs_volumes().await?),
+        "create_volume_dashboard" => to_value(
+            state
+                .create_volume_dashboard(&arg::<Vec<String>>(args, "volume_ids")?)
+                .await?,
+        ),
         "get_metrics" => to_value(state.get_metrics(arg(args, "request")?).await?),
         "read_log" => to_value(state.read_log(arg::<u32>(args, "after")?)),
         "profile_region" => to_value(

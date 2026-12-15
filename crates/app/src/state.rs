@@ -15,7 +15,7 @@ use crate::container_dto::{
 };
 use crate::database_dto::DatabasesDto;
 use crate::demo_config::DemoConfigFile;
-use crate::disk_dto::{DashboardDto, DiskAnalysisDto, VolumeDto};
+use crate::disk_dto::{DashboardDto, DiskAnalysisDto, EbsVolumeListDto, VolumeDto};
 use crate::dns_dto::{DnsRegionalDto, DnsZoneDetailDto, DnsZoneListDto};
 use crate::dto::{
     AuditVerifyDto, ContextDto, DiagnosisDto, DiagnosticsDto, FavouriteDto, FleetDto, LogDto,
@@ -228,6 +228,12 @@ impl AppState {
     }
     pub async fn get_acm_certificate(&self, region: &str, arn: &str) -> ApiResult<CertificateDto> {
         each!(self, a => a.get_acm_certificate(region, arn).await)
+    }
+    pub async fn list_ebs_volumes(&self) -> ApiResult<EbsVolumeListDto> {
+        each!(self, a => a.list_ebs_volumes().await)
+    }
+    pub async fn create_volume_dashboard(&self, volume_ids: &[String]) -> ApiResult<DashboardDto> {
+        each!(self, a => a.create_volume_dashboard(volume_ids).await)
     }
     pub async fn get_metrics(&self, req: MetricsRequest) -> ApiResult<MetricsDto> {
         each!(self, a => a.get_metrics(req).await)
