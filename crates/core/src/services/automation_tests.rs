@@ -130,25 +130,29 @@ async fn documents_are_listed_by_owner_with_search_and_pages() {
     let names: Vec<_> = own.items.iter().map(|d| d.name.as_str()).collect();
     assert_eq!(names, [DEMO_DOC_RESTART, DEMO_DOC_PATCH]);
     let amazon = r.svc.list_documents("amazon", "", None).await.unwrap();
-    assert_eq!(amazon.items.len(), 1);
+    assert_eq!(amazon.items.len(), 3);
+    // Shared with me: another account's documents only, as an ARN.
     let shared = r.svc.list_documents("shared", "", None).await.unwrap();
+    assert_eq!(shared.items.len(), 1);
     assert!(shared.items[0]
         .api_name
         .starts_with("arn:aws:ssm:us-east-1:210987654321:document/"));
+    let all = r.svc.list_documents("all", "", None).await.unwrap();
+    assert_eq!(all.items.len(), 6);
     let found = r.svc.list_documents("self", "PATCH", None).await.unwrap();
     assert_eq!(found.items.len(), 1);
+    // Every page is read to the end, with or without a search.
     r.aws.set_automation_page_size(1);
-    let first = r.svc.list_documents("self", "", None).await.unwrap();
-    assert_eq!(first.items.len(), 1);
-    let next = r
-        .svc
-        .list_documents("self", "", first.next_token.as_deref())
-        .await
-        .unwrap();
-    assert_eq!(next.items[0].name, DEMO_DOC_PATCH);
-    // With a search, pages are read until a match.
-    let searched = r.svc.list_documents("self", "patch", None).await.unwrap();
-    assert_eq!(searched.items.len(), 1);
+    let every = r.svc.list_documents("all", "", None).await.unwrap();
+    assert_eq!(every.items.len(), 6);
+    assert!(every.next_token.is_none());
+    // A search spans all pages: the Amazon patch runbooks are found.
+    let searched = r.svc.list_documents("amazon", "patch", None).await.unwrap();
+    let names: Vec<_> = searched.items.iter().map(|d| d.name.as_str()).collect();
+    assert_eq!(
+        names,
+        ["AWS-PatchInstanceWithRollback", "AWS-PatchAsgInstance"]
+    );
     assert!(r.svc.list_documents("everyone", "", None).await.is_err());
 }
 

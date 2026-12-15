@@ -5,18 +5,20 @@ import type { AutomationDocSummaryDto } from '../../generated/AutomationDocSumma
 import type { ContextDto } from '../../generated/ContextDto';
 import type { AutomationApi } from './Automation';
 import { ErrorText } from './ErrorText';
-import { filterDocs, OWNERS, type Owner } from './automationModel';
+import { filterDocs, mentionsPatch, OWNERS, type Owner } from './automationModel';
 
 interface Props {
   context: ContextDto | null;
   api: Pick<AutomationApi, 'automationListDocuments'>;
   selected: string | null;
   onSelect: (d: AutomationDocSummaryDto) => void;
+  /** Opens Commands with the patch baseline form. */
+  onOpenPatchInCommands?: () => void;
 }
 
 /** Automation documents of one owner. "Search" asks AWS (pages are read until there are matches),
  * the filter box narrows the loaded list as you type. */
-export function DocumentList({ context, api, selected, onSelect }: Props) {
+export function DocumentList({ context, api, selected, onSelect, onOpenPatchInCommands }: Props) {
   const [owner, setOwner] = useState<Owner>('self');
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('');
@@ -112,13 +114,27 @@ export function DocumentList({ context, api, selected, onSelect }: Props) {
           />
         </label>
       </div>
+      {(mentionsPatch(search) || mentionsPatch(filter)) && (
+        <div role="note" className="warnbox patch-hint">
+          <strong>AWS-RunPatchBaseline is a Run Command document</strong>, not an Automation
+          runbook: open it in Commands. Automation patch runbooks such as
+          AWS-PatchInstanceWithRollback and AWS-PatchAsgInstance are listed under Amazon.{' '}
+          {onOpenPatchInCommands !== undefined && (
+            <button type="button" onClick={onOpenPatchInCommands}>
+              Open AWS-RunPatchBaseline in Commands
+            </button>
+          )}
+        </div>
+      )}
       <ErrorText error={error} />
       {context === null ? (
         <p className="empty">Select a context first.</p>
       ) : (
         <>
           <p className="note">
-            {busy ? 'Loading…' : `${shown.length} of ${docs.length} loaded runbooks`}
+            {busy
+              ? 'Loading…'
+              : `${docs.length} runbooks loaded${next !== null ? ' (more available)' : ''}, ${shown.length} shown`}
           </p>
           <ul className="auto-doc-list">
             {shown.map((d) => (

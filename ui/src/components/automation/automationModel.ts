@@ -21,12 +21,17 @@ export const FILTER_STATUSES = [
   'CompletedWithFailure',
 ] as const;
 
-export type Owner = 'self' | 'amazon' | 'shared';
+export type Owner = 'self' | 'amazon' | 'shared' | 'public' | 'thirdparty' | 'all';
 export const OWNERS: { id: Owner; label: string }[] = [
   { id: 'self', label: 'Owned by me' },
   { id: 'amazon', label: 'Amazon' },
   { id: 'shared', label: 'Shared with me' },
+  { id: 'public', label: 'Public' },
+  { id: 'thirdparty', label: 'Third party' },
+  { id: 'all', label: 'All' },
 ];
+/** True when a text looks for patching, so the page can point at AWS-RunPatchBaseline. */
+export const mentionsPatch = (text: string) => /patch/i.test(text);
 
 /** Normalised chip of an execution or step status. The AWS string is always shown beside it. */
 export function chipState(chip: string): ChipState {

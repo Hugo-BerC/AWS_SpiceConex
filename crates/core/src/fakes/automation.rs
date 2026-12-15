@@ -187,6 +187,18 @@ pub(super) fn demo_automation() -> AutomationState {
             restart_doc(),
         ),
         doc(
+            "AWS-PatchInstanceWithRollback",
+            "Amazon",
+            "Patch an instance and roll back on failure.",
+            patch_doc(),
+        ),
+        doc(
+            "AWS-PatchAsgInstance",
+            "Amazon",
+            "Patch an Auto Scaling group instance.",
+            patch_doc(),
+        ),
+        doc(
             "Shared-Demo-Cleanup",
             DEMO_SHARED_OWNER,
             "Shared cleanup runbook.",
@@ -316,7 +328,10 @@ impl AutomationState {
             .filter(|d| match owner {
                 DocOwner::Amazon => d.owner == "Amazon",
                 DocOwner::SelfOwned => d.owner == account,
-                DocOwner::Shared => d.owner != "Amazon" && d.owner != account,
+                // Like AWS, `Private` returns the own documents too; the service drops them.
+                DocOwner::Shared => d.owner != "Amazon",
+                DocOwner::Public | DocOwner::ThirdParty => false,
+                DocOwner::All => true,
             })
             .collect();
         let start: usize = token.and_then(|t| t.parse().ok()).unwrap_or(0);

@@ -90,7 +90,7 @@ fn the_boundary_refuses_bad_input_before_any_call() {
     let s = state("automation-bad");
     run(async {
         s.select_context(DEMO_PROFILE, "us-east-1").await.unwrap();
-        assert!(s.automation_list_documents("all", "", None).await.is_err());
+        assert!(s.automation_list_documents("mine", "", None).await.is_err());
         assert!(s
             .automation_list_documents("self", "a\u{7}b", None)
             .await

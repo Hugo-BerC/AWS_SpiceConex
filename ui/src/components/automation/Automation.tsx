@@ -34,6 +34,8 @@ interface Props {
   context: ContextDto | null;
   fleet: FleetDto | null;
   api: AutomationApi;
+  /** Switches to Commands with the patch baseline form. */
+  onOpenPatchInCommands?: () => void;
 }
 
 type View = 'runbooks' | 'executions';
@@ -45,7 +47,7 @@ const PLAN_GONE = new Set(['PlanExpired', 'PlanNotFound', 'ContextInvalidated', 
  * review, one Execute button, monitor the step timeline, cancel. It sits in the Remote execution
  * area and shares the execute mode of Commands. The plan id is the only thing sent to execute.
  * AWS and runbook text are text children only. */
-export function Automation({ context, fleet, api }: Props) {
+export function Automation({ context, fleet, api, onOpenPatchInCommands }: Props) {
   const [view, setView] = useState<View>('runbooks');
   const [screen, setScreen] = useState<Screen>('browse');
   const [mode, setMode] = useState<{ mode: ExecModeDto; at: number } | null>(null);
@@ -277,6 +279,7 @@ export function Automation({ context, fleet, api }: Props) {
                 context={context}
                 api={api}
                 selected={docRef?.api_name ?? null}
+                onOpenPatchInCommands={onOpenPatchInCommands}
                 onSelect={(d) => {
                   setVersion('$DEFAULT');
                   setValues({});

@@ -105,6 +105,16 @@ where
             ErrorKind::Validation,
             "The execution cannot be cancelled in its current state",
         ),
+        Some("InvalidFilterValue") | Some("InvalidFilterKey") if action == "ssm:ListDocuments" => {
+            msg(
+                ErrorKind::Validation,
+                "AWS refused the document filter. Pick another owner and try again.",
+            )
+        }
+        Some("InvalidNextToken") if action == "ssm:ListDocuments" => msg(
+            ErrorKind::Validation,
+            "The list page expired. Search again from the start.",
+        ),
         Some("InvalidDocumentType") => msg(
             ErrorKind::Unsupported,
             "The document is not an Automation runbook",
@@ -191,7 +201,7 @@ impl SdkAws {
         next_token: Option<&str>,
     ) -> Result<AutomationDocsPage, AppError> {
         let client = aws_sdk_ssm::Client::new(&self.sdk_config(scope));
-        let out = client
+        let mut req = client
             .list_documents()
             .filters(
                 DocumentKeyValuesFilter::builder()
@@ -199,17 +209,39 @@ impl SdkAws {
                     .values("Automation")
                     .build(),
             )
-            .filters(
+            .max_results(DOC_PAGE)
+            .set_next_token(next_token.map(str::to_owned));
+        if let Some(v) = owner.filter_value() {
+            req = req.filters(
                 DocumentKeyValuesFilter::builder()
                     .key("Owner")
-                    .values(owner.filter_value())
+                    .values(v)
                     .build(),
-            )
-            .max_results(DOC_PAGE)
-            .set_next_token(next_token.map(str::to_owned))
-            .send()
-            .await
-            .map_err(|e| map_automation_error("ssm:ListDocuments", &e))?;
+            );
+        }
+        core::applog::debug(
+            "automation",
+            &format!(
+                "ListDocuments filters: DocumentType=Automation, Owner={}, page={}",
+                owner.filter_value().unwrap_or("(none)"),
+                if next_token.is_some() {
+                    "next"
+                } else {
+                    "first"
+                }
+            ),
+        );
+        let out = req.send().await.map_err(|e| {
+            core::applog::warn(
+                "automation",
+                &format!(
+                    "ListDocuments failed: Owner={} code={}",
+                    owner.filter_value().unwrap_or("(none)"),
+                    ProvideErrorMetadata::code(&e).unwrap_or("none")
+                ),
+            );
+            map_automation_error("ssm:ListDocuments", &e)
+        })?;
         Ok(AutomationDocsPage {
             items: out
                 .document_identifiers()
