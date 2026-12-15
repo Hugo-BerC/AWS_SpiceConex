@@ -88,7 +88,9 @@ describe('metrics panel', () => {
     expect(formatValue(0.0042, 'seconds')).toBe('4.2 ms');
     expect(formatValue(null, 'count')).toBe('-');
     expect(formatValue(12, 'count')).toBe('12');
-    const pts = linePoints(dto().charts[0]!.series[0]!, 0, 600).split(' ');
+    const series = dto().charts[0]?.series[0];
+    if (series === undefined) throw new Error('fixture');
+    const pts = linePoints(series, 0, 600).split(' ');
     expect(pts).toHaveLength(3);
     expect(pts[0]).toBe('0.0,62.0');
     expect(pts[1]).toBe('160.0,2.0');
