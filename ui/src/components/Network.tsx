@@ -392,59 +392,57 @@ function Regional({ context, onRegional }: Pick<Props, 'context' | 'onRegional'>
 /** Route 53 zones and records (global) and Profiles and Resolver (regional) (M12). Read-only.
  * Every value came from AWS and is rendered as text. The screen is keyed by context generation,
  * so a switch clears it. */
-export function Network({ context, onZones, onZoneDetail, onRegional, edge }: Props) {
-  const [part, setPart] = useState<'zones' | 'resolver' | 'cloudfront' | 'certificates'>('zones');
+export type NetworkPart = 'route53' | 'cloudfront' | 'acm';
+const NETWORK_TITLES: Record<NetworkPart, string> = {
+  route53: 'Route 53',
+  cloudfront: 'CloudFront',
+  acm: 'Certificate Manager (ACM)',
+};
+export function Network({
+  context,
+  onZones,
+  onZoneDetail,
+  onRegional,
+  edge,
+  part = 'route53',
+}: Props & { part?: NetworkPart }) {
+  const [view, setView] = useState<'zones' | 'resolver'>('zones');
+  const title = NETWORK_TITLES[part];
   if (context === null) {
     return (
-      <section aria-label="Network">
+      <section aria-label={title}>
         <div className="screen-head">
-          <h2>Network</h2>
+          <h2>{title}</h2>
         </div>
         <p className="empty">Select a profile and region first.</p>
       </section>
     );
   }
   return (
-    <section aria-label="Network">
+    <section aria-label={title}>
       <div className="screen-head">
-        <h2>Network</h2>
+        <h2>{title}</h2>
       </div>
-      <div className="toolbar" role="group" aria-label="Network part">
-        <button type="button" aria-pressed={part === 'zones'} onClick={() => setPart('zones')}>
-          Hosted zones
-        </button>
-        <button
-          type="button"
-          aria-pressed={part === 'resolver'}
-          onClick={() => setPart('resolver')}
-        >
-          Profiles and Resolver
-        </button>
-        {edge !== undefined && (
-          <>
-            <button
-              type="button"
-              aria-pressed={part === 'cloudfront'}
-              onClick={() => setPart('cloudfront')}
-            >
-              CloudFront
+      {part === 'route53' && (
+        <>
+          <div className="toolbar" role="group" aria-label="Route 53 part">
+            <button type="button" aria-pressed={view === 'zones'} onClick={() => setView('zones')}>
+              Hosted zones
             </button>
             <button
               type="button"
-              aria-pressed={part === 'certificates'}
-              onClick={() => setPart('certificates')}
+              aria-pressed={view === 'resolver'}
+              onClick={() => setView('resolver')}
             >
-              Certificates (ACM)
+              Profiles and Resolver
             </button>
-          </>
-        )}
-      </div>
-      {part === 'zones' && <Zones props={{ context, onZones, onZoneDetail, onRegional }} />}
-      {part === 'resolver' && <Regional context={context} onRegional={onRegional} />}
-      {part === 'cloudfront' && edge !== undefined && <CloudFront api={edge} />}
-      {part === 'certificates' && edge !== undefined && (
-        <Certificates api={edge} region={context.region} />
+          </div>
+          {view === 'zones' && <Zones props={{ context, onZones, onZoneDetail, onRegional }} />}
+          {view === 'resolver' && <Regional context={context} onRegional={onRegional} />}
+        </>
       )}
+      {part === 'cloudfront' && edge !== undefined && <CloudFront api={edge} />}
+      {part === 'acm' && edge !== undefined && <Certificates api={edge} region={context.region} />}
     </section>
   );
 }

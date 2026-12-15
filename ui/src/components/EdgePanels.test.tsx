@@ -5,7 +5,7 @@ import type { CertificateDto } from '../generated/CertificateDto';
 import type { DistributionDto } from '../generated/DistributionDto';
 import { ctx } from '../test-utils';
 import type { EdgeApi } from './EdgePanels';
-import { Network } from './Network';
+import { Network, type NetworkPart } from './Network';
 
 const dist = (over: Partial<DistributionDto> = {}): DistributionDto => ({
   id: 'E1AAA',
@@ -46,7 +46,7 @@ const cert = (over: Partial<CertificateDto> = {}): CertificateDto => ({
   ...over,
 });
 
-function setup(over: Partial<EdgeApi> = {}) {
+function setup(over: Partial<EdgeApi> = {}, part: NetworkPart = 'cloudfront') {
   const edge: EdgeApi = {
     distributions: vi.fn().mockResolvedValue({
       items: [
@@ -95,6 +95,7 @@ function setup(over: Partial<EdgeApi> = {}) {
       onZoneDetail={vi.fn()}
       onRegional={vi.fn()}
       edge={edge}
+      part={part}
     />,
   );
   return edge;
@@ -103,7 +104,6 @@ function setup(over: Partial<EdgeApi> = {}) {
 describe('CloudFront', () => {
   it('lists distributions, filters by name and shows the detail', async () => {
     setup();
-    await userEvent.click(screen.getByRole('button', { name: 'CloudFront' }));
     expect(await screen.findByText('d1.cloudfront.net')).toBeInTheDocument();
     expect(screen.getByText('d2.cloudfront.net')).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText('Search distributions'), 'www.example');
@@ -115,7 +115,6 @@ describe('CloudFront', () => {
 
   it('problems only keeps the disabled distribution', async () => {
     setup();
-    await userEvent.click(screen.getByRole('button', { name: 'CloudFront' }));
     await screen.findByText('d1.cloudfront.net');
     await userEvent.click(screen.getByLabelText(/Problems only/));
     expect(screen.queryByText('d1.cloudfront.net')).not.toBeInTheDocument();
@@ -129,7 +128,6 @@ describe('CloudFront', () => {
         denied: 'Access denied: cannot call cloudfront:ListDistributions',
       }),
     });
-    await userEvent.click(screen.getByRole('button', { name: 'CloudFront' }));
     expect(await screen.findByText(/cloudfront:ListDistributions/)).toBeInTheDocument();
     expect(screen.queryByText('No distributions found.')).not.toBeInTheDocument();
   });
@@ -137,8 +135,7 @@ describe('CloudFront', () => {
 
 describe('ACM certificates', () => {
   it('highlights expiring and pending certificates and loads the detail', async () => {
-    const edge = setup();
-    await userEvent.click(screen.getByRole('button', { name: 'Certificates (ACM)' }));
+    const edge = setup({}, 'acm');
     expect(await screen.findByText('soon.example.test')).toBeInTheDocument();
     expect(screen.getByText('Expires soon')).toBeInTheDocument();
     expect(screen.getAllByText('Needs attention')).toHaveLength(1);
@@ -151,8 +148,7 @@ describe('ACM certificates', () => {
   });
 
   it('asks for us-east-1 too when the toggle is on', async () => {
-    const edge = setup();
-    await userEvent.click(screen.getByRole('button', { name: 'Certificates (ACM)' }));
+    const edge = setup({}, 'acm');
     await screen.findByText('soon.example.test');
     expect(edge.certificates).toHaveBeenLastCalledWith(false);
     await userEvent.click(screen.getByLabelText(/Also show us-east-1/));
@@ -160,13 +156,15 @@ describe('ACM certificates', () => {
   });
 
   it('shows the denied note of a region while the rest is listed', async () => {
-    setup({
-      certificates: vi.fn().mockResolvedValue({
-        items: [cert()],
-        notes: ['us-east-1: Access denied: this identity cannot call acm:ListCertificates'],
-      }),
-    });
-    await userEvent.click(screen.getByRole('button', { name: 'Certificates (ACM)' }));
+    setup(
+      {
+        certificates: vi.fn().mockResolvedValue({
+          items: [cert()],
+          notes: ['us-east-1: Access denied: this identity cannot call acm:ListCertificates'],
+        }),
+      },
+      'acm',
+    );
     expect(await screen.findByText(/us-east-1: Access denied/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'api.example.test' })).toBeInTheDocument();
   });

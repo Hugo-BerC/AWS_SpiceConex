@@ -688,30 +688,23 @@ function Eks({ props }: { props: Props }) {
 /** ECS clusters, services and task health, and EKS clusters, node groups, Fargate profiles and
  * add-ons (M13). Read-only, AWS APIs only. Every value came from AWS and is rendered as text.
  * The screen is keyed by context generation, so a switch clears it. */
-export function Containers(props: Props) {
-  const [part, setPart] = useState<'ecs' | 'eks'>('ecs');
+export function Containers(props: Props & { part?: 'ecs' | 'eks' }) {
+  const part = props.part ?? 'ecs';
+  const title = part === 'ecs' ? 'ECS' : 'EKS';
   if (props.context === null) {
     return (
-      <section aria-label="Containers">
+      <section aria-label={title}>
         <div className="screen-head">
-          <h2>Containers</h2>
+          <h2>{title}</h2>
         </div>
         <p className="empty">Select a profile and region first.</p>
       </section>
     );
   }
   return (
-    <section aria-label="Containers">
+    <section aria-label={title}>
       <div className="screen-head">
-        <h2>Containers</h2>
-      </div>
-      <div className="toolbar" role="group" aria-label="Container service">
-        <button type="button" aria-pressed={part === 'ecs'} onClick={() => setPart('ecs')}>
-          ECS
-        </button>
-        <button type="button" aria-pressed={part === 'eks'} onClick={() => setPart('eks')}>
-          EKS
-        </button>
+        <h2>{title}</h2>
       </div>
       <p>Shown for {props.context.region}. Read-only: AWS APIs only, no Kubernetes API.</p>
       {part === 'ecs' ? <Ecs props={props} /> : <Eks props={props} />}

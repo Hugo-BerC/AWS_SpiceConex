@@ -140,7 +140,7 @@ const eksDetail: EksDetailDto = {
   addons_note: null,
 };
 
-function setup(over: Partial<Parameters<typeof Containers>[0]> = {}) {
+function setup(over: Partial<Parameters<typeof Containers>[0]> = {}, part: 'ecs' | 'eks' = 'ecs') {
   const props = {
     context: ctx(),
     onEcsClusters: vi.fn().mockResolvedValue(clusters),
@@ -150,7 +150,7 @@ function setup(over: Partial<Parameters<typeof Containers>[0]> = {}) {
     onEksDetail: vi.fn().mockResolvedValue(eksDetail),
     ...over,
   };
-  render(<Containers {...props} />);
+  render(<Containers {...props} part={part} />);
   return props;
 }
 
@@ -197,8 +197,7 @@ describe('Containers', () => {
   });
 
   it('shows EKS node groups and add-ons, and a per-list message for Fargate', async () => {
-    const p = setup();
-    await userEvent.click(screen.getByRole('button', { name: 'EKS' }));
+    const p = setup({}, 'eks');
     await userEvent.click(await screen.findByRole('button', { name: 'platform' }));
     expect(p.onEksDetail).toHaveBeenCalledWith('platform');
     expect(await screen.findByText('general')).toBeInTheDocument();

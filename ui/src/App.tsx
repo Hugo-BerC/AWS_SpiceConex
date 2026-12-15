@@ -50,9 +50,29 @@ const AREAS: { area: string; tabs: { id: Tab; label: string }[] }[] = [
     ],
   },
   { area: 'Databases', tabs: [{ id: 'databases', label: 'Databases' }] },
-  { area: 'Storage', tabs: [{ id: 'storage', label: 'Storage' }] },
-  { area: 'Network', tabs: [{ id: 'network', label: 'Network' }] },
-  { area: 'Containers', tabs: [{ id: 'containers', label: 'Containers' }] },
+  {
+    area: 'Storage',
+    tabs: [
+      { id: 'efs', label: 'EFS' },
+      { id: 'fsx', label: 'FSx' },
+    ],
+  },
+  // One entry per service; each opens its own page.
+  {
+    area: 'Network',
+    tabs: [
+      { id: 'route53', label: 'Route 53' },
+      { id: 'cloudfront', label: 'CloudFront' },
+      { id: 'acm', label: 'ACM' },
+    ],
+  },
+  {
+    area: 'Containers',
+    tabs: [
+      { id: 'ecs', label: 'ECS' },
+      { id: 'eks', label: 'EKS' },
+    ],
+  },
   { area: 'Inventory', tabs: [{ id: 'inventory', label: 'Inventory' }] },
   { area: 'Performance', tabs: [{ id: 'disks', label: 'Disk performance' }] },
 ];
@@ -361,9 +381,10 @@ export default function App() {
               }}
             />
           )}
-          {s.tab === 'containers' && (
+          {(s.tab === 'ecs' || s.tab === 'eks') && (
             <Containers
-              key={s.context?.generation ?? 0}
+              key={`-${s.context?.generation ?? 0}`}
+              part={s.tab}
               context={s.context}
               onEcsClusters={api.listEcsClusters}
               onEcsServices={api.listEcsServices}
@@ -372,9 +393,10 @@ export default function App() {
               onEksDetail={api.getEksDetail}
             />
           )}
-          {s.tab === 'network' && (
+          {(s.tab === 'route53' || s.tab === 'cloudfront' || s.tab === 'acm') && (
             <Network
-              key={s.context?.generation ?? 0}
+              key={`-${s.context?.generation ?? 0}`}
+              part={s.tab}
               context={s.context}
               onZones={api.listDnsZones}
               onZoneDetail={api.getDnsZoneDetail}
@@ -382,9 +404,10 @@ export default function App() {
               edge={edgeApi}
             />
           )}
-          {s.tab === 'storage' && (
+          {(s.tab === 'efs' || s.tab === 'fsx') && (
             <Storage
-              key={s.context?.generation ?? 0}
+              key={`-${s.context?.generation ?? 0}`}
+              service={s.tab === 'efs' ? 'EFS' : 'FSx'}
               context={s.context}
               onList={api.listStorage}
               onDetail={api.getStorageDetail}
