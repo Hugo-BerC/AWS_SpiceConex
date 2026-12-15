@@ -10,6 +10,7 @@ import { Containers } from './components/Containers';
 import { Databases, type TunnelPrefill } from './components/Databases';
 import { DiskPerformance } from './components/DiskPerformance';
 import { Fleet } from './components/Fleet';
+import type { EdgeApi } from './components/EdgePanels';
 import type { InstanceDetailApi } from './components/InstanceDetail';
 import { Inventory } from './components/inventory/Inventory';
 import { HelpPanel } from './components/HelpPanel';
@@ -68,6 +69,13 @@ const detailApi: InstanceDetailApi = {
   listVolumes: api.listVolumes,
   createDashboard: api.createDashboard,
   deleteDashboard: api.deleteDashboard,
+};
+
+/** CloudFront and ACM calls of the Network screen. */
+const edgeApi: EdgeApi = {
+  distributions: api.listCloudfrontDistributions,
+  certificates: api.listAcmCertificates,
+  certificate: api.getAcmCertificate,
 };
 
 export default function App() {
@@ -326,6 +334,7 @@ export default function App() {
               onZones={api.listDnsZones}
               onZoneDetail={api.getDnsZoneDetail}
               onRegional={api.listDnsRegional}
+              edge={edgeApi}
             />
           )}
           {s.tab === 'storage' && (

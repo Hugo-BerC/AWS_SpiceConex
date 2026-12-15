@@ -5,12 +5,15 @@ import type { DnsRegionalDto } from '../generated/DnsRegionalDto';
 import type { DnsZoneDetailDto } from '../generated/DnsZoneDetailDto';
 import type { DnsZoneDto } from '../generated/DnsZoneDto';
 import type { DnsZoneListDto } from '../generated/DnsZoneListDto';
+import { Certificates, CloudFront, type EdgeApi } from './EdgePanels';
 
 interface Props {
   context: ContextDto | null;
   onZones: () => Promise<DnsZoneListDto>;
   onZoneDetail: (zoneId: string, isPrivate: boolean) => Promise<DnsZoneDetailDto>;
   onRegional: () => Promise<DnsRegionalDto>;
+  /** CloudFront and ACM. Without it the two parts are not offered. */
+  edge?: EdgeApi;
 }
 
 const dash = (v: string | number | null | undefined) => (v === null || v === undefined ? '' : v);
@@ -389,8 +392,8 @@ function Regional({ context, onRegional }: Pick<Props, 'context' | 'onRegional'>
 /** Route 53 zones and records (global) and Profiles and Resolver (regional) (M12). Read-only.
  * Every value came from AWS and is rendered as text. The screen is keyed by context generation,
  * so a switch clears it. */
-export function Network({ context, onZones, onZoneDetail, onRegional }: Props) {
-  const [part, setPart] = useState<'zones' | 'resolver'>('zones');
+export function Network({ context, onZones, onZoneDetail, onRegional, edge }: Props) {
+  const [part, setPart] = useState<'zones' | 'resolver' | 'cloudfront' | 'certificates'>('zones');
   if (context === null) {
     return (
       <section aria-label="Network">
@@ -417,11 +420,30 @@ export function Network({ context, onZones, onZoneDetail, onRegional }: Props) {
         >
           Profiles and Resolver
         </button>
+        {edge !== undefined && (
+          <>
+            <button
+              type="button"
+              aria-pressed={part === 'cloudfront'}
+              onClick={() => setPart('cloudfront')}
+            >
+              CloudFront
+            </button>
+            <button
+              type="button"
+              aria-pressed={part === 'certificates'}
+              onClick={() => setPart('certificates')}
+            >
+              Certificates (ACM)
+            </button>
+          </>
+        )}
       </div>
-      {part === 'zones' ? (
-        <Zones props={{ context, onZones, onZoneDetail, onRegional }} />
-      ) : (
-        <Regional context={context} onRegional={onRegional} />
+      {part === 'zones' && <Zones props={{ context, onZones, onZoneDetail, onRegional }} />}
+      {part === 'resolver' && <Regional context={context} onRegional={onRegional} />}
+      {part === 'cloudfront' && edge !== undefined && <CloudFront api={edge} />}
+      {part === 'certificates' && edge !== undefined && (
+        <Certificates api={edge} region={context.region} />
       )}
     </section>
   );
