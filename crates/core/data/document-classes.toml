@@ -17,3 +17,10 @@ name = "AWS-RunPowerShellScript"
 class = "arbitrary_code"
 platform_family = "windows"
 parameter = "commands"
+[[document]]
+key = "patch_baseline"
+name = "AWS-RunPatchBaseline"
+# Install changes the nodes and can reboot them. The plan lowers the class to read_only for Scan.
+class = "mutating"
+platform_family = "any"
+parameter = "Operation"

@@ -22,7 +22,9 @@ use crate::dto::{
     OpenResultDto, PreflightDto, ProfileListDto, RunDto, SettingsDto, SettingsInput, TunnelRequest,
 };
 use crate::edge_dto::{CertificateDto, CertificateListDto, DistributionListDto};
-use crate::exec_dto::{CommandRunDto, ExecModeDto, OutputDto, PlanDto, PlanRequest};
+use crate::exec_dto::{
+    CommandRunDto, ExecModeDto, OutputDto, PatchPlanRequest, PlanDto, PlanRequest,
+};
 use crate::instance_dto::{DashboardPreviewDto, InstanceDetailDto, RecommendationsDto};
 use crate::inventory_dto::{
     InventoryAggregatorListDto, InventoryCountListDto, InventoryItemDto, InventoryListingDto,
@@ -363,6 +365,9 @@ impl AppState {
 
     pub async fn find_command(&self, run_id: &str) -> ApiResult<CommandRunDto> {
         each!(self, a => a.find_command(run_id).await)
+    }
+    pub async fn plan_patch_baseline(&self, req: PatchPlanRequest) -> ApiResult<PlanDto> {
+        each!(self, a => a.plan_patch_baseline(req).await)
     }
     pub async fn plan_connectivity_check(
         &self,

@@ -68,7 +68,10 @@ pub(super) fn demo_facts(id: &str) -> InstanceFacts {
         ebs_optimized: true,
         tags: vec![
             (s("Name"), format!("demo-{id}")),
-            (s("Env"), s(if d.is_multiple_of(2) { "dev" } else { "stage" })),
+            (
+                s("Env"),
+                s(if d.is_multiple_of(2) { "dev" } else { "stage" }),
+            ),
         ],
         root_device_name: Some(s("/dev/xvda")),
         block_devices: vec![
@@ -90,7 +93,11 @@ pub(super) fn demo_facts(id: &str) -> InstanceFacts {
         ],
         instance_profile_arn: Some(s("arn:aws:iam::123456789012:instance-profile/demo-profile")),
         security_groups: vec![(s("sg-0demo0000000000a"), s("demo-web"))],
-        imds_tokens: Some(s(if d.is_multiple_of(2) { "required" } else { "optional" })),
+        imds_tokens: Some(s(if d.is_multiple_of(2) {
+            "required"
+        } else {
+            "optional"
+        })),
         imds_hop_limit: Some(if d.is_multiple_of(2) { 1 } else { 2 }),
         imds_endpoint: Some(s("enabled")),
         vpc_id: Some(s("vpc-0demo0000000000a")),
@@ -113,7 +120,11 @@ pub(super) fn demo_facts(id: &str) -> InstanceFacts {
             device_index: 0,
             status: Some(s("in-use")),
         }],
-        monitoring: Some(s(if d.is_multiple_of(2) { "disabled" } else { "enabled" })),
+        monitoring: Some(s(if d.is_multiple_of(2) {
+            "disabled"
+        } else {
+            "enabled"
+        })),
     }
 }
 pub(super) fn demo_volume_details(id: &str) -> Vec<VolumeDetail> {

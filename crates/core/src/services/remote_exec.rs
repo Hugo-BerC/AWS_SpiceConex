@@ -18,9 +18,9 @@ use crate::domain::remote_exec::{
     class_of_document, classify_invocation, classify_target, cut_chars, document_row,
     is_command_terminal, mode_ttl, poll_delay_seconds, validate_commands, validate_exec_targets,
     DocumentClass, DocumentKey, ExcludeReason, ExcludedTarget, ExecLimits, InvocationState,
-    ModeStatus, Plan, PlanId, PlanTarget, PlanView, RunState, CANCEL_TEXT, DEFAULT_MAX_CONCURRENCY,
-    DEFAULT_MAX_ERRORS, DEFAULT_TIMEOUT_SECONDS, FIND_MAX_PAGES, FIND_SKEW,
-    INVOCATION_DOES_NOT_EXIST, MAX_PLANS, MAX_TARGETS, NOT_VISIBLE_WINDOW, PLAN_TTL,
+    ModeStatus, PatchParams, Plan, PlanId, PlanTarget, PlanView, RunState, CANCEL_TEXT,
+    DEFAULT_MAX_CONCURRENCY, DEFAULT_MAX_ERRORS, DEFAULT_TIMEOUT_SECONDS, FIND_MAX_PAGES,
+    FIND_SKEW, INVOCATION_DOES_NOT_EXIST, MAX_PLANS, MAX_TARGETS, NOT_VISIBLE_WINDOW, PLAN_TTL,
     POLL_MAX_INVOCATION_PAGES, STDERR_LIMIT, STDOUT_LIMIT,
 };
 use crate::domain::validate::validate_node_id;
@@ -50,6 +50,21 @@ pub struct PlanInput {
     pub timeout_seconds: Option<u32>,
 }
 
+/// What the patch form sends: `AWS-RunPatchBaseline` with its four parameters and the Run Command
+/// limits (ADR-0014 amendment).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PatchPlanInput {
+    pub node_ids: Vec<String>,
+    /// `Scan` or `Install`.
+    pub operation: String,
+    /// `RebootIfNeeded` or `NoReboot`.
+    pub reboot_option: String,
+    pub install_override_list: Option<String>,
+    pub baseline_override: Option<String>,
+    pub max_concurrency: Option<u32>,
+    pub max_errors: Option<u32>,
+    pub timeout_seconds: Option<u32>,
+}
 /// What the connectivity form sends: validated rows and the same limits as `PlanInput`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConnectivityPlanInput {
@@ -285,7 +300,29 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> RemoteExecService<A
 
     /// Resolve document and targets, store an immutable plan and return the review model.
     pub async fn plan_command(&self, input: &PlanInput) -> Result<PlanView, AppError> {
-        self.plan_inner(input, None).await
+        if DocumentKey::parse(&input.document)? == DocumentKey::PatchBaseline {
+            return Err(AppError::validation("Use the patch form for this document"));
+        }
+        self.plan_inner(input, None, None).await
+    }
+    /// Patch baseline (ADR-0014 amendment): the same flow as `plan_command` for the document
+    /// `AWS-RunPatchBaseline`. Scan is planned with a read-only effect, Install as mutating.
+    pub async fn plan_patch(&self, input: &PatchPlanInput) -> Result<PlanView, AppError> {
+        let patch = PatchParams::new(
+            &input.operation,
+            &input.reboot_option,
+            input.install_override_list.as_deref(),
+            input.baseline_override.as_deref(),
+        )?;
+        let plain = PlanInput {
+            document: DocumentKey::PatchBaseline.as_str().to_owned(),
+            node_ids: input.node_ids.clone(),
+            commands: String::new(),
+            max_concurrency: input.max_concurrency,
+            max_errors: input.max_errors,
+            timeout_seconds: input.timeout_seconds,
+        };
+        self.plan_inner(&plain, None, Some(patch)).await
     }
 
     /// Connectivity preset (ADR-0015): the command text is the fixed script plus one base64 line
@@ -321,16 +358,26 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> RemoteExecService<A
             script_sha256: script_sha256(),
             rows,
         };
-        self.plan_inner(&plain, Some(preset)).await
+        self.plan_inner(&plain, Some(preset), None).await
     }
 
     async fn plan_inner(
         &self,
         input: &PlanInput,
         preset: Option<PresetPlan>,
+        patch: Option<PatchParams>,
     ) -> Result<PlanView, AppError> {
         let key = DocumentKey::parse(&input.document)?;
-        let lines = validate_commands(&input.commands)?;
+        if (key == DocumentKey::PatchBaseline) != patch.is_some() {
+            return Err(AppError::internal(
+                "Parameters do not match the document key",
+            ));
+        }
+        let lines = if patch.is_some() {
+            Vec::new()
+        } else {
+            validate_commands(&input.commands)?
+        };
         let ids = validate_exec_targets(&input.node_ids)?;
         let ctx = self.sync().await.ok_or_else(no_context)?;
         if ctx.read_only {
@@ -438,8 +485,11 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> RemoteExecService<A
             document_hash: doc.hash,
             document_hash_type: doc.hash_type,
             platform_types,
-            class: row.class,
-            parameters: BTreeMap::from([(row.parameter.clone(), lines)]),
+            class: patch.as_ref().map_or(row.class, PatchParams::class),
+            parameters: patch.as_ref().map_or_else(
+                || BTreeMap::from([(row.parameter.clone(), lines)]),
+                PatchParams::parameters,
+            ),
             targets,
             excluded,
             limits,

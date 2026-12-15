@@ -260,6 +260,9 @@ export function Automation({ context, fleet, api }: Props) {
               Recent executions
             </button>
           </div>
+          <p className="note">
+            Patching with AWS-RunPatchBaseline is under Commands (it is a Run Command document).
+          </p>
           {notice !== null && (
             <p role="note" className="warnbox">
               {notice}

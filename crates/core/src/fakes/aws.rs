@@ -729,6 +729,24 @@ impl FakeAws {
                         "AWS-RunPowerShellScript".to_owned(),
                         doc("AWS-RunPowerShellScript", "Windows"),
                     ),
+                    (
+                        "AWS-RunPatchBaseline".to_owned(),
+                        DocumentInfo {
+                            platform_types: ["Windows", "Linux", "MacOS"]
+                                .map(str::to_owned)
+                                .to_vec(),
+                            parameter_names: [
+                                "Operation",
+                                "RebootOption",
+                                "InstallOverrideList",
+                                "BaselineOverride",
+                                "SnapshotId",
+                            ]
+                            .map(str::to_owned)
+                            .to_vec(),
+                            ..doc("AWS-RunPatchBaseline", "Linux")
+                        },
+                    ),
                 ]),
                 status: ("Pending".to_owned(), "Pending".to_owned()),
                 ..ExecState::default()

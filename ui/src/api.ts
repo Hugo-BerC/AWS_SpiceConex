@@ -53,6 +53,7 @@ import type { InventoryRunRequest } from './generated/InventoryRunRequest';
 import type { OpenResultDto } from './generated/OpenResultDto';
 import type { OutputDto } from './generated/OutputDto';
 import type { PlanDto } from './generated/PlanDto';
+import type { PatchPlanRequest } from './generated/PatchPlanRequest';
 import type { PlanRequest } from './generated/PlanRequest';
 import type { PreflightDto } from './generated/PreflightDto';
 import type { ProfileListDto } from './generated/ProfileListDto';
@@ -162,6 +163,9 @@ export const api = {
   cancelCommand: (runId: string, nodeIds: string[] | null) =>
     invoke<CommandRunDto>('cancel_command', { run_id: runId, node_ids: nodeIds }),
   findCommand: (runId: string) => invoke<CommandRunDto>('find_command', { run_id: runId }),
+  // Patch baseline (ADR-0014 amendment): AWS-RunPatchBaseline with its four parameters.
+  planPatchBaseline: (request: PatchPlanRequest) =>
+    invoke<PlanDto>('plan_patch_baseline', { request }),
   // Connectivity check preset (ADR-0015). The request has rows of host and port, no script.
   planConnectivityCheck: (request: ConnectivityPlanRequest) =>
     invoke<PlanDto>('plan_connectivity_check', { request }),

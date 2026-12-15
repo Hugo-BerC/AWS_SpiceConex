@@ -21,7 +21,9 @@ use crate::dto::{
     ProfileListDto, RunDto, SettingsDto, SettingsInput, TerminalDataEvent, TunnelRequest,
 };
 use crate::edge_dto::{CertificateDto, CertificateListDto, DistributionListDto};
-use crate::exec_dto::{CommandRunDto, ExecModeDto, OutputDto, PlanDto, PlanRequest};
+use crate::exec_dto::{
+    CommandRunDto, ExecModeDto, OutputDto, PatchPlanRequest, PlanDto, PlanRequest,
+};
 use crate::instance_dto::{DashboardPreviewDto, InstanceDetailDto, RecommendationsDto};
 use crate::inventory_dto::{
     InventoryAggregatorDto, InventoryAggregatorListDto, InventoryCountListDto, InventoryItemDto,
@@ -43,8 +45,8 @@ use spice_core::domain::inventory::{
     QuerySpec,
 };
 use spice_core::domain::remote_exec::{
-    validate_commands, validate_exec_targets, DocumentKey, PlanId, MAX_CONCURRENCY, MAX_TARGETS,
-    MAX_TIMEOUT_SECONDS, MIN_TIMEOUT_SECONDS,
+    validate_commands, validate_exec_targets, DocumentKey, PatchParams, PlanId, MAX_CONCURRENCY,
+    MAX_TARGETS, MAX_TIMEOUT_SECONDS, MIN_TIMEOUT_SECONDS,
 };
 use spice_core::domain::session::RunId;
 use spice_core::domain::storage::{StorageService, FSX_TYPES};
@@ -58,7 +60,7 @@ use spice_core::ports::{
 };
 use spice_core::services::audit::AuditRequest;
 use spice_core::services::automation::AutomationPlanInput;
-use spice_core::services::remote_exec::{ConnectivityPlanInput, PlanInput};
+use spice_core::services::remote_exec::{ConnectivityPlanInput, PatchPlanInput, PlanInput};
 use spice_core::services::session::{OpenSessions, MAX_INPUT_BYTES, MAX_TERMINAL_DIMENSION};
 use spice_core::services::tunnel::OpenTunnel;
 use std::sync::{Mutex, MutexGuard};
@@ -897,6 +899,31 @@ where
         ))
     }
 
+    /// Resolve and store a patch baseline plan (ADR-0014 amendment). The request has the four
+    /// parameters of `AWS-RunPatchBaseline` and the limits. There is no document name.
+    pub async fn plan_patch_baseline(&self, req: PatchPlanRequest) -> ApiResult<PlanDto> {
+        validate_exec_targets(&req.node_ids)?;
+        PatchParams::new(
+            &req.operation,
+            &req.reboot_option,
+            req.install_override_list.as_deref(),
+            req.baseline_override.as_deref(),
+        )?;
+        check_limit_fields(req.max_concurrency, req.max_errors, req.timeout_seconds)?;
+        let input = PatchPlanInput {
+            node_ids: req.node_ids,
+            operation: req.operation,
+            reboot_option: req.reboot_option,
+            install_override_list: req.install_override_list,
+            baseline_override: req.baseline_override,
+            max_concurrency: req.max_concurrency,
+            max_errors: req.max_errors,
+            timeout_seconds: req.timeout_seconds,
+        };
+        Ok(PlanDto::from(
+            &self.rt.remote_exec.plan_patch(&input).await?,
+        ))
+    }
     /// Resolve and store a connectivity check plan (ADR-0015). The request carries rows of host
     /// and port and nothing else: no script, document or parameter. The rows are checked here and
     /// again by the domain constructor, which builds the command from the fixed script.

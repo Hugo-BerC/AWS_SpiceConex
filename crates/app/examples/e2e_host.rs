@@ -222,6 +222,7 @@ async fn dispatch(state: &AppState, cmd: &str, args: &Value) -> Reply {
         "set_collapsed_groups" => {
             to_value(state.set_collapsed_groups(&arg::<Vec<String>>(args, "groups")?)?)
         }
+        "plan_patch_baseline" => to_value(state.plan_patch_baseline(arg(args, "request")?).await?),
         "list_dns_regional" => to_value(state.list_dns_regional().await?),
         "list_ecs_clusters" => to_value(state.list_ecs_clusters().await?),
         "list_ecs_services" => to_value(

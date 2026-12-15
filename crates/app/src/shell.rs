@@ -120,6 +120,7 @@ pub fn run(state: AppState) -> Result<(), tauri::Error> {
             commands::list_acm_certificates,
             commands::get_acm_certificate,
             commands::set_collapsed_groups,
+            commands::plan_patch_baseline,
         ])
         .run(tauri::generate_context!())
 }

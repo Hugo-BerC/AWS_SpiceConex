@@ -19,7 +19,9 @@ use crate::dto::{
     SigninProgressEvent, TunnelRequest,
 };
 use crate::edge_dto::{CertificateDto, CertificateListDto, DistributionListDto};
-use crate::exec_dto::{CommandRunDto, ExecModeDto, OutputDto, PlanDto, PlanRequest};
+use crate::exec_dto::{
+    CommandRunDto, ExecModeDto, OutputDto, PatchPlanRequest, PlanDto, PlanRequest,
+};
 use crate::instance_dto::{DashboardPreviewDto, InstanceDetailDto, RecommendationsDto};
 use crate::inventory_dto::{
     InventoryAggregatorListDto, InventoryCountListDto, InventoryItemDto, InventoryListingDto,
@@ -282,6 +284,11 @@ pub async fn find_command(state: S<'_>, run_id: String) -> R<CommandRunDto> {
 #[tauri::command(rename_all = "snake_case")]
 pub async fn plan_connectivity_check(state: S<'_>, request: ConnectivityPlanRequest) -> R<PlanDto> {
     state.plan_connectivity_check(request).await
+}
+/// Inspect class (plan only): the patch form, AWS-RunPatchBaseline with its four parameters.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn plan_patch_baseline(state: S<'_>, request: PatchPlanRequest) -> R<PlanDto> {
+    state.plan_patch_baseline(request).await
 }
 /// Parsed results of one node of a connectivity run of this session.
 #[tauri::command(rename_all = "snake_case")]
