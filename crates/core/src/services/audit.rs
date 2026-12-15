@@ -1,7 +1,7 @@
 //! `AuditService`: intent before the action (fail closed), outcome after.
 use crate::domain::audit::{
-    rfc3339, verify_chain, AuditAction, AuditContext, AuditEntry, AuditRecord, ExecAudit, OpClass,
-    Outcome,
+    rfc3339, verify_chain, AuditAction, AuditContext, AuditEntry, AuditRecord, ConfigAudit,
+    ExecAudit, OpClass, Outcome,
 };
 use crate::domain::context::Context;
 use crate::error::{AppError, ErrorKind};
@@ -20,6 +20,7 @@ pub struct AuditRequest {
     pub local_port: Option<u16>,
     pub remote_host: Option<String>,
     pub exec: Option<ExecAudit>,
+    pub config: Option<ConfigAudit>,
 }
 
 impl AuditRequest {
@@ -33,6 +34,7 @@ impl AuditRequest {
             local_port: None,
             remote_host: None,
             exec: None,
+            config: None,
         }
     }
 
@@ -107,6 +109,11 @@ impl<S: AuditSink, K: Clock> AuditService<S, K> {
             local_port: req.local_port,
             remote_host: req.remote_host.as_deref().map(redact),
             exec: req.exec.map(redact_exec),
+            config: req.config.map(|c| ConfigAudit {
+                profile_count: c.profile_count,
+                backup_path: c.backup_path.as_deref().map(redact),
+                sso_host: redact(&c.sso_host),
+            }),
         };
         self.sink.append(entry).await.map_err(unavailable)
     }

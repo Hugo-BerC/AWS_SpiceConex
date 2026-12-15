@@ -88,6 +88,7 @@ fn entry() -> impl Strategy<Value = AuditEntry> {
                     local_port,
                     remote_host,
                     exec: None,
+                    config: None,
                 }
             },
         )

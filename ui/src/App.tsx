@@ -4,6 +4,7 @@ import { Automation } from './components/automation/Automation';
 import { Commands } from './components/commands/Commands';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { ContextBar } from './components/ContextBar';
+import { CreateConfigDialog } from './components/CreateConfigDialog';
 import { ErrorList } from './components/DeniedNotice';
 import { Containers } from './components/Containers';
 import { Databases, type TunnelPrefill } from './components/Databases';
@@ -86,6 +87,7 @@ export default function App() {
   }, [fail]);
 
   const [prefill, setPrefill] = useState<TunnelPrefill | null>(null);
+  const [createConfig, setCreateConfig] = useState(false);
   const reloadFavourites = useCallback(() => {
     api.listFavourites().then(setFavourites, fail);
   }, [fail]);
@@ -163,6 +165,8 @@ export default function App() {
           onCancelSignIn={() => {
             api.stop('sign-in').catch(fail);
           }}
+          loadRegion={api.profileRegion}
+          onCreateConfig={() => setCreateConfig(true)}
           notice={
             <MarkerNotice
               patternsEmpty={s.settings?.patterns_empty === true}
@@ -260,7 +264,7 @@ export default function App() {
           )}
           {/* Kept mounted so its own context and loaded rows survive a screen change. */}
           <div className="inv-host" hidden={s.tab !== 'inventory'}>
-            <Inventory profiles={s.profiles} api={api} />
+            <Inventory profiles={s.profiles} api={api} loadRegion={api.profileRegion} />
           </div>
           {s.tab === 'disks' && (
             <DiskPerformance
@@ -347,6 +351,14 @@ export default function App() {
               dispatch({ type: 'confirmation', confirmation: null });
               applyOpen(r, r.runs[0]?.kind === 'tunnel' ? 'tunnels' : 'sessions');
             }, fail);
+          }}
+        />
+      )}
+      {createConfig && (
+        <CreateConfigDialog
+          onClose={() => setCreateConfig(false)}
+          onWritten={() => {
+            api.listProfiles().then((list) => dispatch({ type: 'profiles', list }), fail);
           }}
         />
       )}

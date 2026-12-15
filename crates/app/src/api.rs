@@ -256,6 +256,15 @@ where
         Ok(ProfileListDto::from(&report))
     }
 
+    /// The profile's configured region (`aws configure get region`), `None` when unset. The UI
+    /// preselects it in the Region dropdown.
+    pub async fn profile_region(&self, profile: &str) -> ApiResult<Option<String>> {
+        if profile.is_empty() || profile.len() > 128 || has_control(profile) {
+            return Err(bad("Invalid profile"));
+        }
+        Ok(self.rt.context.profile_region(profile).await)
+    }
+
     /// The context the backend holds now, for the `context_changed` event.
     pub fn current_context(&self) -> Option<ContextDto> {
         self.rt

@@ -273,6 +273,30 @@ async fn dispatch(state: &AppState, cmd: &str, args: &Value) -> Reply {
                 .automation_stop(&arg::<String>(args, "execution_id")?)
                 .await?,
         ),
+        "profile_region" => to_value(
+            state
+                .profile_region(&arg::<String>(args, "profile")?)
+                .await?,
+        ),
+        "config_discover" => to_value(
+            state
+                .config_discover(
+                    &arg(args, "input")?,
+                    arg::<Option<String>>(args, "manual_accounts")?.as_deref(),
+                )
+                .await?,
+        ),
+        "config_preview" => to_value(
+            state
+                .config_preview(&arg(args, "input")?, arg(args, "include_inactive")?)
+                .await?,
+        ),
+        "config_write" => to_value(
+            state
+                .config_write(&arg::<Vec<String>>(args, "names")?)
+                .await?,
+        ),
+        "config_cancel" => to_value(state.config_cancel()?),
         "list_storage" => to_value(state.list_storage().await?),
         "get_storage_detail" => to_value(
             state

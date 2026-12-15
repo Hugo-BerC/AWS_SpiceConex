@@ -1,6 +1,7 @@
 //! Application services, generic over the ports (no `dyn`).
 pub mod audit;
 pub mod automation;
+pub mod config_setup;
 pub mod containers;
 pub mod context;
 pub mod databases;
@@ -17,6 +18,8 @@ pub mod tunnel;
 
 #[cfg(all(test, feature = "fakes"))]
 mod automation_tests;
+#[cfg(all(test, feature = "fakes"))]
+mod config_setup_tests;
 #[cfg(all(test, feature = "fakes"))]
 mod inventory_tests;
 #[cfg(all(test, feature = "fakes"))]

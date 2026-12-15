@@ -356,6 +356,28 @@ fn aws_list_mode(args: &[String]) -> ExitCode {
             .position(|a| a == flag)
             .and_then(|i| rest.get(i + 1))
     };
+    // `configure set <key> <value> --profile <p>`: adds the `<p>|<key>` line, so a later `get`
+    // finds it. STUB_SET_FAIL makes it fail with exit 255.
+    if let Some(i) = rest.iter().position(|a| a == "set") {
+        if std::env::var_os("STUB_SET_FAIL").is_some() {
+            err("could not write config");
+            return ExitCode::from(255);
+        }
+        let (Some(k), Some(p), Some(path)) = (rest.get(i + 1), after("--profile"), args.first())
+        else {
+            return ExitCode::from(2);
+        };
+        let line = format!("{p}|{k}\n");
+        let written = std::fs::OpenOptions::new()
+            .append(true)
+            .open(path)
+            .and_then(|mut f| f.write_all(line.as_bytes()));
+        return if written.is_ok() {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::from(2)
+        };
+    }
     let key = rest
         .iter()
         .position(|a| a == "get")

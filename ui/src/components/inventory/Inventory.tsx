@@ -9,6 +9,7 @@ import type { InventoryListingDto } from '../../generated/InventoryListingDto';
 import type { InventoryRowDto } from '../../generated/InventoryRowDto';
 import type { ProfileDto } from '../../generated/ProfileDto';
 import { Combobox, type ComboOption } from '../Combobox';
+import { usePreselectRegion } from '../usePreselectRegion';
 import { JsonViewer } from './JsonViewer';
 import {
   BASE_COLUMNS,
@@ -38,6 +39,9 @@ export type InventoryApi = Pick<
 interface Props {
   profiles: ProfileDto[];
   api: InventoryApi;
+  /** The profile's configured region, `null` when unset. When given, choosing a profile fills
+   * the aggregator region with it (eu-west-1 when unset); the user can still change it. */
+  loadRegion?: (profile: string) => Promise<string | null>;
 }
 
 const ALL = '';
@@ -296,7 +300,7 @@ function DetailPanel({
 /** Resources of an AWS Config aggregator through advanced query (ADR-0017). Read-only. It has its
  * own context (the delegated administrator or aggregator account), shown in its header, and any
  * change of that context clears every result. Every value came from AWS and is rendered as text. */
-export function Inventory({ profiles, api }: Props) {
+export function Inventory({ profiles, api, loadRegion }: Props) {
   const [profile, setProfile] = useState('');
   const [regionInput, setRegionInput] = useState('');
   const [ctx, setCtx] = useState<ContextDto | null>(null);
@@ -329,6 +333,7 @@ export function Inventory({ profiles, api }: Props) {
   const epoch = useRef(0);
 
   const chosenProfile = profile !== '' ? profile : (profiles[0]?.name ?? '');
+  usePreselectRegion(chosenProfile, loadRegion, setRegionInput);
   const profileOptions = useMemo(
     () => profiles.map((p) => ({ value: p.name, label: p.name })),
     [profiles],

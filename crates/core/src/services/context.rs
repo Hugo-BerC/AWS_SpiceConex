@@ -101,6 +101,14 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> ContextService<A, C
         self.creds.profile_report().await
     }
 
+    /// The `region` configured for a profile, when it is a valid region code.
+    pub async fn profile_region(&self, profile: &str) -> Option<String> {
+        let r = self.creds.profile_region(profile).await?;
+        crate::domain::region::Region::parse(&r)
+            .ok()
+            .map(|r| r.as_str().to_owned())
+    }
+
     /// Validate, cancel in-flight reads, bump the generation, resolve, verify identity.
     /// Account ID and principal ARN come from STS, not from the profile file.
     pub async fn select_context(&self, profile: &str, region: &str) -> Result<Context, AppError> {

@@ -438,3 +438,49 @@ async fn denied_fakes_give_unknown_evidence() {
     assert_eq!(f.status, Status::Unknown);
     assert!(!f.evidence.is_empty());
 }
+
+#[tokio::test]
+async fn profile_region_is_the_configured_one_and_invalid_or_unset_is_none() {
+    let r = rig();
+    assert_eq!(r.ctx.profile_region("dev").await, None);
+    r.creds.set_region("dev", "us-east-2");
+    assert_eq!(
+        r.ctx.profile_region("dev").await.as_deref(),
+        Some("us-east-2")
+    );
+    r.creds.set_region("dev", "not a region");
+    assert_eq!(r.ctx.profile_region("dev").await, None);
+}
+
+#[tokio::test]
+async fn switching_between_signed_in_profiles_never_signs_in_again() {
+    // Two profiles with the same SSO start URL share the CLI's token: export-credentials
+    // succeeds for both, so selecting one after the other starts no sign-in.
+    let p = |name: &str| ProfileInfo {
+        name: name.to_owned(),
+        kind: ProfileKind::Sso,
+    };
+    let creds = Arc::new(FakeCredentials::new(vec![p("team-a"), p("team-b")]));
+    let clock = Arc::new(FakeClock::new(OffsetDateTime::UNIX_EPOCH));
+    let audit = Arc::new(AuditService::new(
+        Arc::new(MemoryAudit::new()),
+        clock.clone(),
+    ));
+    let ctx = ContextService::new(
+        Arc::new(FakeAws::new(identity())),
+        creds.clone(),
+        audit,
+        clock,
+        ContextPatterns::default(),
+    );
+    ctx.select_context("team-a", "eu-west-1").await.unwrap();
+    ctx.select_context("team-b", "eu-west-1").await.unwrap();
+    ctx.select_context("team-a", "us-east-1").await.unwrap();
+    assert_eq!(creds.sign_in_calls(), 0);
+    assert_eq!(creds.resolve_calls(), 3);
+    // Only an expired or missing token asks for sign-in.
+    creds.set_expired(true);
+    let e = ctx.select_context("team-b", "eu-west-1").await.unwrap_err();
+    assert_eq!(e.kind, ErrorKind::SignInRequired);
+    assert_eq!(creds.sign_in_calls(), 0);
+}

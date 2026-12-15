@@ -1,13 +1,17 @@
 //! Start-up wiring: settings, directories, and the real or demo composition. Read once in `main`.
 use crate::api::Api;
 use crate::compose::{patterns_from_settings, wire, SystemClock};
+use crate::config_api::ConfigApi;
 use crate::demo::demo_runtime;
+use crate::demo_config::DemoConfigFile;
 use crate::paths::{data_dir, owner_only_warning, DirEnv, Os};
-use crate::state::{AppState, Backend};
-use auth::{AwsCliConfig, ExportCredentialsSource};
+use crate::state::{AppState, Backend, ConfigBackend};
+use auth::{AwsCliConfig, CliConfigFile, ExportCredentialsSource};
 use aws::SdkAws;
 use exec::{ExecHost, ExecToolProbe, TcpPortProbe};
 use spice_core::error::AppError;
+use spice_core::fakes::FakeOrganizations;
+use spice_core::services::config_setup::ConfigSetupService;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use store::{FileAuditSink, FileFavouritesStore, FileSettingsStore};
@@ -40,22 +44,32 @@ pub fn build_state(demo: bool, base: &Path, env: &DirEnv) -> Result<AppState, Ap
     let settings = loaded.settings;
     let patterns = patterns_from_settings(&settings);
     let favourites = FileFavouritesStore::new(root.join("favourites.toml"));
-    let backend = if demo {
+    let (backend, config) = if demo {
         let d = demo_runtime(&base.join("audit"), &root.join("audit"), patterns)?;
-        Backend::Demo(Box::new(Api::new(
+        let demo_file = Arc::new(DemoConfigFile::temp());
+        let config = ConfigBackend::Demo(Box::new(ConfigApi::new(ConfigSetupService::new(
+            Arc::new(FakeOrganizations::demo()),
+            demo_file.clone(),
+            demo_file,
+            d.runtime.audit.clone(),
+            Arc::new(SystemClock),
+        ))));
+        let api = Backend::Demo(Box::new(Api::new(
             d.runtime,
             settings,
             settings_store,
             favourites,
             warnings,
-        )))
+        )));
+        (api, config)
     } else {
         let cli = settings.aws_cli_path.as_ref().map(PathBuf::from);
         let plugin = settings.plugin_path.as_ref().map(PathBuf::from);
-        let creds = ExportCredentialsSource::new(AwsCliConfig {
+        let cli_config = AwsCliConfig {
             program: cli.clone(),
             ..AwsCliConfig::default()
-        });
+        };
+        let creds = ExportCredentialsSource::new(cli_config.clone());
         let mut host = ExecHost::new();
         if let Some(p) = &plugin {
             host = host.with_plugin_path(p.clone());
@@ -76,15 +90,23 @@ pub fn build_state(demo: bool, base: &Path, env: &DirEnv) -> Result<AppState, Ap
             Arc::new(tools),
             patterns,
         );
-        Backend::Real(Box::new(Api::new(
+        let config = ConfigBackend::Real(Box::new(ConfigApi::new(ConfigSetupService::new(
+            Arc::new(SdkAws::new()),
+            Arc::new(ExportCredentialsSource::new(cli_config.clone())),
+            Arc::new(CliConfigFile::new(cli_config)),
+            rt.audit.clone(),
+            Arc::new(SystemClock),
+        ))));
+        let api = Backend::Real(Box::new(Api::new(
             rt,
             settings,
             settings_store,
             favourites,
             warnings,
-        )))
+        )));
+        (api, config)
     };
-    Ok(AppState::new(backend))
+    Ok(AppState::new(backend).with_config(config))
 }
 
 /// The data directory of this user, or an error when the environment gives no absolute base.
