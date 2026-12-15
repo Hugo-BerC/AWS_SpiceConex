@@ -27,6 +27,7 @@ use crate::inventory_dto::{
     InventoryAggregatorListDto, InventoryCountListDto, InventoryItemDto, InventoryListingDto,
     InventoryRunRequest,
 };
+use crate::metrics_dto::{MetricsDto, MetricsRequest};
 use crate::state::AppState;
 use crate::storage_dto::{StorageDetailDto, StorageListDto};
 use std::sync::Arc;
@@ -518,6 +519,11 @@ pub async fn get_diagnostics(state: S<'_>, profile: String) -> R<DiagnosticsDto>
 #[tauri::command(rename_all = "snake_case")]
 pub fn read_log(state: S<'_>, after: u32) -> LogDto {
     state.read_log(after)
+}
+/// Inspect: CloudWatch metrics of one resource (one `GetMetricData` call).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn get_metrics(state: S<'_>, request: MetricsRequest) -> R<MetricsDto> {
+    state.get_metrics(request).await
 }
 /// Local: a node picker reports where its nodes came from and how many it shows (Log panel).
 #[tauri::command(rename_all = "snake_case")]

@@ -11,6 +11,7 @@ pub mod edge;
 pub mod fleet;
 pub mod instance_detail;
 pub mod inventory;
+pub mod metrics;
 pub mod preflight;
 pub mod remote_exec;
 pub mod runs;

@@ -7,6 +7,7 @@ import type { EcsServiceListDto } from '../generated/EcsServiceListDto';
 import type { EcsTaskListDto } from '../generated/EcsTaskListDto';
 import type { EksClusterDto } from '../generated/EksClusterDto';
 import type { EksClusterListDto } from '../generated/EksClusterListDto';
+import { WithMetrics } from './MetricsPanel';
 import type { EksDetailDto } from '../generated/EksDetailDto';
 
 interface Props {
@@ -330,12 +331,13 @@ function Services({
         </div>
       )}
       {chosen !== null && (
-        <ServiceDetail
+        <WithMetrics
           key={`${cluster}/${chosen.name}`}
-          cluster={cluster}
-          service={chosen}
-          onEcsTasks={onEcsTasks}
-        />
+          name={chosen.name}
+          target={{ kind: 'ecs_service', id: cluster, id2: chosen.name, region: null }}
+        >
+          <ServiceDetail cluster={cluster} service={chosen} onEcsTasks={onEcsTasks} />
+        </WithMetrics>
       )}
     </section>
   );

@@ -30,6 +30,7 @@ use crate::inventory_dto::{
     InventoryAggregatorListDto, InventoryCountListDto, InventoryItemDto, InventoryListingDto,
     InventoryRunRequest,
 };
+use crate::metrics_dto::{MetricsDto, MetricsRequest};
 use crate::storage_dto::{StorageDetailDto, StorageListDto};
 use auth::{CliConfigFile, ExportCredentialsSource};
 use aws::SdkAws;
@@ -227,6 +228,9 @@ impl AppState {
     }
     pub async fn get_acm_certificate(&self, region: &str, arn: &str) -> ApiResult<CertificateDto> {
         each!(self, a => a.get_acm_certificate(region, arn).await)
+    }
+    pub async fn get_metrics(&self, req: MetricsRequest) -> ApiResult<MetricsDto> {
+        each!(self, a => a.get_metrics(req).await)
     }
     pub fn set_collapsed_groups(&self, groups: &[String]) -> ApiResult<SettingsDto> {
         each!(self, a => a.set_collapsed_groups(groups))

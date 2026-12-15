@@ -21,6 +21,8 @@ import type { ConnectivityResultDto } from './generated/ConnectivityResultDto';
 import type { ContextDto } from './generated/ContextDto';
 import type { DiagnosticsDto } from './generated/DiagnosticsDto';
 import type { LogDto } from './generated/LogDto';
+import type { MetricsDto } from './generated/MetricsDto';
+import type { MetricsRequest } from './generated/MetricsRequest';
 import type { FavouriteDto } from './generated/FavouriteDto';
 import type { CertificateDto } from './generated/CertificateDto';
 import type { CertificateListDto } from './generated/CertificateListDto';
@@ -202,6 +204,7 @@ export const api = {
     managed: number,
     selectable: number,
   ) => invoke<null>('log_picker', { screen, origin, total, managed, selectable }),
+  getMetrics: (request: MetricsRequest) => invoke<MetricsDto>('get_metrics', { request }),
   profileRegion: (profile: string) => invoke<string | null>('profile_region', { profile }),
   // Create config file (ADR-0019). Discover signs in to the Organizations account and lists the
   // accounts, or takes the pasted list. Write backs up the config and runs aws configure set.

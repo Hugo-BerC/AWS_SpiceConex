@@ -3,6 +3,7 @@ import { toAppError } from '../api';
 import type { ContextDto } from '../generated/ContextDto';
 import type { StorageDetailDto } from '../generated/StorageDetailDto';
 import type { StorageFsDto } from '../generated/StorageFsDto';
+import { WithMetrics } from './MetricsPanel';
 import type { StorageListDto } from '../generated/StorageListDto';
 
 interface Props {
@@ -264,7 +265,20 @@ export function Storage({
           </table>
         </div>
       )}
-      {chosen !== null && <Detail key={chosen.id} fs={chosen} onDetail={onDetail} />}
+      {chosen !== null && (
+        <WithMetrics
+          key={chosen.id}
+          name={chosen.id}
+          target={{
+            kind: chosen.service === 'FSx' ? 'fsx' : 'efs',
+            id: chosen.id,
+            id2: null,
+            region: context.region,
+          }}
+        >
+          <Detail fs={chosen} onDetail={onDetail} />
+        </WithMetrics>
+      )}
     </section>
   );
 }

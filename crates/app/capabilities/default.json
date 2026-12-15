@@ -77,7 +77,8 @@
     "allow-get-acm-certificate",
     "allow-set-collapsed-groups",
     "allow-plan-patch-baseline",
-    "allow-log-picker"
+    "allow-log-picker",
+    "allow-get-metrics"
   ]
 }
 

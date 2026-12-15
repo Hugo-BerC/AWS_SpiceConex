@@ -321,6 +321,7 @@ async fn dispatch(state: &AppState, cmd: &str, args: &Value) -> Reply {
             arg::<u32>(args, "managed")?,
             arg::<u32>(args, "selectable")?,
         )?),
+        "get_metrics" => to_value(state.get_metrics(arg(args, "request")?).await?),
         "read_log" => to_value(state.read_log(arg::<u32>(args, "after")?)),
         "profile_region" => to_value(
             state

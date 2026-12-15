@@ -29,6 +29,7 @@ use crate::inventory_dto::{
     InventoryAggregatorDto, InventoryAggregatorListDto, InventoryCountListDto, InventoryItemDto,
     InventoryListingDto, InventoryRunRequest,
 };
+use crate::metrics_dto::{MetricsDto, MetricsRequest};
 use crate::storage_dto::{StorageDetailDto, StorageListDto};
 use spice_core::domain::audit::{AuditAction, OpClass, Outcome};
 use spice_core::domain::automation::{
@@ -435,6 +436,22 @@ where
     pub async fn get_acm_certificate(&self, region: &str, arn: &str) -> ApiResult<CertificateDto> {
         Ok(CertificateDto::from(
             &self.rt.edge.certificate(region, arn).await?,
+        ))
+    }
+    /// Inspect: the metrics of one resource over a time range, one GetMetricData call.
+    pub async fn get_metrics(&self, req: MetricsRequest) -> ApiResult<MetricsDto> {
+        Ok(MetricsDto::from(
+            &self
+                .rt
+                .metrics
+                .panel(
+                    &req.kind,
+                    &req.id,
+                    req.id2.as_deref(),
+                    req.region.as_deref(),
+                    &req.range,
+                )
+                .await?,
         ))
     }
     /// Remember which sidebar groups are collapsed. A display preference: no warning, no audit.

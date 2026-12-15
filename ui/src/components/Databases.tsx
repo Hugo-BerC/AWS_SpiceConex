@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { toAppError } from '../api';
 import type { DatabaseDto } from '../generated/DatabaseDto';
 import type { DatabasesDto } from '../generated/DatabasesDto';
+import { WithMetrics } from './MetricsPanel';
 import type { ContextDto } from '../generated/ContextDto';
 export interface TunnelPrefill {
   host: string;
@@ -235,7 +236,20 @@ export function Databases({ context, onList, onTunnel }: Props) {
           </table>
         </div>
       )}
-      {chosen !== null && <Detail key={chosen.identifier} db={chosen} onTunnel={onTunnel} />}
+      {chosen !== null && (
+        <WithMetrics
+          key={chosen.identifier}
+          name={chosen.identifier}
+          target={{
+            kind: chosen.kind === 'Cluster' ? 'rds_cluster' : 'rds',
+            id: chosen.identifier,
+            id2: null,
+            region: context?.region ?? null,
+          }}
+        >
+          <Detail db={chosen} onTunnel={onTunnel} />
+        </WithMetrics>
+      )}
     </section>
   );
 }

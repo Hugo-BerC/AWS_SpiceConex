@@ -21,6 +21,7 @@ use core::domain::instance_detail::{
     VolumeDetail, VolumeRecommendation,
 };
 use core::domain::inventory::{Aggregator, CountFilter, CountGroup, ResourceCount, ResourceKey};
+use core::domain::metrics::{MetricQuery, MetricSeries};
 use core::domain::readiness::PingStatus;
 use core::domain::storage::{StorageChild, StorageFs};
 use core::domain::tunnel::TunnelDocument;
@@ -421,6 +422,18 @@ impl AwsApi for SdkAws {
         region: &str,
     ) -> Result<Vec<Certificate>, AppError> {
         self.do_list_acm_certificates(s, region).await
+    }
+    async fn get_metric_data(
+        &self,
+        s: &Scope<'_>,
+        region: &str,
+        queries: &[MetricQuery],
+        start: i64,
+        end: i64,
+        period: u32,
+    ) -> Result<Vec<MetricSeries>, AppError> {
+        self.do_get_metric_data(s, region, queries, start, end, period)
+            .await
     }
     async fn describe_acm_certificate(
         &self,

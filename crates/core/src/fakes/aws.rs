@@ -22,6 +22,7 @@ use crate::domain::instance_detail::{
     VolumeDetail, VolumeRecommendation,
 };
 use crate::domain::inventory::{Aggregator, CountFilter, CountGroup, ResourceCount, ResourceKey};
+use crate::domain::metrics::{MetricQuery, MetricSeries};
 use crate::domain::readiness::PingStatus;
 use crate::domain::storage::{StorageChild, StorageFs, StorageService};
 use crate::error::{AppError, ErrorKind};
@@ -692,10 +693,17 @@ pub struct FakeAws {
     automation: Mutex<AutomationState>,
     detail: Mutex<DetailState>,
     edge: Mutex<EdgeState>,
+    metrics: Mutex<MetricsState>,
     ssm_override: Mutex<Option<Vec<Vec<SsmInstance>>>>,
     log: Mutex<Vec<&'static str>>,
 }
 
+#[derive(Default)]
+struct MetricsState {
+    error: Option<AppError>,
+    empty: bool,
+    calls: Vec<(String, usize, u32)>,
+}
 impl FakeAws {
     pub fn new(identity: Identity) -> Self {
         Self {
@@ -760,6 +768,7 @@ impl FakeAws {
             automation: Mutex::new(AutomationState::default()),
             detail: Mutex::new(DetailState::default()),
             edge: Mutex::new(EdgeState::default()),
+            metrics: Mutex::new(MetricsState::default()),
             log: Mutex::new(Vec::new()),
             ssm_override: Mutex::new(None),
         }
@@ -1122,6 +1131,18 @@ impl FakeAws {
         g.errors.get(op).cloned().map_or(Ok(()), Err)
     }
     /// CloudFront and ACM demo data, for tests that do not use the demo fleet.
+    /// Make `GetMetricData` fail with `err` (or work again).
+    pub fn set_metrics_error(&self, err: Option<AppError>) {
+        lock(&self.metrics).error = err;
+    }
+    /// Make `GetMetricData` answer without any data point.
+    pub fn set_metrics_empty(&self, empty: bool) {
+        lock(&self.metrics).empty = empty;
+    }
+    /// `(region, query count, period)` of every `GetMetricData` call.
+    pub fn metric_calls(&self) -> Vec<(String, usize, u32)> {
+        lock(&self.metrics).calls.clone()
+    }
     pub fn use_demo_edge(&self) {
         lock(&self.edge).enabled = true;
     }
@@ -1954,6 +1975,52 @@ impl AwsApi for FakeAws {
             .into_iter()
             .find(|c| on && c.arn == arn)
             .ok_or_else(|| AppError::new(ErrorKind::NotFound, "Certificate not found", "", true))
+    }
+    async fn get_metric_data(
+        &self,
+        _s: &Scope<'_>,
+        region: &str,
+        queries: &[MetricQuery],
+        start: i64,
+        end: i64,
+        period: u32,
+    ) -> Result<Vec<MetricSeries>, AppError> {
+        self.note("get_metric_data");
+        let mut g = lock(&self.metrics);
+        g.calls.push((region.to_owned(), queries.len(), period));
+        if let Some(e) = g.error.clone() {
+            return Err(e);
+        }
+        let step = i64::from(period.max(60));
+        let n = usize::try_from(((end - start) / step).clamp(0, 1500)).unwrap_or(0);
+        Ok(queries
+            .iter()
+            .enumerate()
+            .map(|(k, q)| {
+                let none = g.empty || q.metric_name.contains("ReplicaLag");
+                let mut s = MetricSeries {
+                    query_id: q.id.clone(),
+                    label: q.label.clone(),
+                    ..MetricSeries::default()
+                };
+                if !none {
+                    for i in 0..n {
+                        let x = f64::from(u32::try_from(i + k * 7).unwrap_or(0));
+                        let wave = (x / 9.0).sin().abs();
+                        let (base, scale) = match q.unit {
+                            "percent" => (10.0, 40.0),
+                            "bytes" => (1.0e6, 9.0e6),
+                            "seconds" => (0.001, 0.004),
+                            _ => (5.0, 95.0),
+                        };
+                        s.timestamps
+                            .push(start + step * i64::from(u32::try_from(i).unwrap_or(0)));
+                        s.values.push(base + scale * wave);
+                    }
+                }
+                s
+            })
+            .collect())
     }
     async fn describe_config_aggregators(
         &self,

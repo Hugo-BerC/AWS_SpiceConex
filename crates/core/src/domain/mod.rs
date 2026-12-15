@@ -20,6 +20,7 @@ pub mod fleet;
 pub mod fleet_inputs;
 pub mod instance_detail;
 pub mod inventory;
+pub mod metrics;
 pub mod node;
 pub mod patterns;
 pub mod preflight;

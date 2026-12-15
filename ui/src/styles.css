@@ -2188,3 +2188,34 @@ main > section.automation {
 .rail .rail-group-body[hidden] {
   display: none;
 }
+
+/* Metrics tab: small line charts drawn in SVG, one per metric. */
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 12px;
+}
+.metric-chart {
+  margin: 0;
+  padding: 8px;
+  border: 1px solid var(--line, currentColor);
+  border-radius: 6px;
+}
+.metric-chart figcaption {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.metric-line {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+.metric-line-1 {
+  stroke: var(--warn);
+}
+.metric-line-2,
+.metric-line-3 {
+  stroke: var(--muted);
+}
+.metric-stats {
+  font-size: 0.85em;
+}

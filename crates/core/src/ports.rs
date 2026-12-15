@@ -16,6 +16,7 @@ use crate::domain::instance_detail::{
     VolumeDetail, VolumeRecommendation,
 };
 use crate::domain::inventory::{Aggregator, CountFilter, CountGroup, ResourceCount, ResourceKey};
+use crate::domain::metrics::{MetricQuery, MetricSeries};
 use crate::domain::preflight::Tool;
 use crate::domain::region::Region;
 use crate::domain::storage::{StorageChild, StorageFs};
@@ -646,6 +647,17 @@ pub trait AwsApi: Send + Sync {
         region: &str,
         arn: &str,
     ) -> impl Future<Output = Result<Certificate, AppError>> + Send;
+    /// CloudWatch `GetMetricData` for one panel: every query in one call (all pages of the
+    /// answer), over `[start, end]` unix seconds with `period` seconds per point. Read client.
+    fn get_metric_data(
+        &self,
+        scope: &Scope<'_>,
+        region: &str,
+        queries: &[MetricQuery],
+        start: i64,
+        end: i64,
+        period: u32,
+    ) -> impl Future<Output = Result<Vec<MetricSeries>, AppError>> + Send;
     /// Config `DescribeConfigurationAggregators`, all pages (Inventory, ADR-0017). Read client.
     fn describe_config_aggregators(
         &self,

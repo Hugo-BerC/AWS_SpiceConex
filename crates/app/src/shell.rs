@@ -122,6 +122,7 @@ pub fn run(state: AppState) -> Result<(), tauri::Error> {
             commands::set_collapsed_groups,
             commands::plan_patch_baseline,
             commands::log_picker,
+            commands::get_metrics,
         ])
         .run(tauri::generate_context!())
 }

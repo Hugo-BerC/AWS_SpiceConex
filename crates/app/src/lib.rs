@@ -20,6 +20,7 @@ pub mod edge_dto;
 pub mod exec_dto;
 pub mod instance_dto;
 pub mod inventory_dto;
+pub mod metrics_dto;
 pub mod paths;
 pub mod selfcheck;
 pub mod shell;
