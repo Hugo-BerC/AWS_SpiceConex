@@ -70,6 +70,7 @@ impl From<&ProfileInfo> for ProfileDto {
             ProfileKind::Static => "static",
             ProfileKind::Process => "process",
             ProfileKind::MfaUnsupported => "mfa-unsupported",
+            ProfileKind::Unknown => "unknown",
         };
         Self {
             name: p.name.clone(),
@@ -546,6 +547,83 @@ pub struct AuditVerifyDto {
 pub struct TerminalDataEvent {
     pub run_id: String,
     pub data: String,
+}
+
+/// Exit code and redacted stderr of one CLI run.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct CliRunDto {
+    pub exit_code: Option<i32>,
+    pub detail: String,
+}
+
+/// Answer of `get_diagnostics`: the CLI the app uses and its last runs. Redacted, text only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct DiagnosticsDto {
+    pub aws_path: Option<String>,
+    pub aws_version: Option<String>,
+    pub config_path: Option<String>,
+    pub configure_list: Vec<String>,
+    pub last_list_profiles: Option<CliRunDto>,
+    pub last_sso_login: Option<CliRunDto>,
+}
+
+impl From<&spice_core::ports::CliDiagnostics> for DiagnosticsDto {
+    fn from(d: &spice_core::ports::CliDiagnostics) -> Self {
+        let run = |r: &spice_core::ports::CliRunInfo| CliRunDto {
+            exit_code: r.exit_code,
+            detail: redact(&r.detail),
+        };
+        Self {
+            aws_path: d.aws_path.as_deref().map(redact),
+            aws_version: d.aws_version.as_deref().map(redact),
+            config_path: d.config_path.as_deref().map(redact),
+            configure_list: d.configure_list.iter().map(|l| redact(l)).collect(),
+            last_list_profiles: d.last_list_profiles.as_ref().map(run),
+            last_sso_login: d.last_sso_login.as_ref().map(run),
+        }
+    }
+}
+
+/// One line of the Log panel.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct LogEntryDto {
+    pub seq: u32,
+    /// `HH:MM:SS` UTC.
+    pub time: String,
+    pub level: String,
+    pub source: String,
+    pub text: String,
+}
+
+/// Answer of `read_log`: entries newer than the caller's last `seq`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct LogDto {
+    pub entries: Vec<LogEntryDto>,
+}
+
+impl LogDto {
+    pub fn since(after: u32) -> Self {
+        Self {
+            entries: spice_core::applog::global()
+                .since(u64::from(after))
+                .into_iter()
+                .map(|e| LogEntryDto {
+                    seq: small(e.seq),
+                    time: {
+                        let s = (e.at_ms / 1000) % 86_400;
+                        format!("{:02}:{:02}:{:02}", s / 3600, (s / 60) % 60, s % 60)
+                    },
+                    level: e.level.as_str().to_owned(),
+                    source: redact(&e.source),
+                    text: redact(&e.text),
+                })
+                .collect(),
+        }
+    }
 }
 
 /// Payload of the `signin_progress` event.

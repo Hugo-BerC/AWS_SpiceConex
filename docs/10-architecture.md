@@ -82,6 +82,10 @@ The only backend entry points (MVP). Input validation is enforced in `app` befor
 | `inventory_run`, `inventory_more`, `inventory_view` | aggregator, resource type, optional account and region as above, row limit 100 to 20000, at most 30 fields `configuration.<key>[.<key>]`. No SQL: the backend builds the query. `inventory_view` makes no AWS call | loaded rows with projected columns, the query text, call count | Inspect |
 | `inventory_get_item` | `index` of a loaded row (u32) | the configuration item as redacted JSON text | Inspect |
 | `get_connectivity_result` | `run_id` of a connectivity run of this session, `node_id` a target of it | one result per row (OK, TIMEOUT, REFUSED, UNREACHABLE, NO_RESULT, UNKNOWN), the node status, the raw output as redacted text | Inspect (one `GetCommandInvocation`) |
+| `get_diagnostics` | `profile`: 1 to 128 chars, no control characters | AWS CLI path and version, `aws configure list` for the profile (values masked), exit code and redacted stderr of the last list-profiles and sso login runs | Local |
+| `read_log` | `after`: last `seq` seen | redacted in-memory log entries newer than `after` (Log panel, Ctrl+K or Cmd+K) | Local |
+| `get_diagnostics` | `profile`: 1 to 128 chars, no control characters | AWS CLI path and version, `aws configure list` for the profile (values masked), exit code and redacted stderr of the last list-profiles and sso login runs | Local |
+| `read_log` | `after`: last `seq` seen | redacted in-memory log entries newer than `after` (Log panel, Ctrl+K or Cmd+K) | Local |
 | `profile_region` | `profile`: 1 to 128 chars, no control characters | the profile's `region` (`aws configure get`), or none | Local |
 | `config_discover` | form fields of Create config file, validated as in ADR-0019; `manual_accounts` optional, at most 100 KiB | account count; writes the Organizations account profile first when needed, then `aws sso login` and `ListAccounts` | Local write of the AWS config file (ADR-0019), Inspect |
 | `config_preview` | the same form; `include_inactive` bool | rows with name, account and diff mark, the target file | Local (reads only) |

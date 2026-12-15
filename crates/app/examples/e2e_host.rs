@@ -273,6 +273,12 @@ async fn dispatch(state: &AppState, cmd: &str, args: &Value) -> Reply {
                 .automation_stop(&arg::<String>(args, "execution_id")?)
                 .await?,
         ),
+        "get_diagnostics" => to_value(
+            state
+                .get_diagnostics(&arg::<String>(args, "profile")?)
+                .await?,
+        ),
+        "read_log" => to_value(state.read_log(arg::<u32>(args, "after")?)),
         "profile_region" => to_value(
             state
                 .profile_region(&arg::<String>(args, "profile")?)

@@ -17,8 +17,8 @@ use crate::disk_dto::{DashboardDto, DiskAnalysisDto, VolumeDto};
 use crate::dns_dto::{DnsRegionalDto, DnsZoneDetailDto, DnsZoneListDto};
 use crate::dto::{
     base64, AppErrorDto, AuditVerifyDto, ConfirmationPromptDto, ConfirmationRequiredDto,
-    ContextDto, DiagnosisDto, FavouriteDto, FleetDto, OpenResultDto, PreflightDto, ProfileListDto,
-    RunDto, SettingsDto, SettingsInput, TerminalDataEvent, TunnelRequest,
+    ContextDto, DiagnosisDto, DiagnosticsDto, FavouriteDto, FleetDto, OpenResultDto, PreflightDto,
+    ProfileListDto, RunDto, SettingsDto, SettingsInput, TerminalDataEvent, TunnelRequest,
 };
 use crate::exec_dto::{CommandRunDto, ExecModeDto, OutputDto, PlanDto, PlanRequest};
 use crate::inventory_dto::{
@@ -263,6 +263,15 @@ where
             return Err(bad("Invalid profile"));
         }
         Ok(self.rt.context.profile_region(profile).await)
+    }
+
+    /// CLI path, version, `aws configure list` and the last runs, for the Diagnostics panel.
+    pub async fn get_diagnostics(&self, profile: &str) -> ApiResult<DiagnosticsDto> {
+        if profile.is_empty() || profile.len() > 128 || has_control(profile) {
+            return Err(bad("Invalid profile"));
+        }
+        let d = self.rt.context.diagnostics(profile).await;
+        Ok(DiagnosticsDto::from(&d))
     }
 
     /// The context the backend holds now, for the `context_changed` event.

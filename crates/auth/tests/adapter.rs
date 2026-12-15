@@ -168,8 +168,9 @@ fn mfa_profile_unsupported() {
         let src = source(&["aws-list", listing.to_str().unwrap()]);
         let e = src.resolve("mfa", &token()).await.err().unwrap();
         assert_eq!(e.kind, ErrorKind::Unsupported);
+        // The list does not look kinds up (one CLI start per key and profile was the hang).
         let profiles = src.list_profiles().await.unwrap();
-        assert_eq!(profiles[0].kind, ProfileKind::MfaUnsupported);
+        assert_eq!(profiles[0].kind, ProfileKind::Unknown);
     });
 }
 #[test]
@@ -291,13 +292,8 @@ fn profile_list_is_the_cli_names_sorted_case_insensitively_with_default_first() 
         assert_eq!(names[2], "role-one");
         assert_eq!(names[3], "spiceconex-123456780001-AWSAdministratorAccess");
         assert!(names.iter().all(|n| !n.contains("REDACTED")));
-        let kind = |n: &str| list.iter().find(|p| p.name == n).unwrap().kind;
-        assert_eq!(
-            kind("spiceconex-123456780002-PowerUserAccess"),
-            ProfileKind::Sso
-        );
-        assert_eq!(kind("role-one"), ProfileKind::Role);
-        assert_eq!(kind("zeta"), ProfileKind::Static);
+        // Kinds are not looked up: the list is names only.
+        assert!(list.iter().all(|p| p.kind == ProfileKind::Unknown));
     });
 }
 

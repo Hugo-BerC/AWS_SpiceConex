@@ -101,6 +101,10 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> ContextService<A, C
         self.creds.profile_report().await
     }
 
+    /// CLI facts for the Diagnostics panel (path, version, last runs).
+    pub async fn diagnostics(&self, profile: &str) -> crate::ports::CliDiagnostics {
+        self.creds.diagnostics(profile).await
+    }
     /// The `region` configured for a profile, when it is a valid region code.
     pub async fn profile_region(&self, profile: &str) -> Option<String> {
         let r = self.creds.profile_region(profile).await?;

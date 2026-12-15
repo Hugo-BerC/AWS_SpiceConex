@@ -14,8 +14,9 @@ use crate::database_dto::DatabasesDto;
 use crate::disk_dto::{DashboardDto, DiskAnalysisDto, VolumeDto};
 use crate::dns_dto::{DnsRegionalDto, DnsZoneDetailDto, DnsZoneListDto};
 use crate::dto::{
-    AppErrorDto, AuditVerifyDto, ContextDto, DiagnosisDto, FavouriteDto, FleetDto, OpenResultDto,
-    PreflightDto, ProfileListDto, SettingsDto, SettingsInput, SigninProgressEvent, TunnelRequest,
+    AppErrorDto, AuditVerifyDto, ContextDto, DiagnosisDto, DiagnosticsDto, FavouriteDto, FleetDto,
+    LogDto, OpenResultDto, PreflightDto, ProfileListDto, SettingsDto, SettingsInput,
+    SigninProgressEvent, TunnelRequest,
 };
 use crate::exec_dto::{CommandRunDto, ExecModeDto, OutputDto, PlanDto, PlanRequest};
 use crate::inventory_dto::{
@@ -47,7 +48,24 @@ pub async fn select_context(
     profile: String,
     region: String,
 ) -> R<ContextDto> {
+    spice_core::applog::info(
+        "context",
+        &format!("select context: profile {profile}, region {region}"),
+    );
     let result = state.select_context(&profile, &region).await;
+    match &result {
+        Ok(c) => spice_core::applog::info(
+            "context",
+            &format!(
+                "context selected: account {}, region {}",
+                c.account_id, c.region
+            ),
+        ),
+        Err(e) => spice_core::applog::warn(
+            "context",
+            &format!("select context failed: {} {}", e.kind, e.user_message),
+        ),
+    }
     // Success or failure, the UI clears its data and shows what the backend holds now.
     emit(&app, "context_changed", state.current_context());
     result
@@ -64,8 +82,19 @@ pub async fn sign_in(app: AppHandle, state: S<'_>, profile: String) -> R<()> {
             },
         );
     };
+    spice_core::applog::info(
+        "sign-in",
+        &format!("sign in requested for profile {profile}"),
+    );
     progress("started");
     let result = state.sign_in(&profile).await;
+    match &result {
+        Ok(()) => spice_core::applog::info("sign-in", "sign in finished"),
+        Err(e) => spice_core::applog::warn(
+            "sign-in",
+            &format!("sign in ended: {} {}", e.kind, e.user_message),
+        ),
+    }
     progress(match &result {
         Ok(()) => "finished",
         Err(e) if e.kind == "Cancelled" => "cancelled",
@@ -428,6 +457,16 @@ pub async fn automation_stop(state: S<'_>, execution_id: String) -> R<Automation
 #[tauri::command(rename_all = "snake_case")]
 pub async fn profile_region(state: S<'_>, profile: String) -> R<Option<String>> {
     state.profile_region(&profile).await
+}
+/// Local: the CLI the app uses (path, version, `aws configure list`, last runs). Redacted.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn get_diagnostics(state: S<'_>, profile: String) -> R<DiagnosticsDto> {
+    state.get_diagnostics(&profile).await
+}
+/// Local: log entries newer than `after`, for the Log panel. Already redacted.
+#[tauri::command(rename_all = "snake_case")]
+pub fn read_log(state: S<'_>, after: u32) -> LogDto {
+    state.read_log(after)
 }
 /// Create config file (ADR-0019): sign in to the Organizations account and run `ListAccounts`,
 /// or take the pasted `manual_accounts` list (no AWS call).

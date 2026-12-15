@@ -5,6 +5,8 @@ import type { ProfileDto } from '../generated/ProfileDto';
 import type { ProfileListDto } from '../generated/ProfileListDto';
 import { Combobox } from './Combobox';
 import { ProfileDiscovery } from './ProfileDiscovery';
+import { DiagnosticsPanel } from './DiagnosticsPanel';
+import type { DiagnosticsDto } from '../generated/DiagnosticsDto';
 import { AWS_REGIONS, DEFAULT_REGION } from '../regions';
 
 const REGION_OPTIONS = AWS_REGIONS.map((r) => ({ value: r.code, label: r.code, hint: r.name }));
@@ -17,7 +19,12 @@ interface Props {
   /** Compact indicator shown at the end of the switcher row (the marker notice). */
   notice?: ReactNode;
   onSelect: (profile: string, region: string) => void;
-  onSignIn: (profile: string) => void;
+  /** `signInPending` text: `started` (waiting for the browser) or `selecting` (CLI exited 0). */
+  signInState?: string | null;
+  /** Resolves true when the CLI exited 0: the bar then selects the context by itself. */
+  onSignIn: (profile: string) => unknown;
+  /** Collects the CLI diagnostics of the chosen profile. Without it the button is not shown. */
+  loadDiagnostics?: (profile: string) => Promise<DiagnosticsDto>;
   onCancelSignIn: () => void;
   /** The profile's configured region, `null` when it has none. When given, choosing a profile
    * preselects that region (eu-west-1 when unset); the user can still change it. */
@@ -32,6 +39,8 @@ export function ContextBar({
   profiles,
   discovery = null,
   signInPending,
+  signInState = null,
+  loadDiagnostics,
   notice,
   onSelect,
   onSignIn,
@@ -40,6 +49,7 @@ export function ContextBar({
   onCreateConfig,
 }: Props) {
   const [profile, setProfile] = useState('');
+  const [showDiag, setShowDiag] = useState(false);
   // The bar stays mounted for the whole app session. A profile with its own region preselects
   // it when the profile is chosen; otherwise the last chosen Region is kept.
   const [region, setRegion] = useState(DEFAULT_REGION);
@@ -116,8 +126,23 @@ export function ContextBar({
             Cancel sign-in
           </button>
         ) : (
-          <button type="button" disabled={chosen === ''} onClick={() => onSignIn(chosen)}>
+          <button
+            type="button"
+            disabled={chosen === ''}
+            onClick={() => {
+              const profileName = chosen;
+              const regionName = region.trim();
+              void Promise.resolve(onSignIn(profileName)).then((ok) => {
+                if (ok === true && regionName !== '') onSelect(profileName, regionName);
+              });
+            }}
+          >
             Sign in
+          </button>
+        )}
+        {loadDiagnostics !== undefined && (
+          <button type="button" disabled={chosen === ''} onClick={() => setShowDiag((v) => !v)}>
+            Diagnostics
           </button>
         )}
         {onCreateConfig !== undefined && (
@@ -129,7 +154,9 @@ export function ContextBar({
         {chosenInfo !== undefined && (
           <span className="profile-detail" data-testid="profile-detail">
             <code className="profile-full-name">{chosenInfo.name}</code>{' '}
-            <span className="profile-kind">{chosenInfo.kind}</span>{' '}
+            {chosenInfo.kind !== 'unknown' && (
+              <span className="profile-kind">{chosenInfo.kind}</span>
+            )}{' '}
             <button
               type="button"
               onClick={() => void navigator.clipboard?.writeText(chosenInfo.name)}
@@ -139,6 +166,21 @@ export function ContextBar({
           </span>
         )}{' '}
       </form>
+      {signInPending && (
+        <p role="status" data-testid="signin-status">
+          {signInState === 'selecting'
+            ? 'Signed in. Selecting the context…'
+            : `Signing in with "aws sso login --profile ${chosen}": approve in the browser window that opened. This waits until the AWS CLI exits. Use Cancel sign-in to stop.`}
+        </p>
+      )}
+      {showDiag && loadDiagnostics !== undefined && chosen !== '' && (
+        <DiagnosticsPanel
+          key={chosen}
+          profile={chosen}
+          load={loadDiagnostics}
+          onClose={() => setShowDiag(false)}
+        />
+      )}
       <ProfileDiscovery discovery={discovery} />
     </header>
   );

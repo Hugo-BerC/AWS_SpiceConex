@@ -184,7 +184,11 @@ export function reducer(s: State, a: Action): State {
     case 'quit':
       return { ...s, quit: a.runs };
     case 'signin':
-      return { ...s, signIn: a.state === 'started' ? 'started' : null };
+      // selecting is set by the app between the CLI exit and the end of the context selection.
+      return {
+        ...s,
+        signIn: a.state === 'started' || a.state === 'selecting' ? a.state : null,
+      };
     case 'tab':
       return { ...s, tab: a.tab };
     case 'active_run':

@@ -18,8 +18,8 @@ use crate::demo_config::DemoConfigFile;
 use crate::disk_dto::{DashboardDto, DiskAnalysisDto, VolumeDto};
 use crate::dns_dto::{DnsRegionalDto, DnsZoneDetailDto, DnsZoneListDto};
 use crate::dto::{
-    AuditVerifyDto, ContextDto, DiagnosisDto, FavouriteDto, FleetDto, OpenResultDto, PreflightDto,
-    ProfileListDto, RunDto, SettingsDto, SettingsInput, TunnelRequest,
+    AuditVerifyDto, ContextDto, DiagnosisDto, DiagnosticsDto, FavouriteDto, FleetDto, LogDto,
+    OpenResultDto, PreflightDto, ProfileListDto, RunDto, SettingsDto, SettingsInput, TunnelRequest,
 };
 use crate::exec_dto::{CommandRunDto, ExecModeDto, OutputDto, PlanDto, PlanRequest};
 use crate::inventory_dto::{
@@ -106,6 +106,12 @@ impl AppState {
     }
     pub async fn profile_region(&self, profile: &str) -> ApiResult<Option<String>> {
         each!(self, a => a.profile_region(profile).await)
+    }
+    pub async fn get_diagnostics(&self, profile: &str) -> ApiResult<DiagnosticsDto> {
+        each!(self, a => a.get_diagnostics(profile).await)
+    }
+    pub fn read_log(&self, after: u32) -> LogDto {
+        LogDto::since(after)
     }
     pub async fn config_discover(
         &self,

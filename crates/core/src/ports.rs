@@ -30,6 +30,9 @@ pub enum ProfileKind {
     Static,
     Process,
     MfaUnsupported,
+    /// Not looked up: the profile list is exactly what `aws configure list-profiles` prints, and
+    /// finding a kind costs one CLI start per key and profile.
+    Unknown,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -103,6 +106,28 @@ impl ProfileReport {
             skipped: Vec::new(),
         }
     }
+}
+
+/// Exit code and redacted stderr of one CLI run.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct CliRunInfo {
+    /// `None` when the process was killed, timed out or never started.
+    pub exit_code: Option<i32>,
+    /// Redacted stderr, or the reason the run did not finish. Bounded.
+    pub detail: String,
+}
+
+/// Facts about the AWS CLI the app uses. Redacted, no secret values.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct CliDiagnostics {
+    pub aws_path: Option<String>,
+    pub aws_version: Option<String>,
+    /// The config file the CLI child reads, as the app derives it from the child's environment.
+    pub config_path: Option<String>,
+    /// `aws configure list --profile <p>` as lines of name, masked value, type and location.
+    pub configure_list: Vec<String>,
+    pub last_list_profiles: Option<CliRunInfo>,
+    pub last_sso_login: Option<CliRunInfo>,
 }
 
 /// Short-lived credentials. Never serialised, never printed.
@@ -628,6 +653,12 @@ pub trait CredentialSource: Send + Sync {
     /// Sources without a config file keep the default.
     fn profile_region(&self, _profile: &str) -> impl Future<Output = Option<String>> + Send {
         async { None }
+    }
+
+    /// What the CLI adapter can tell about itself and its last runs, for the Diagnostics panel.
+    /// Sources without a CLI keep the default (empty).
+    fn diagnostics(&self, _profile: &str) -> impl Future<Output = CliDiagnostics> + Send {
+        async { CliDiagnostics::default() }
     }
 
     fn resolve(
