@@ -116,9 +116,18 @@ impl ExportCredentialsSource {
                 });
             }
         }
+        // Only `default` and no config file where the CLI looks: say where it looked. The file is
+        // not read, only checked for existence.
+        let path = self.config.child_config_path();
+        let missing = profiles.iter().all(|p| p.name == "default")
+            && path.as_ref().is_some_and(|p| !p.is_file());
         Ok(ProfileReport {
-            path: None,
-            state: ConfigFileState::Builtin,
+            path: path.map(|p| p.display().to_string()),
+            state: if missing {
+                ConfigFileState::NotFound
+            } else {
+                ConfigFileState::Builtin
+            },
             profiles,
             skipped: Vec::new(),
         })
@@ -182,7 +191,7 @@ async fn kind_of(cmds: Vec<Command>) -> ProfileKind {
 }
 /// `names` are the profile and sso-session names. They are not secrets and are shown in full in
 /// the detail (the base64-run rule would mask a long one); everything else is redacted.
-fn map_failure(out: &Output, names: &[&str]) -> AppError {
+fn map_failure(out: &Output, names: &[&str], config: Option<&std::path::Path>) -> AppError {
     let stderr = String::from_utf8_lossy(&out.stderr);
     let lower = stderr.to_lowercase();
     let sso = out
@@ -191,7 +200,7 @@ fn map_failure(out: &Output, names: &[&str]) -> AppError {
         .is_some_and(|c| SSO_EXPIRED_EXITS.contains(&c))
         && SSO_EXPIRED_MARKS.iter().any(|m| lower.contains(m));
     if lower.contains(MISSING_SSO_SESSION_MARK) {
-        return missing_sso_session(&stderr, names);
+        return missing_sso_session(&stderr, names, config);
     }
     let mut e = if sso {
         AppError::sign_in_required("")
@@ -210,14 +219,19 @@ const MISSING_SSO_SESSION_TEXT: &str = "which is not defined in your AWS config 
 
 /// A configuration problem in the user's AWS config file, not a sign-in problem: signing in
 /// cannot work until the section exists. SpiceConex never writes the AWS config file.
-fn missing_sso_session(stderr: &str, names: &[&str]) -> AppError {
+fn missing_sso_session(stderr: &str, names: &[&str], config: Option<&std::path::Path>) -> AppError {
     let profile = names.first().copied().unwrap_or_default();
     let session = names
         .get(1)
         .copied()
         .map_or_else(|| "(unknown)".to_owned(), |s| format!("\"{s}\""));
+    // The file the CLI child read. If it is not the file your terminal uses (AWS_CONFIG_FILE set
+    // in a shell profile is not seen by an app started from Finder or the Dock), that is the cause.
+    let read = config.map_or_else(String::new, |p| {
+        format!(" (the AWS CLI read {})", p.display())
+    });
     let text = format!(
-        "Profile \"{profile}\" uses sso-session {session}, {MISSING_SSO_SESSION_TEXT}. \
+        "Profile \"{profile}\" uses sso-session {session}, {MISSING_SSO_SESSION_TEXT}{read}. \
          Add the [sso-session] section (run \"aws configure sso-session\", or \"aws configure sso --profile {profile}\") \
          or fix the profile's sso_session line, then sign in again. SpiceConex does not change the AWS config file."
     );
@@ -286,7 +300,8 @@ impl CredentialSource for ExportCredentialsSource {
             let session = self.config_value("sso_session", profile).await;
             let mut names = vec![profile];
             names.extend(session.as_deref());
-            return Err(map_failure(&out, &names));
+            let cfg = self.config.child_config_path();
+            return Err(map_failure(&out, &names, cfg.as_deref()));
         }
         parse_credentials(&out.stdout)
     }

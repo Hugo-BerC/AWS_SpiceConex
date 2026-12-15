@@ -321,6 +321,44 @@ fn profile_list_does_not_read_the_config_file() {
 }
 
 #[test]
+fn failing_list_profiles_is_an_error_with_redacted_stderr_not_default() {
+    common::run(async {
+        let dir = common::temp_dir("list-fails");
+        let listing = dir.join("list.txt");
+        std::fs::write(&listing, "default\nother\n").unwrap();
+        let mut cfg = stub_config(&["aws-list", listing.to_str().unwrap()]);
+        cfg.extra_env.push((
+            OsString::from("STUB_LIST_FAIL"),
+            OsString::from("boom AKIAABCDEFGHIJKLMNOP"),
+        ));
+        let e = ExportCredentialsSource::new(cfg)
+            .profile_report()
+            .await
+            .err()
+            .unwrap();
+        assert_eq!(e.kind, ErrorKind::CredentialError);
+        assert!(e.detail_redacted.contains("boom"));
+        assert!(!e.detail_redacted.contains("AKIAABCDEFGHIJKLMNOP"));
+    });
+}
+#[test]
+fn only_default_with_no_config_file_reports_where_the_cli_looked() {
+    common::run(async {
+        let dir = common::temp_dir("only-default");
+        let listing = dir.join("list.txt");
+        std::fs::write(&listing, "default\n").unwrap();
+        let mut cfg = stub_config(&["aws-list", listing.to_str().unwrap()]);
+        cfg.config_file = Some(dir.join("missing-config"));
+        let r = ExportCredentialsSource::new(cfg)
+            .profile_report()
+            .await
+            .unwrap();
+        assert_eq!(r.profiles.len(), 1);
+        assert_eq!(r.state, core::ports::ConfigFileState::NotFound);
+        assert!(r.path.unwrap().ends_with("missing-config"));
+    });
+}
+#[test]
 fn profile_list_without_the_cli_is_an_error_not_a_file_fallback() {
     common::run(async {
         let cfg = AwsCliConfig {
@@ -473,9 +511,17 @@ fn missing_sso_session_section_says_so_with_full_names_for_resolve_and_sign_in()
             "\naws: [ERROR]: An error occurred (Configuration): Unable to retrieve credentials: The specified sso-session does not exist: \"{session}\""
         );
         let mut cfg = stub_config(&["aws-export", "--exit", "253", &stderr]);
-        cfg.config_file = Some(config);
+        cfg.config_file = Some(config.clone());
         let src = ExportCredentialsSource::new(cfg);
         let resolve = src.resolve(profile, &token()).await.err().unwrap();
+        // The message names the file the CLI read, so a different file than the terminal's shows.
+        assert!(
+            resolve
+                .user_message
+                .contains(&format!("the AWS CLI read {}", config.display())),
+            "{}",
+            resolve.user_message
+        );
         let sign_in = src.sign_in(profile, &token()).await.err().unwrap();
         for e in [resolve, sign_in] {
             assert_eq!(e.kind, ErrorKind::CredentialError);

@@ -7,6 +7,10 @@ export function discoverySummary(d: ProfileListDto): string | null {
   const n = d.profiles.length;
   switch (d.file_state) {
     case 'builtin':
+      // One profile or none: say which file the AWS CLI read, so a different file than the
+      // terminal's (AWS_CONFIG_FILE set only in a shell profile) is visible.
+      if (n <= 1 && d.source_path !== null)
+        return `"aws configure list-profiles" listed ${n === 0 ? 'no profiles' : `only "${d.profiles[0]?.name ?? ''}"`}, reading ${d.source_path}. If your terminal lists more, it uses another config file: start SpiceConex from that terminal, or check AWS_CONFIG_FILE.`;
       return null;
     case 'not_found':
       return `No AWS config file was found at ${where}. Create profiles with "aws configure sso", or start the app from a terminal where AWS_CONFIG_FILE is set.`;

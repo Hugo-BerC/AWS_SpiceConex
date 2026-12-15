@@ -20,6 +20,11 @@ const ALLOWED_ENV: &[&str] = &[
     "TMP",
     "TMPDIR",
     "USERNAME",
+    "USER",
+    "LOGNAME",
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
     "AWS_CONFIG_FILE",
     "AWS_SHARED_CREDENTIALS_FILE",
     "AWS_CA_BUNDLE",
@@ -54,7 +59,6 @@ pub fn find_in_path(path_var: &OsString) -> Option<PathBuf> {
 /// is the home directory), else `<home>/.aws/config`. Home is `HOME` (macOS and Linux) or, on
 /// Windows, `USERPROFILE`, then `HOME`, then `HOMEDRIVE` plus `HOMEPATH`. Empty values count as unset.
 /// `get` reads the environment, so tests pass fixed values.
-#[allow(dead_code)] // the profile list no longer reads the file; the path rules stay tested for diagnostics
 pub(crate) fn resolve_config_path(
     get: impl Fn(&str) -> Option<OsString>,
     windows: bool,
@@ -127,12 +131,18 @@ impl AwsCliConfig {
         }
     }
 
-    #[allow(dead_code)]
-    pub(crate) fn config_path(&self) -> Option<PathBuf> {
-        if let Some(p) = &self.config_file {
-            return Some(p.clone());
-        }
-        resolve_config_path(|k| std::env::var_os(k), cfg!(windows))
+    /// The config file the child will look at, from the child's own environment.
+    pub(crate) fn child_config_path(&self) -> Option<PathBuf> {
+        let env = self.child_env();
+        resolve_config_path(
+            |k| {
+                env.iter()
+                    .rev()
+                    .find(|(n, _)| n.to_string_lossy().eq_ignore_ascii_case(k))
+                    .map(|(_, v)| v.clone())
+            },
+            cfg!(windows),
+        )
     }
 
     pub(crate) fn child_env(&self) -> Vec<(OsString, OsString)> {
@@ -247,6 +257,22 @@ mod tests {
         );
     }
 
+    #[test]
+    fn child_env_keeps_home_and_the_locale_the_cli_needs_on_a_mac() {
+        let vars = [
+            ("HOME", "/Users/t"),
+            ("USER", "t"),
+            ("LANG", "en_US.UTF-8"),
+            ("PATH", "/usr/bin"),
+            ("SOME_SECRET", "x"),
+        ]
+        .map(|(k, v)| (OsString::from(k), OsString::from(v)));
+        let kept: Vec<String> = allowed_env(vars)
+            .into_iter()
+            .map(|(k, _)| k.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(kept, ["HOME", "USER", "LANG", "PATH"]);
+    }
     #[test]
     fn find_in_path_skips_relative_entries() {
         let dir = std::env::temp_dir().join("spiceconex-find-aws");
