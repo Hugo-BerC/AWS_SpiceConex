@@ -43,7 +43,7 @@ try {
   const frozen = await page.evaluate(() => Object.isFrozen(Object.prototype));
   assert(frozen, 'Object.prototype is frozen in the real window');
   await page.getByRole('status').filter({ hasText: 'DEMO MODE' }).waitFor({ timeout: 5000 });
-  await page.getByLabel('Region').fill('us-east-1');
+  await page.getByRole('combobox', { name: 'Region' }).fill('us-east-1');
   await page.getByRole('button', { name: 'Select context' }).click();
   await page.getByTestId('ctx-account').filter({ hasText: '123456789012' }).waitFor({ timeout: 20000 });
   await nav('Fleet');

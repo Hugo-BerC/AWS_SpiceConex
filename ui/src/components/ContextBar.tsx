@@ -4,6 +4,9 @@ import type { ProfileDto } from '../generated/ProfileDto';
 import type { ProfileListDto } from '../generated/ProfileListDto';
 import { Combobox } from './Combobox';
 import { ProfileDiscovery } from './ProfileDiscovery';
+import { AWS_REGIONS, DEFAULT_REGION } from '../regions';
+
+const REGION_OPTIONS = AWS_REGIONS.map((r) => ({ value: r.code, label: r.code, hint: r.name }));
 
 interface Props {
   context: ContextDto | null;
@@ -29,7 +32,8 @@ export function ContextBar({
   onCancelSignIn,
 }: Props) {
   const [profile, setProfile] = useState('');
-  const [region, setRegion] = useState('');
+  // The bar stays mounted for the whole app session, so the last chosen Region is kept.
+  const [region, setRegion] = useState(DEFAULT_REGION);
   const chosen = profile !== '' ? profile : (profiles[0]?.name ?? '');
   const profileOptions = useMemo(
     () => profiles.map((p) => ({ value: p.name, label: p.name })),
@@ -86,14 +90,14 @@ export function ContextBar({
           placeholder="type to search"
           onChange={setProfile}
         />
-        <label>
-          Region
-          <input
-            value={region}
-            placeholder="us-east-1"
-            onChange={(e) => setRegion(e.target.value)}
-          />
-        </label>
+        <Combobox
+          label="Region"
+          className="region-select"
+          options={REGION_OPTIONS}
+          value={region}
+          placeholder="type to search"
+          onChange={setRegion}
+        />
         <button type="submit" className="primary" disabled={chosen === '' || region.trim() === ''}>
           Select context
         </button>

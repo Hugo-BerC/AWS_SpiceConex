@@ -335,3 +335,162 @@ fn profile_list_without_the_cli_is_an_error_not_a_file_fallback() {
         assert_eq!(e.kind, ErrorKind::CredentialError);
     });
 }
+
+/// Each `--profile` value the stub saw, in order (argv joined by spaces; names have no spaces).
+fn profiles_in_log(log: &std::path::Path) -> Vec<String> {
+    let text = std::fs::read_to_string(log).unwrap_or_default();
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let t: Vec<&str> = line.split(' ').collect();
+        for w in t.windows(2) {
+            if w[0] == "--profile" {
+                out.push(w[1].to_owned());
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn argv_profile_is_exactly_the_selected_list_profiles_entry() {
+    common::run(async {
+        let dir = common::temp_dir("argv-profile");
+        let long = "spiceconex-123456789012-AWSAdministratorAccess-eu-west-1-x";
+        assert!(long.len() > 40);
+        let listing = dir.join("list.txt");
+        std::fs::write(
+            &listing,
+            format!("default\nteam-a-2\n{long}\n{long}|sso_session\nZ9_profile.v2\n"),
+        )
+        .unwrap();
+        let log = dir.join("argv.log");
+        let _ = std::fs::remove_file(&log);
+        let mut cfg = stub_config(&["aws-list", listing.to_str().unwrap()]);
+        cfg.extra_env = vec![(
+            OsString::from("STUB_ARGV_LOG"),
+            log.clone().into_os_string(),
+        )];
+        let src = ExportCredentialsSource::new(cfg);
+        let list = src.list_profiles().await.unwrap();
+        let names: Vec<String> = list.iter().map(|p| p.name.clone()).collect();
+        assert!(names.contains(&long.to_owned()));
+        for name in &names {
+            std::fs::write(&log, "").unwrap();
+            // The stub has no export-credentials or sso login for aws-list: both fail, after
+            // the CLI was started with the profile.
+            let _ = src.resolve(name, &token()).await;
+            let _ = src.sign_in(name, &token()).await;
+            let seen = profiles_in_log(&log);
+            assert!(!seen.is_empty());
+            assert!(seen.iter().all(|p| p == name), "{name}: {seen:?}");
+            let text = std::fs::read_to_string(&log).unwrap();
+            assert!(text.contains(&format!(
+                "export-credentials --profile {name} --format process"
+            )));
+            assert!(text.contains(&format!("sso login --profile {name}")));
+        }
+    });
+}
+
+#[test]
+fn missing_sso_token_with_exit_253_asks_to_sign_in_and_shows_full_names() {
+    common::run(async {
+        let dir = common::temp_dir("sso-253");
+        let profile = "spiceconex-123456789012-AWSAdministratorAccess";
+        let session = "my-company-identity-center-session-0123456789";
+        let config = dir.join("config");
+        std::fs::write(
+            &config,
+            format!("[profile {profile}]\nsso_session = {session}\n[sso-session {session}]\nsso_region = eu-west-1\n"),
+        )
+        .unwrap();
+        let stderr = format!(
+            "\nUnable to retrieve credentials: Error loading SSO Token: Token for {session} does not exist AKIAABCDEFGHIJKLMNOP"
+        );
+        for (code, marked) in [("253", true), ("255", true), ("253", false)] {
+            let text = if marked {
+                stderr.clone()
+            } else {
+                "Unable to retrieve credentials: no credentials found".to_owned()
+            };
+            let mut cfg = stub_config(&["aws-export", "--exit", code, &text]);
+            cfg.config_file = Some(config.clone());
+            let e = ExportCredentialsSource::new(cfg)
+                .resolve(profile, &token())
+                .await
+                .err()
+                .unwrap();
+            if marked {
+                assert_eq!(e.kind, ErrorKind::SignInRequired, "exit {code}");
+                assert!(
+                    e.detail_redacted
+                        .contains(&format!("Token for {session} does not exist")),
+                    "{}",
+                    e.detail_redacted
+                );
+                assert!(!e.detail_redacted.contains("AKIAABCDEFGHIJKLMNOP"));
+                assert!(!e.detail_redacted.contains('*'));
+            } else {
+                assert_eq!(e.kind, ErrorKind::CredentialError);
+            }
+        }
+    });
+}
+
+#[test]
+fn expired_token_wording_of_newer_cli_asks_to_sign_in() {
+    common::run(async {
+        for text in [
+            "Unable to retrieve credentials: Error when retrieving token from sso: Token has expired and refresh failed",
+            "The SSO session associated with this profile has expired or is otherwise invalid. To refresh this SSO session run aws sso login with the corresponding profile.",
+        ] {
+            let e = source(&["aws-export", "--exit", "253", text])
+                .resolve("p", &token())
+                .await
+                .err()
+                .unwrap();
+            assert_eq!(e.kind, ErrorKind::SignInRequired, "{text}");
+        }
+    });
+}
+
+#[test]
+fn missing_sso_session_section_says_so_with_full_names_for_resolve_and_sign_in() {
+    common::run(async {
+        let dir = common::temp_dir("missing-session");
+        let profile = "w-sdlc-pre-cc-ibcom-platform";
+        let session = "spiceconex-29f3b1fd56aa";
+        let config = dir.join("config");
+        // The profile names an sso-session whose section is missing, as the legacy tool left it.
+        std::fs::write(
+            &config,
+            format!(
+                "[profile {profile}]\nsso_session = {session}\nsso_account_id = 123456789012\n"
+            ),
+        )
+        .unwrap();
+        let stderr = format!(
+            "\naws: [ERROR]: An error occurred (Configuration): Unable to retrieve credentials: The specified sso-session does not exist: \"{session}\""
+        );
+        let mut cfg = stub_config(&["aws-export", "--exit", "253", &stderr]);
+        cfg.config_file = Some(config);
+        let src = ExportCredentialsSource::new(cfg);
+        let resolve = src.resolve(profile, &token()).await.err().unwrap();
+        let sign_in = src.sign_in(profile, &token()).await.err().unwrap();
+        for e in [resolve, sign_in] {
+            assert_eq!(e.kind, ErrorKind::CredentialError);
+            assert!(
+                e.user_message.contains(&format!(
+                    "Profile \"{profile}\" uses sso-session \"{session}\", which is not defined in your AWS config file"
+                )),
+                "{}",
+                e.user_message
+            );
+            assert!(e.user_message.contains("aws configure sso"));
+            assert!(e
+                .user_message
+                .contains("does not change the AWS config file"));
+            assert!(e.detail_redacted.contains(session));
+        }
+    });
+}

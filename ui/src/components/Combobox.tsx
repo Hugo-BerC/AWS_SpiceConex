@@ -4,7 +4,7 @@ export interface ComboOption {
   value: string;
   /** Text shown in the list and in the box once chosen. Untrusted text: rendered as text only. */
   label: string;
-  /** Optional secondary text, shown after the label and not searched. */
+  /** Optional secondary text, shown after the label. Typing matches it too. */
   hint?: string;
 }
 
@@ -42,7 +42,11 @@ export function Combobox({
   const shown = useMemo(
     () =>
       typed && needle !== ''
-        ? options.filter((o) => o.label.toLowerCase().includes(needle))
+        ? options.filter(
+            (o) =>
+              o.label.toLowerCase().includes(needle) ||
+              (o.hint?.toLowerCase().includes(needle) ?? false),
+          )
         : options,
     [options, typed, needle],
   );
@@ -52,6 +56,24 @@ export function Combobox({
     setTyped(false);
     setQuery('');
     setActive(0);
+  };
+  const openAll = () => {
+    setTyped(false);
+    setQuery('');
+    setOpen(true);
+    setActive(
+      Math.max(
+        options.findIndex((o) => o.value === value),
+        0,
+      ),
+    );
+  };
+  const commitOnBlur = () => {
+    const exact = typed
+      ? options.find((o) => o.label.toLowerCase() === query.trim().toLowerCase())
+      : undefined;
+    if (exact !== undefined && exact.value !== value) onChange(exact.value);
+    close();
   };
   const choose = (o: ComboOption) => {
     onChange(o.value);
@@ -122,7 +144,9 @@ export function Combobox({
               ),
             );
           }}
-          onClick={() => setOpen(true)}
+          onClick={() => {
+            if (!open) openAll();
+          }}
           onChange={(e) => {
             setTyped(true);
             setQuery(e.target.value);
@@ -130,8 +154,28 @@ export function Combobox({
             setOpen(true);
           }}
           onKeyDown={onKeyDown}
-          onBlur={close}
+          onBlur={commitOnBlur}
         />
+        <button
+          type="button"
+          className="combo-toggle"
+          aria-label={`Show all: ${label}`}
+          aria-expanded={open}
+          aria-controls={listId}
+          tabIndex={-1}
+          disabled={disabled}
+          // mousedown keeps the focus in the input, so its blur does not close the list.
+          onMouseDown={(e) => {
+            e.preventDefault();
+            if (open && !typed) close();
+            else {
+              inputRef.current?.focus();
+              openAll();
+            }
+          }}
+        >
+          <span aria-hidden="true">{'\u25BE'}</span>
+        </button>
         {open && (
           <ul id={listId} role="listbox" aria-label={label} className="combo-list">
             {shown.length === 0 && (

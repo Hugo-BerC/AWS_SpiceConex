@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ContextBar } from './ContextBar';
+import { Inventory, type InventoryApi } from './inventory/Inventory';
 import type { ProfileDto } from '../generated/ProfileDto';
 
 const sets = ['AWSAdministratorAccess', 'AWSReadOnlyAccess', 'PowerUserAccess'];
@@ -58,7 +59,6 @@ describe('profile picker', () => {
     await userEvent.keyboard('{ArrowDown}{ArrowDown}{Enter}');
     // The first ArrowDown opens the list on the chosen profile, the second moves one down.
     expect(box).toHaveValue(profiles[1]?.name);
-    await userEvent.type(screen.getByRole('textbox', { name: 'Region' }), 'eu-west-1');
     await userEvent.click(screen.getByRole('button', { name: 'Select context' }));
     expect(onSelect).toHaveBeenCalledWith(profiles[1]?.name, 'eu-west-1');
   });
@@ -68,5 +68,81 @@ describe('profile picker', () => {
     await userEvent.keyboard('zzzz');
     expect(screen.queryAllByRole('option')).toHaveLength(0);
     expect(screen.getByText('No match')).toBeInTheDocument();
+  });
+});
+
+describe('profile and region dropdowns', () => {
+  const long = profiles[2]?.name ?? '';
+  it('the chevron opens the full sorted profile list without typing, and a click sets the exact name', async () => {
+    const onSelect = vi.fn();
+    const onSignIn = vi.fn();
+    render(<ContextBar {...props} onSelect={onSelect} onSignIn={onSignIn} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Show all: Profile' }));
+    const list = screen.getByRole('listbox', { name: 'Profile' });
+    expect(
+      within(list)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(profiles.map((p) => p.name));
+    await userEvent.click(within(list).getByRole('option', { name: long }));
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Profile' })).toHaveValue(long);
+    await userEvent.click(screen.getByRole('button', { name: 'Select context' }));
+    expect(onSelect).toHaveBeenCalledWith(long, 'eu-west-1');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(onSignIn).toHaveBeenCalledWith(long);
+  });
+  it('clicking the profile box also opens the full list, even with a name already chosen', async () => {
+    render(<ContextBar {...props} />);
+    await userEvent.click(screen.getByRole('combobox', { name: 'Profile' }));
+    expect(screen.getAllByRole('option')).toHaveLength(profiles.length);
+  });
+  it('region defaults to eu-west-1, lists AWS Regions with names, and keeps the last choice', async () => {
+    const onSelect = vi.fn();
+    const { rerender } = render(<ContextBar {...props} onSelect={onSelect} />);
+    const region = screen.getByRole('combobox', { name: 'Region' });
+    expect(region).toHaveValue('eu-west-1');
+    await userEvent.click(screen.getByRole('button', { name: 'Show all: Region' }));
+    const options = screen.getAllByRole('option');
+    expect(options.length).toBeGreaterThan(30);
+    expect(options.every((o) => /^[a-z]{2}(-[a-z]+)+-[0-9]/.test(o.textContent ?? ''))).toBe(true);
+    expect(options.map((o) => o.textContent)).toContain('us-east-1 US East (N. Virginia)');
+    await userEvent.keyboard('{Escape}');
+    // Typing filters by code or name.
+    await userEvent.clear(region);
+    await userEvent.keyboard('frank');
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'eu-central-1 Europe (Frankfurt)',
+    ]);
+    await userEvent.keyboard('{Enter}');
+    expect(region).toHaveValue('eu-central-1');
+    // A new profile list (or a profile with its own region) does not reset the choice.
+    rerender(<ContextBar {...props} profiles={[...profiles]} onSelect={onSelect} />);
+    expect(screen.getByRole('combobox', { name: 'Region' })).toHaveValue('eu-central-1');
+    await userEvent.click(screen.getByRole('button', { name: 'Select context' }));
+    expect(onSelect).toHaveBeenCalledWith('default', 'eu-central-1');
+  });
+  it('typing an exact region code and leaving the box chooses it', async () => {
+    const onSelect = vi.fn();
+    render(<ContextBar {...props} onSelect={onSelect} />);
+    const region = screen.getByRole('combobox', { name: 'Region' });
+    await userEvent.clear(region);
+    await userEvent.type(region, 'us-west-2');
+    await userEvent.click(screen.getByRole('button', { name: 'Select context' }));
+    expect(onSelect).toHaveBeenCalledWith('default', 'us-west-2');
+  });
+  it('the Inventory profile control is the same dropdown', async () => {
+    const api = {
+      inventorySelectContext: vi.fn(async () => {
+        throw new Error('not called');
+      }),
+    } as unknown as InventoryApi;
+    render(<Inventory profiles={profiles} api={api} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Show all: Aggregator profile' }));
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(
+      profiles.map((p) => p.name),
+    );
+    await userEvent.click(screen.getByRole('option', { name: long }));
+    expect(screen.getByRole('combobox', { name: 'Aggregator profile' })).toHaveValue(long);
   });
 });

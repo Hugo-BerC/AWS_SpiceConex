@@ -361,3 +361,33 @@ function vi_calls(cmd: string): unknown[] {
 function vi_invoke_calls(): [string, unknown][] {
   return (invoke as unknown as { mock: { calls: [string, unknown][] } }).mock.calls;
 }
+
+describe('area navigation', () => {
+  const entries = [
+    ['Connect', ['Fleet', 'Sessions', 'Tunnels']],
+    ['Remote execution', ['Commands', 'Automation']],
+    ['Databases', ['Databases']],
+    ['Storage', ['Storage']],
+    ['Network', ['Network']],
+    ['Containers', ['Containers']],
+    ['Inventory', ['Inventory']],
+    ['Performance', ['Disk performance']],
+  ] as const;
+  for (const demo of [false, true]) {
+    it(`renders every area entry, Inventory, Run Command and Automation included (${demo ? 'demo' : 'real'} mode)`, async () => {
+      await start({ get_settings: settings({ demo_enabled: demo }) });
+      const nav = screen.getByRole('navigation', { name: 'Screens' });
+      for (const [area, tabs] of entries) {
+        const group = within(nav).getByRole('group', { name: area });
+        for (const t of tabs) expect(within(group).getByRole('button', { name: t })).toBeEnabled();
+      }
+      expect(within(nav).getByRole('button', { name: 'Preflight' })).toBeInTheDocument();
+      expect(within(nav).getByRole('button', { name: 'Settings' })).toBeInTheDocument();
+      await tab('Inventory');
+      expect(within(nav).getByRole('button', { name: 'Inventory' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+    });
+  }
+});
