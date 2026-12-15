@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { toAppError } from '../api';
 import type { ContextDto } from '../generated/ContextDto';
 import type { DashboardDto } from '../generated/DashboardDto';
+import type { DashboardPreviewDto } from '../generated/DashboardPreviewDto';
 import type { VolumeDto } from '../generated/VolumeDto';
 
 interface Props {
@@ -10,6 +11,8 @@ interface Props {
   onList: (instanceId: string) => Promise<VolumeDto[]>;
   onCreate: (instanceId: string) => Promise<DashboardDto>;
   onDelete: (instanceId: string) => Promise<null>;
+  /** What the dashboard will contain, before it is created. */
+  onPreview?: (instanceId: string) => Promise<DashboardPreviewDto>;
 }
 
 type Pending = 'create' | 'delete' | null;
@@ -17,13 +20,14 @@ type Pending = 'create' | 'delete' | null;
 /** Volumes of one EC2 instance and its performance dashboard. Every value came from AWS and is
  * rendered as text. Creating or deleting the dashboard is a write (ADR-0016): it is refused in a
  * read-only context and asks for one extra click in a production context. */
-export function DisksPanel({ instanceId, context, onList, onCreate, onDelete }: Props) {
+export function DisksPanel({ instanceId, context, onList, onCreate, onDelete, onPreview }: Props) {
   const [volumes, setVolumes] = useState<VolumeDto[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dashboard, setDashboard] = useState<DashboardDto | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<Pending>(null);
+  const [preview, setPreview] = useState<DashboardPreviewDto | null>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   // The panel is keyed by instance and context generation, so a late answer only ever lands in
   // the panel that asked.
@@ -42,6 +46,15 @@ export function DisksPanel({ instanceId, context, onList, onCreate, onDelete }: 
       alive.current = false;
     };
   }, [instanceId, onList]);
+  useEffect(() => {
+    if (onPreview === undefined) return;
+    onPreview(instanceId).then(
+      (p) => {
+        if (alive.current) setPreview(p);
+      },
+      () => undefined,
+    );
+  }, [instanceId, onPreview]);
   useEffect(() => {
     if (pending !== null) cancelRef.current?.focus();
   }, [pending]);
@@ -81,8 +94,9 @@ export function DisksPanel({ instanceId, context, onList, onCreate, onDelete }: 
     else run(what);
   };
   const copy = () => {
-    if (dashboard === null) return;
-    navigator.clipboard?.writeText(dashboard.console_url).then(
+    const url = dashboard?.console_url ?? preview?.console_url;
+    if (url === undefined) return;
+    navigator.clipboard?.writeText(url).then(
       () => setStatus('Link copied'),
       () => setStatus('Copy failed. Select the link text.'),
     );
@@ -156,6 +170,21 @@ export function DisksPanel({ instanceId, context, onList, onCreate, onDelete }: 
           <button type="button" className="primary" onClick={() => run(pending)}>
             {pending === 'create' ? 'Create' : 'Delete'}
           </button>
+        </div>
+      )}
+      {preview !== null && preview.widgets.length > 0 && (
+        <div className="dashboard-preview">
+          <h4>Dashboard preview: {preview.name}</h4>
+          <ul>
+            {preview.widgets.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
+          {dashboard === null && (
+            <button type="button" onClick={copy}>
+              Copy console link
+            </button>
+          )}
         </div>
       )}
       {status !== null && <p role="status">{status}</p>}

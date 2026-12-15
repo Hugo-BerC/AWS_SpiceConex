@@ -5,7 +5,7 @@ use super::audit::{AuditRequest, AuditService};
 use super::context::{ContextService, Session};
 use crate::domain::audit::{AuditAction, OpClass, Outcome};
 use crate::domain::disk::{
-    console_url, dashboard_body, dashboard_name, validate_instance_id, Volume,
+    console_url, dashboard_body, dashboard_name, validate_instance_id, widget_titles, Volume,
 };
 use crate::error::{AppError, ErrorKind};
 use crate::ports::{AuditSink, AwsApi, Clock, CredentialSource};
@@ -18,6 +18,13 @@ pub struct DashboardInfo {
     pub console_url: String,
 }
 
+/// What `create_dashboard` would build, shown before anything is written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DashboardPreview {
+    pub name: String,
+    pub console_url: String,
+    pub widgets: Vec<String>,
+}
 pub struct DiskService<A, C, S, K> {
     ctx: Arc<ContextService<A, C, S, K>>,
     aws: Arc<A>,
@@ -56,6 +63,23 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> DiskService<A, C, S
         }
     }
 
+    /// The dashboard name, the console link and the widget titles for the current volumes
+    /// (Inspect, one read call). Writes nothing.
+    pub async fn preview_dashboard(&self, instance_id: &str) -> Result<DashboardPreview, AppError> {
+        let volumes = self.list_volumes(instance_id).await?;
+        let session = self.ctx.session().await?;
+        let name = dashboard_name(instance_id);
+        let widgets = if volumes.is_empty() {
+            Vec::new()
+        } else {
+            widget_titles(&session.context.region, instance_id, &volumes)?
+        };
+        Ok(DashboardPreview {
+            console_url: console_url(&session.context.region, &name),
+            name,
+            widgets,
+        })
+    }
     /// Create or replace the dashboard `SpiceConex-<instance-id>` from the current volumes.
     pub async fn create_dashboard(&self, instance_id: &str) -> Result<DashboardInfo, AppError> {
         validate_instance_id(instance_id)?;
@@ -64,7 +88,7 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> DiskService<A, C, S
             return Err(AppError::read_only_context());
         }
         let volumes = self.volumes_in(&session, instance_id).await?;
-        let body = dashboard_body(&session.context.region, &volumes)?;
+        let body = dashboard_body(&session.context.region, instance_id, &volumes)?;
         let name = dashboard_name(instance_id);
         let mut req = AuditRequest::new(AuditAction::DashboardCreate, OpClass::Change)
             .with_context(&session.context);
