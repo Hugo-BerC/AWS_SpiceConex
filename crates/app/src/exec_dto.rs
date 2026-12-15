@@ -139,17 +139,21 @@ impl From<&PlanView> for PlanDto {
             plan_id: p.plan_id.clone(),
             account_id: p.account_id.clone(),
             region: p.region.clone(),
-            principal_arn: redact(&p.principal_arn),
+            principal_arn: spice_core::redact::redact_name(&p.principal_arn),
             production: p.production,
             matched_pattern: p.matched_pattern.as_deref().map(redact),
             document_name: p.document_name.clone(),
-            document_owner: redact(&p.document_owner),
-            document_version: redact(&p.document_version),
+            document_owner: spice_core::redact::redact_name(&p.document_owner),
+            document_version: spice_core::redact::redact_name(&p.document_version),
             // A document hash is 64 hex characters. The redactor reads that as a secret shape, and the
             // review must show it, so it is passed through as the service produced it.
             document_hash: p.document_hash.clone(),
-            document_hash_type: redact(&p.document_hash_type),
-            platform_types: p.platform_types.iter().map(|t| redact(t)).collect(),
+            document_hash_type: spice_core::redact::redact_name(&p.document_hash_type),
+            platform_types: p
+                .platform_types
+                .iter()
+                .map(|t| spice_core::redact::redact_name(t))
+                .collect(),
             effect_class: class_name(p.effect_class).to_owned(),
             parameters: p
                 .parameters
@@ -166,8 +170,8 @@ impl From<&PlanView> for PlanDto {
                 .map(|t| PlanTargetDto {
                     id: t.id.clone(),
                     name: t.name.as_deref().map(redact),
-                    platform: redact(&t.platform),
-                    ping_status: redact(&t.ping_status),
+                    platform: spice_core::redact::redact_name(&t.platform),
+                    ping_status: spice_core::redact::redact_name(&t.ping_status),
                 })
                 .collect(),
             excluded: p
@@ -235,7 +239,7 @@ impl From<&NodeRow> for NodeRowDto {
             chip: chip(&n.state).to_owned(),
             terminal: n.state.is_terminal(),
             not_visible_yet: n.state == InvocationState::NotVisibleYet,
-            status: redact(&n.status),
+            status: spice_core::redact::redact_name(&n.status),
             status_details: redact(&n.status_details),
         }
     }
@@ -302,7 +306,7 @@ impl From<&RunView> for CommandRunDto {
                 .denied_action
                 .as_ref()
                 .map(|d| crate::dto::DeniedActionDto {
-                    action: redact(&d.action),
+                    action: spice_core::redact::redact_name(&d.action),
                     resource: d.resource.as_deref().map(redact),
                 }),
             notice: r.notice.as_deref().map(redact),
@@ -334,7 +338,7 @@ impl From<&OutputView> for OutputDto {
         Self {
             node_id: o.node_id.clone(),
             chip: chip(&o.state).to_owned(),
-            status: redact(&o.status),
+            status: spice_core::redact::redact_name(&o.status),
             status_details: redact(&o.status_details),
             stdout: redact(&o.stdout),
             stderr: redact(&o.stderr),

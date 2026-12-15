@@ -2,7 +2,7 @@
 //! `redact` here.
 use serde::Serialize;
 use spice_core::domain::storage::{StorageChild, StorageFs};
-use spice_core::redact::redact;
+use spice_core::redact::{redact, redact_name};
 use spice_core::services::storage::{StorageDetail, StorageListing};
 use ts_rs::TS;
 
@@ -60,13 +60,13 @@ pub struct StorageDetailDto {
 }
 
 fn r(s: &str) -> String {
-    redact(s)
+    redact_name(s)
 }
 fn ro(s: &Option<String>) -> Option<String> {
-    s.as_deref().map(redact)
+    s.as_deref().map(redact_name)
 }
 fn rv(v: &[String]) -> Vec<String> {
-    v.iter().map(|s| redact(s)).collect()
+    v.iter().map(|s| redact_name(s)).collect()
 }
 
 impl From<&StorageFs> for StorageFsDto {

@@ -95,14 +95,18 @@ impl<S: AuditSink, K: Clock> AuditService<S, K> {
             ts: rfc3339(self.clock.now()),
             app_version: env!("CARGO_PKG_VERSION").to_owned(),
             context: req.context.map(|c| AuditContext {
-                profile: redact(&c.profile),
+                profile: crate::redact::redact_name(&c.profile),
                 account_id: c.account_id,
                 region: c.region,
-                principal_arn: redact(&c.principal_arn),
+                principal_arn: crate::redact::redact_name(&c.principal_arn),
             }),
             action: req.action,
             class: req.class,
-            targets: req.targets.iter().map(|t| redact(t)).collect(),
+            targets: req
+                .targets
+                .iter()
+                .map(|t| crate::redact::redact_name(t))
+                .collect(),
             session_id: req.session_id.as_deref().map(redact),
             outcome,
             error_kind,
@@ -112,7 +116,7 @@ impl<S: AuditSink, K: Clock> AuditService<S, K> {
             config: req.config.map(|c| ConfigAudit {
                 profile_count: c.profile_count,
                 backup_path: c.backup_path.as_deref().map(redact),
-                sso_host: redact(&c.sso_host),
+                sso_host: crate::redact::redact_name(&c.sso_host),
             }),
         };
         self.sink.append(entry).await.map_err(unavailable)

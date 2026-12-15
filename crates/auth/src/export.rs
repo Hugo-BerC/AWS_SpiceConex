@@ -261,14 +261,21 @@ impl ExportCredentialsSource {
         }
         names.sort_by_cached_key(|n| (n != "default", n.to_lowercase()));
         names.dedup();
-        applog::info(
-            "profiles",
-            &format!(
-                "list-profiles returned {} profile(s) in {} ms",
-                names.len(),
-                started.elapsed().as_millis()
-            ),
+        let config_path = self.config.child_config_path();
+        let parsed = format!(
+            "list-profiles parsed {} profile(s) from {} stdout byte(s) in {} ms; config file {}",
+            names.len(),
+            out.stdout.len(),
+            started.elapsed().as_millis(),
+            config_path
+                .as_ref()
+                .map_or("unknown".to_owned(), |p| p.display().to_string())
         );
+        if names.is_empty() {
+            applog::warn("profiles", &parsed);
+        } else {
+            applog::info("profiles", &parsed);
+        }
         // The kind is not looked up: one CLI start per key and profile made the list, sign-in and
         // select context take minutes with dozens of profiles.
         let profiles: Vec<ProfileInfo> = names
@@ -279,7 +286,7 @@ impl ExportCredentialsSource {
             })
             .collect(); // Only `default` and no config file where the CLI looks: say where it looked. The file is
                         // not read, only checked for existence.
-        let path = self.config.child_config_path();
+        let path = config_path;
         let missing = profiles.iter().all(|p| p.name == "default")
             && path.as_ref().is_some_and(|p| !p.is_file());
         Ok(ProfileReport {

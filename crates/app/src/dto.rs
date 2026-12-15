@@ -45,7 +45,7 @@ impl ContextDto {
             profile: c.profile.as_str().to_owned(),
             account_id: c.account_id.clone(),
             region: c.region.as_str().to_owned(),
-            principal_arn: redact(&c.principal_arn),
+            principal_arn: spice_core::redact::redact_name(&c.principal_arn),
             production: c.production,
             read_only: c.read_only,
             matched_pattern: c.matched_pattern.as_deref().map(redact),
@@ -114,7 +114,7 @@ impl From<&ProfileReport> for ProfileListDto {
                 .skipped
                 .iter()
                 .map(|s| SkippedSectionDto {
-                    header: redact(&s.header),
+                    header: spice_core::redact::redact_name(&s.header),
                     reason: s.reason.text().to_owned(),
                 })
                 .collect(),
@@ -161,13 +161,30 @@ impl From<&Node> for NodeDto {
             agent_version: n.agent_version.as_deref().map(redact),
             platform: n.platform.as_deref().map(redact),
             ip_address: n.ip_address.as_deref().map(redact),
-            ec2_state: n.ec2.as_ref().map(|e| redact(&e.state)),
+            ec2_state: n
+                .ec2
+                .as_ref()
+                .map(|e| spice_core::redact::redact_name(&e.state)),
             tags: n
                 .ec2
                 .as_ref()
-                .map(|e| e.tags.iter().map(|(k, v)| (redact(k), redact(v))).collect())
+                .map(|e| {
+                    e.tags
+                        .iter()
+                        .map(|(k, v)| {
+                            (
+                                spice_core::redact::redact_name(k),
+                                spice_core::redact::redact_name(v),
+                            )
+                        })
+                        .collect()
+                })
                 .unwrap_or_default(),
-            cause_checklist: n.cause_checklist.iter().map(|c| redact(c)).collect(),
+            cause_checklist: n
+                .cause_checklist
+                .iter()
+                .map(|c| spice_core::redact::redact_name(c))
+                .collect(),
         }
     }
 }
@@ -514,7 +531,7 @@ impl From<&Favourite> for FavouriteDto {
     fn from(f: &Favourite) -> Self {
         use spice_core::domain::tunnel::LocalPort;
         Self {
-            name: redact(&f.name),
+            name: spice_core::redact::redact_name(&f.name),
             request: TunnelRequestOut {
                 node_id: f.spec.node_id().to_owned(),
                 mode: match f.spec.mode() {

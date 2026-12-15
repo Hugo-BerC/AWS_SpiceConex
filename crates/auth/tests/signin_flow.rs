@@ -53,6 +53,29 @@ fn list_is_one_cli_run_for_many_profiles_sorted_with_default_first() {
 }
 
 #[test]
+fn list_run_is_logged_with_argv_exit_code_stderr_and_count_and_a_failure_is_visible() {
+    common::run(async {
+        let dir = common::temp_dir("flow-log");
+        let ok = source(&[("STUB_PROFILES_N", "60")], &dir);
+        assert_eq!(ok.list_profiles().await.unwrap().len(), 61);
+        let bad = source(&[("STUB_LIST_FAIL", "Unable to locate credentials")], &dir);
+        let e = bad.list_profiles().await.err().unwrap();
+        assert!(e.detail_redacted.contains("Unable to locate"));
+        let log: Vec<String> = core::applog::global()
+            .since(0)
+            .into_iter()
+            .map(|x| x.text)
+            .collect();
+        let all = log.join("\n");
+        assert!(all.contains("configure list-profiles"), "{all}");
+        assert!(all.contains("parsed 61 profile(s)"), "{all}");
+        assert!(
+            all.contains("exit 255") && all.contains("Unable to locate"),
+            "{all}"
+        );
+    });
+}
+#[test]
 fn sign_in_returns_at_exit_even_when_a_grandchild_holds_the_pipes_then_select_works() {
     common::run(async {
         let dir = common::temp_dir("flow-login");

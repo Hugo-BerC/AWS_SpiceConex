@@ -252,7 +252,28 @@ where
     }
 
     pub async fn list_profiles(&self) -> ApiResult<ProfileListDto> {
-        let report = self.rt.context.profile_report().await?;
+        let report = match self.rt.context.profile_report().await {
+            Ok(r) => r,
+            Err(e) => {
+                spice_core::applog::error(
+                    "profiles",
+                    &format!(
+                        "list_profiles failed: {}; detail: {}",
+                        e.user_message, e.detail_redacted
+                    ),
+                );
+                return Err(e.into());
+            }
+        };
+        spice_core::applog::info(
+            "profiles",
+            &format!(
+                "list_profiles answered {} profile(s); config file {} ({})",
+                report.profiles.len(),
+                report.path.as_deref().unwrap_or("unknown"),
+                ProfileListDto::from(&report).file_state
+            ),
+        );
         Ok(ProfileListDto::from(&report))
     }
 

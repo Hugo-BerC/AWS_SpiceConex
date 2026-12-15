@@ -109,14 +109,22 @@ pub struct InventoryRunRequest {
 impl From<&Aggregator> for InventoryAggregatorDto {
     fn from(a: &Aggregator) -> Self {
         Self {
-            name: redact(&a.name),
+            name: spice_core::redact::redact_name(&a.name),
             source: match a.source {
                 AggregatorSource::Organization => "Organization",
                 AggregatorSource::Accounts => "Accounts",
             }
             .to_owned(),
-            accounts: a.accounts.iter().map(|s| redact(s)).collect(),
-            regions: a.regions.iter().map(|s| redact(s)).collect(),
+            accounts: a
+                .accounts
+                .iter()
+                .map(|s| spice_core::redact::redact_name(s))
+                .collect(),
+            regions: a
+                .regions
+                .iter()
+                .map(|s| spice_core::redact::redact_name(s))
+                .collect(),
             all_regions: a.all_regions,
         }
     }
@@ -129,7 +137,7 @@ impl InventoryCountListDto {
             items: items
                 .iter()
                 .map(|c| InventoryCountDto {
-                    key: redact(&c.key),
+                    key: spice_core::redact::redact_name(&c.key),
                     count: small(c.count),
                 })
                 .collect(),
@@ -142,18 +150,18 @@ impl From<&ProjectedRow> for InventoryRowDto {
     fn from(r: &ProjectedRow) -> Self {
         Self {
             index: u32::try_from(r.index).unwrap_or(u32::MAX),
-            resource_id: redact(&r.key.resource_id),
+            resource_id: spice_core::redact::redact_name(&r.key.resource_id),
             resource_name: ro(&r.key.resource_name),
-            resource_type: redact(&r.key.resource_type),
-            account_id: redact(&r.key.account_id),
-            region: redact(&r.key.region),
+            resource_type: spice_core::redact::redact_name(&r.key.resource_type),
+            account_id: spice_core::redact::redact_name(&r.key.account_id),
+            region: spice_core::redact::redact_name(&r.key.region),
             availability_zone: ro(&r.availability_zone),
             created: ro(&r.created),
             arn: ro(&r.arn),
             tags: r
                 .tags
                 .iter()
-                .map(|(k, v)| redact(&format!("{k}={v}")))
+                .map(|(k, v)| spice_core::redact::redact_name(&format!("{k}={v}")))
                 .collect(),
             values: r.values.iter().map(ro).collect(),
         }
@@ -163,11 +171,15 @@ impl From<&ProjectedRow> for InventoryRowDto {
 impl From<&ListingView> for InventoryListingDto {
     fn from(v: &ListingView) -> Self {
         Self {
-            aggregator: redact(&v.aggregator),
-            query: redact(&v.query),
+            aggregator: spice_core::redact::redact_name(&v.aggregator),
+            query: spice_core::redact::redact_name(&v.query),
             rows: v.rows.iter().map(InventoryRowDto::from).collect(),
             fields: v.fields.clone(),
-            field_keys: v.field_keys.iter().map(|s| redact(s)).collect(),
+            field_keys: v
+                .field_keys
+                .iter()
+                .map(|s| spice_core::redact::redact_name(s))
+                .collect(),
             more: v.more,
             capped: v.capped,
             limit: v.limit,

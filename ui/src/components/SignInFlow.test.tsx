@@ -57,8 +57,7 @@ describe('diagnostics', () => {
       last_sso_login: { exit_code: 7, detail: 'browser approval failed' },
     };
     const loadDiagnostics = vi.fn().mockResolvedValue(d);
-    render(<ContextBar {...base} loadDiagnostics={loadDiagnostics} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Diagnostics' }));
+    render(<ContextBar {...base} loadDiagnostics={loadDiagnostics} showDiagnostics />);
     await waitFor(() =>
       expect(screen.getByTestId('diag-path').textContent).toContain('/opt/homebrew/bin/aws'),
     );

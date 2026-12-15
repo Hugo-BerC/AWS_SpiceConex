@@ -35,6 +35,30 @@ pub fn redact(input: &str) -> String {
     redact_with(RULES.iter(), input)
 }
 
+/// Redact an AWS identifier or display name (document, cluster, database, zone, tag, ARN). Same
+/// rules as `redact`, but the long-run rule treats `-` and `_` as word separators, so a long name
+/// made of words (`AWSSupport-TroubleshootManagedInstanceConnectivity...`) stays readable while one
+/// unbroken run of 40 or more base64 characters is still masked. Free text (errors, command
+/// output, parameter values) keeps using `redact`.
+pub fn redact_name(input: &str) -> String {
+    let masked = redact_with(rules_without("base64_run"), input);
+    let mut out = String::with_capacity(masked.len());
+    let mut run = String::new();
+    let flush = |run: &mut String, out: &mut String| {
+        out.push_str(if run.len() >= 40 { MASK } else { run });
+        run.clear();
+    };
+    for c in masked.chars() {
+        if c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '=') {
+            run.push(c);
+        } else {
+            flush(&mut run, &mut out);
+            out.push(c);
+        }
+    }
+    flush(&mut run, &mut out);
+    out
+}
 /// Redact `input` with a chosen rule set (used by the mutation test).
 pub fn redact_with<'a>(rules: impl IntoIterator<Item = &'a Rule>, input: &str) -> String {
     rules
@@ -303,6 +327,16 @@ mod tests {
         assert_eq!(redact(s), s);
     }
 
+    #[test]
+    fn names_of_40_or_more_characters_stay_readable_but_secrets_do_not() {
+        let doc = "AWSSupport-Troubleshoot-ManagedInstance-ConnectivityCheck-v2";
+        assert!(doc.len() >= 40);
+        assert_eq!(redact_name(doc), doc);
+        assert_eq!(redact(doc), "[REDACTED]");
+        assert!(!redact_name("key AKIAIOSFODNN7EXAMPLE").contains("AKIAIOSFODNN7EXAMPLE"));
+        assert!(!redact_name(&format!("blob {}", "Q".repeat(48))).contains("QQQQ"));
+        assert!(!redact_name("aws_secret_access_key=abcdef0123").contains("abcdef0123"));
+    }
     #[test]
     fn mutation_without_rule_leaks() {
         let rules = rules_without("access_key_id");

@@ -132,9 +132,9 @@ fn time_text(t: Option<OffsetDateTime>) -> Option<String> {
 
 fn step_view(s: &AutomationStep) -> StepView {
     StepView {
-        name: redact(&s.name),
-        action: redact(&s.action),
-        status: redact(&s.status),
+        name: crate::redact::redact_name(&s.name),
+        action: crate::redact::redact_name(&s.action),
+        status: crate::redact::redact_name(&s.status),
         chip: status_chip(&s.status).to_owned(),
         terminal: is_execution_terminal(&s.status),
         start: time_text(s.start),
@@ -147,11 +147,11 @@ fn step_view(s: &AutomationStep) -> StepView {
 /// Display model of one execution as AWS returned it. Every string is redacted.
 pub fn execution_view(e: &AutomationExecution) -> ExecutionView {
     ExecutionView {
-        execution_id: redact(&e.execution_id),
+        execution_id: crate::redact::redact_name(&e.execution_id),
         parent_execution_id: e.parent_execution_id.as_deref().map(redact),
-        document_name: redact(&e.document_name),
-        document_version: redact(&e.document_version),
-        status: redact(&e.status),
+        document_name: crate::redact::redact_name(&e.document_name),
+        document_version: crate::redact::redact_name(&e.document_version),
+        status: crate::redact::redact_name(&e.status),
         chip: status_chip(&e.status).to_owned(),
         terminal: is_execution_terminal(&e.status),
         failure_message: e.failure_message.as_deref().map(redact),
@@ -285,10 +285,14 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> AutomationService<A
                             &ctx.account_id,
                             ctx.region.as_str(),
                         ),
-                        name: redact(&d.name),
-                        owner: redact(&d.owner),
-                        version: redact(&d.document_version),
-                        platform_types: d.platform_types.iter().map(|p| redact(p)).collect(),
+                        name: crate::redact::redact_name(&d.name),
+                        owner: crate::redact::redact_name(&d.owner),
+                        version: crate::redact::redact_name(&d.document_version),
+                        platform_types: d
+                            .platform_types
+                            .iter()
+                            .map(|p| crate::redact::redact_name(p))
+                            .collect(),
                     }),
             );
             if token.is_none() || items.len() >= DOC_PAGE_TARGET || needle.is_empty() {
@@ -319,13 +323,17 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> AutomationService<A
         }
         let (description, schema_version, params, limited) = schema_of(&doc);
         Ok(DocView {
-            name: redact(&doc.name),
-            owner: redact(&doc.owner),
-            version: redact(&doc.version),
-            status: redact(&doc.status),
-            description: redact(&description),
-            schema_version: redact(&schema_version),
-            platform_types: doc.platform_types.iter().map(|p| redact(p)).collect(),
+            name: crate::redact::redact_name(&doc.name),
+            owner: crate::redact::redact_name(&doc.owner),
+            version: crate::redact::redact_name(&doc.version),
+            status: crate::redact::redact_name(&doc.status),
+            description: crate::redact::redact_name(&description),
+            schema_version: crate::redact::redact_name(&schema_version),
+            platform_types: doc
+                .platform_types
+                .iter()
+                .map(|p| crate::redact::redact_name(p))
+                .collect(),
             assume_role_declared: params.iter().any(|p| p.name == ASSUME_ROLE_PARAMETER),
             parameters: params.iter().map(ParamSpecView::from).collect(),
             schema_limited: limited,

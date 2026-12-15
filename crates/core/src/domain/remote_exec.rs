@@ -482,15 +482,19 @@ impl Plan {
             plan_id: self.id.as_str().to_owned(),
             account_id: self.context.account_id.clone(),
             region: self.context.region.as_str().to_owned(),
-            principal_arn: redact(&self.context.principal_arn),
+            principal_arn: crate::redact::redact_name(&self.context.principal_arn),
             production: self.context.production,
             matched_pattern: self.context.matched_pattern.clone(),
             document_name: self.document_name.clone(),
-            document_owner: redact(&self.document_owner),
+            document_owner: crate::redact::redact_name(&self.document_owner),
             document_version: self.document_version.clone(),
             document_hash: self.document_hash.clone(),
             document_hash_type: self.document_hash_type.clone(),
-            platform_types: self.platform_types.iter().map(|p| redact(p)).collect(),
+            platform_types: self
+                .platform_types
+                .iter()
+                .map(|p| crate::redact::redact_name(p))
+                .collect(),
             effect_class: self.class,
             parameters,
             targets: self

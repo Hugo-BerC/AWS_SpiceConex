@@ -14,6 +14,9 @@ fn small(n: i64) -> u32 {
     u32::try_from(n.max(0)).unwrap_or(u32::MAX)
 }
 
+fn ron(s: &Option<String>) -> Option<String> {
+    s.as_deref().map(spice_core::redact::redact_name)
+}
 fn ro(s: &Option<String>) -> Option<String> {
     s.as_deref().map(redact)
 }
@@ -28,7 +31,7 @@ pub struct NameValueDto {
 fn pairs(v: &[(String, String)]) -> Vec<NameValueDto> {
     v.iter()
         .map(|(n, x)| NameValueDto {
-            name: redact(n),
+            name: spice_core::redact::redact_name(n),
             value: redact(x),
         })
         .collect()
@@ -59,11 +62,15 @@ impl From<&DocListView> for AutomationDocListDto {
                 .items
                 .iter()
                 .map(|d| AutomationDocSummaryDto {
-                    name: redact(&d.name),
+                    name: spice_core::redact::redact_name(&d.name),
                     api_name: d.api_name.clone(),
-                    owner: redact(&d.owner),
-                    version: redact(&d.version),
-                    platform_types: d.platform_types.iter().map(|p| redact(p)).collect(),
+                    owner: spice_core::redact::redact_name(&d.owner),
+                    version: spice_core::redact::redact_name(&d.version),
+                    platform_types: d
+                        .platform_types
+                        .iter()
+                        .map(|p| spice_core::redact::redact_name(p))
+                        .collect(),
                 })
                 .collect(),
             next_token: v.next_token.clone(),
@@ -104,23 +111,31 @@ pub struct AutomationDocDto {
 impl From<&DocView> for AutomationDocDto {
     fn from(d: &DocView) -> Self {
         Self {
-            name: redact(&d.name),
-            owner: redact(&d.owner),
-            version: redact(&d.version),
-            status: redact(&d.status),
-            description: redact(&d.description),
-            schema_version: redact(&d.schema_version),
-            platform_types: d.platform_types.iter().map(|p| redact(p)).collect(),
+            name: spice_core::redact::redact_name(&d.name),
+            owner: spice_core::redact::redact_name(&d.owner),
+            version: spice_core::redact::redact_name(&d.version),
+            status: spice_core::redact::redact_name(&d.status),
+            description: spice_core::redact::redact_name(&d.description),
+            schema_version: spice_core::redact::redact_name(&d.schema_version),
+            platform_types: d
+                .platform_types
+                .iter()
+                .map(|p| spice_core::redact::redact_name(p))
+                .collect(),
             parameters: d
                 .parameters
                 .iter()
                 .map(|p| AutomationParamSpecDto {
-                    name: redact(&p.name),
-                    declared_type: redact(&p.declared_type),
+                    name: spice_core::redact::redact_name(&p.name),
+                    declared_type: spice_core::redact::redact_name(&p.declared_type),
                     kind: p.kind.clone(),
-                    description: redact(&p.description),
+                    description: spice_core::redact::redact_name(&p.description),
                     default: ro(&p.default),
-                    allowed_values: p.allowed_values.iter().map(|v| redact(v)).collect(),
+                    allowed_values: p
+                        .allowed_values
+                        .iter()
+                        .map(|v| spice_core::redact::redact_name(v))
+                        .collect(),
                     allowed_pattern: ro(&p.allowed_pattern),
                     required: p.required,
                 })
@@ -191,16 +206,16 @@ impl From<&AutomationPlanView> for AutomationPlanDto {
             plan_id: p.plan_id.clone(),
             account_id: p.account_id.clone(),
             region: p.region.clone(),
-            principal_arn: redact(&p.principal_arn),
+            principal_arn: spice_core::redact::redact_name(&p.principal_arn),
             production: p.production,
             matched_pattern: ro(&p.matched_pattern),
             document_name: p.document_name.clone(),
-            document_owner: redact(&p.document_owner),
-            document_version: redact(&p.document_version),
+            document_owner: spice_core::redact::redact_name(&p.document_owner),
+            document_version: spice_core::redact::redact_name(&p.document_version),
             // 64 hex characters read as a secret shape by the redactor; shown as AWS produced it.
             document_hash: p.document_hash.clone(),
-            document_hash_type: redact(&p.document_hash_type),
-            description: redact(&p.description),
+            document_hash_type: spice_core::redact::redact_name(&p.document_hash_type),
+            description: spice_core::redact::redact_name(&p.description),
             mode: p.mode.clone(),
             parameters: p
                 .parameters
@@ -235,7 +250,7 @@ pub struct AutomationStartDto {
 impl From<&StartResult> for AutomationStartDto {
     fn from(s: &StartResult) -> Self {
         Self {
-            execution_id: ro(&s.execution_id),
+            execution_id: ron(&s.execution_id),
             outcome_unknown: s.outcome_unknown,
             retried: s.retried,
             notice: ro(&s.notice),
@@ -261,9 +276,9 @@ pub struct AutomationStepDto {
 
 fn step_dto(s: &StepView) -> AutomationStepDto {
     AutomationStepDto {
-        name: redact(&s.name),
-        action: redact(&s.action),
-        status: redact(&s.status),
+        name: spice_core::redact::redact_name(&s.name),
+        action: spice_core::redact::redact_name(&s.action),
+        status: spice_core::redact::redact_name(&s.status),
         chip: s.chip.clone(),
         terminal: s.terminal,
         start: ro(&s.start),
@@ -305,19 +320,19 @@ pub struct AutomationExecutionDto {
 impl From<&ExecutionView> for AutomationExecutionDto {
     fn from(e: &ExecutionView) -> Self {
         Self {
-            execution_id: redact(&e.execution_id),
-            parent_execution_id: ro(&e.parent_execution_id),
-            document_name: redact(&e.document_name),
-            document_version: redact(&e.document_version),
-            status: redact(&e.status),
+            execution_id: spice_core::redact::redact_name(&e.execution_id),
+            parent_execution_id: ron(&e.parent_execution_id),
+            document_name: spice_core::redact::redact_name(&e.document_name),
+            document_version: spice_core::redact::redact_name(&e.document_version),
+            status: spice_core::redact::redact_name(&e.status),
             chip: e.chip.clone(),
             terminal: e.terminal,
             failure_message: ro(&e.failure_message),
             start: ro(&e.start),
             end: ro(&e.end),
-            executed_by: ro(&e.executed_by),
-            current_step: ro(&e.current_step),
-            current_action: ro(&e.current_action),
+            executed_by: ron(&e.executed_by),
+            current_step: ron(&e.current_step),
+            current_action: ron(&e.current_action),
             outputs: pairs(&e.outputs),
             steps: e.steps.iter().map(step_dto).collect(),
             steps_error: ro(&e.steps_error),
@@ -329,7 +344,7 @@ impl From<&ExecutionView> for AutomationExecutionDto {
                 .denied_action
                 .as_ref()
                 .map(|d| crate::dto::DeniedActionDto {
-                    action: redact(&d.action),
+                    action: spice_core::redact::redact_name(&d.action),
                     resource: d.resource.as_deref().map(redact),
                 }),
             notice: ro(&e.notice),
@@ -362,4 +377,29 @@ pub struct AutomationListRequest {
     pub document_prefix: Option<String>,
     pub problems_only: bool,
     pub next_token: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use spice_core::domain::automation::DocSummaryView;
+
+    #[test]
+    fn long_document_names_are_listed_not_redacted() {
+        let long = "AWSSupport-Troubleshoot-ManagedInstance-ConnectivityCheck-v2-extra-long";
+        assert!(long.len() >= 40);
+        let v = DocListView {
+            items: vec![DocSummaryView {
+                name: long.to_owned(),
+                api_name: long.to_owned(),
+                owner: "Amazon".to_owned(),
+                version: "1".to_owned(),
+                platform_types: vec!["Linux".to_owned()],
+            }],
+            next_token: None,
+        };
+        let dto = AutomationDocListDto::from(&v);
+        assert_eq!(dto.items[0].name, long);
+        assert_eq!(dto.items[0].api_name, long);
+    }
 }

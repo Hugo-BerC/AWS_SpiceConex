@@ -70,6 +70,9 @@ export interface State {
   profiles: ProfileDto[];
   /** How profile discovery went (path read, skipped sections). Null until the first answer. */
   discovery: ProfileListDto | null;
+  /** The last `list_profiles` failure. Kept until a list loads: it is not an ordinary error, so a
+   * context change or Dismiss does not hide why the profile list is empty. */
+  profilesError: AppErrorDto | null;
   fleet: FleetDto | null;
   selection: string[];
   runs: RunDto[];
@@ -89,6 +92,7 @@ export const initialState: State = {
   context: null,
   profiles: [],
   discovery: null,
+  profilesError: null,
   fleet: null,
   selection: [],
   runs: [],
@@ -106,6 +110,7 @@ export const initialState: State = {
 
 export type Action =
   | { type: 'profiles'; list: ProfileListDto }
+  | { type: 'profiles_error'; error: AppErrorDto }
   | { type: 'context_changed'; context: ContextDto | null }
   | { type: 'fleet_loaded'; fleet: FleetDto }
   | { type: 'select'; ids: string[] }
@@ -139,7 +144,9 @@ const MAX_WARNINGS = 20;
 export function reducer(s: State, a: Action): State {
   switch (a.type) {
     case 'profiles':
-      return { ...s, profiles: a.list.profiles, discovery: a.list };
+      return { ...s, profiles: a.list.profiles, discovery: a.list, profilesError: null };
+    case 'profiles_error':
+      return { ...s, profilesError: a.error };
     case 'context_changed':
       // Switching context clears data (product rule). Runs come back with the next run list.
       return {

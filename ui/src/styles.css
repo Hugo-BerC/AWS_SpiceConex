@@ -2109,3 +2109,27 @@ main > section.automation {
   white-space: pre-wrap;
   margin: 0.25rem 0;
 }
+
+.rail .rail-help {
+  margin-top: var(--sp-2, 0.5rem);
+}
+.help-shortcuts {
+  border-collapse: collapse;
+}
+.help-shortcuts th,
+.help-shortcuts td {
+  padding: 0.2rem 0.75rem 0.2rem 0;
+  text-align: left;
+  font-weight: normal;
+  vertical-align: top;
+}
+.help-shortcuts kbd {
+  padding: 0 0.4rem;
+  border: 1px solid var(--border, currentColor);
+  border-radius: 3px;
+  font-family: inherit;
+  white-space: nowrap;
+}
+.profile-error pre {
+  white-space: pre-wrap;
+}
