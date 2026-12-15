@@ -106,6 +106,11 @@ pub fn run(state: AppState) -> Result<(), tauri::Error> {
             commands::automation_poll,
             commands::automation_list_executions,
             commands::automation_stop,
+            commands::profile_region,
+            commands::config_discover,
+            commands::config_preview,
+            commands::config_write,
+            commands::config_cancel,
         ])
         .run(tauri::generate_context!())
 }

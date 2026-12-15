@@ -7,11 +7,14 @@ use crate::automation_dto::{
     AutomationListRequest, AutomationPlanDto, AutomationPlanRequest, AutomationStartDto,
 };
 use crate::compose::SystemClock;
+use crate::config_api::ConfigApi;
+use crate::config_dto::{ConfigDiscoverDto, ConfigPreviewDto, ConfigSetupInput, ConfigWriteDto};
 use crate::connectivity_dto::{ConnectivityPlanRequest, ConnectivityResultDto};
 use crate::container_dto::{
     EcsClusterListDto, EcsServiceListDto, EcsTaskListDto, EksClusterListDto, EksDetailDto,
 };
 use crate::database_dto::DatabasesDto;
+use crate::demo_config::DemoConfigFile;
 use crate::disk_dto::{DashboardDto, DiskAnalysisDto, VolumeDto};
 use crate::dns_dto::{DnsRegionalDto, DnsZoneDetailDto, DnsZoneListDto};
 use crate::dto::{
@@ -24,10 +27,13 @@ use crate::inventory_dto::{
     InventoryRunRequest,
 };
 use crate::storage_dto::{StorageDetailDto, StorageListDto};
-use auth::ExportCredentialsSource;
+use auth::{CliConfigFile, ExportCredentialsSource};
 use aws::SdkAws;
 use exec::{ExecHost, ExecToolProbe, TcpPortProbe};
-use spice_core::fakes::{FakeAws, FakeCredentials, FakePortProbe, FakeProcess, FakeToolProbe};
+use spice_core::error::AppError;
+use spice_core::fakes::{
+    FakeAws, FakeCredentials, FakeOrganizations, FakePortProbe, FakeProcess, FakeToolProbe,
+};
 use store::FileAuditSink;
 
 pub type RealApi = Api<
@@ -54,9 +60,28 @@ pub enum Backend {
     Demo(Box<DemoApi>),
 }
 
+pub type RealConfig =
+    ConfigApi<SdkAws, ExportCredentialsSource, CliConfigFile, FileAuditSink, SystemClock>;
+pub type DemoConfig =
+    ConfigApi<FakeOrganizations, DemoConfigFile, DemoConfigFile, FileAuditSink, SystemClock>;
+/// Create config file (ADR-0019), real or demo.
+pub enum ConfigBackend {
+    Real(Box<RealConfig>),
+    Demo(Box<DemoConfig>),
+}
 /// Tauri managed state.
 pub struct AppState {
     pub backend: Backend,
+    pub config: Option<ConfigBackend>,
+}
+macro_rules! each_config {
+    ($self:expr, $a:ident => $body:expr) => {
+        match &$self.config {
+            Some(ConfigBackend::Real($a)) => $body,
+            Some(ConfigBackend::Demo($a)) => $body,
+            None => Err(AppError::unsupported("Create config file is not available").into()),
+        }
+    };
 }
 
 macro_rules! each {
@@ -70,7 +95,37 @@ macro_rules! each {
 
 impl AppState {
     pub fn new(backend: Backend) -> Self {
-        Self { backend }
+        Self {
+            backend,
+            config: None,
+        }
+    }
+    pub fn with_config(mut self, config: ConfigBackend) -> Self {
+        self.config = Some(config);
+        self
+    }
+    pub async fn profile_region(&self, profile: &str) -> ApiResult<Option<String>> {
+        each!(self, a => a.profile_region(profile).await)
+    }
+    pub async fn config_discover(
+        &self,
+        input: &ConfigSetupInput,
+        manual_accounts: Option<&str>,
+    ) -> ApiResult<ConfigDiscoverDto> {
+        each_config!(self, c => c.discover(input, manual_accounts).await)
+    }
+    pub async fn config_preview(
+        &self,
+        input: &ConfigSetupInput,
+        include_inactive: bool,
+    ) -> ApiResult<ConfigPreviewDto> {
+        each_config!(self, c => c.preview(input, include_inactive).await)
+    }
+    pub async fn config_write(&self, names: &[String]) -> ApiResult<ConfigWriteDto> {
+        each_config!(self, c => c.write(names).await)
+    }
+    pub fn config_cancel(&self) -> ApiResult<bool> {
+        each_config!(self, c => Ok(c.cancel()))
     }
 
     pub fn is_demo(&self) -> bool {

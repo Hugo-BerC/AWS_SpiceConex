@@ -19,6 +19,7 @@ pub struct FakeCredentials {
     pub expiration: Mutex<Option<OffsetDateTime>>,
     resolves: AtomicUsize,
     sign_ins: AtomicUsize,
+    regions: Mutex<Vec<(String, String)>>,
 }
 
 impl FakeCredentials {
@@ -29,6 +30,7 @@ impl FakeCredentials {
             expiration: Mutex::new(None),
             resolves: AtomicUsize::new(0),
             sign_ins: AtomicUsize::new(0),
+            regions: Mutex::new(Vec::new()),
         }
     }
 
@@ -44,6 +46,11 @@ impl FakeCredentials {
         self.resolves.load(Ordering::SeqCst)
     }
 
+    /// The
+    /// The region that `profile_region` reports for `profile`.
+    pub fn set_region(&self, profile: &str, region: &str) {
+        lock(&self.regions).push((profile.to_owned(), region.to_owned()));
+    }
     pub fn sign_in_calls(&self) -> usize {
         self.sign_ins.load(Ordering::SeqCst)
     }
@@ -52,6 +59,13 @@ impl FakeCredentials {
 impl CredentialSource for FakeCredentials {
     async fn list_profiles(&self) -> Result<Vec<ProfileInfo>, AppError> {
         Ok(self.profiles.clone())
+    }
+    async fn profile_region(&self, profile: &str) -> Option<String> {
+        lock(&self.regions)
+            .iter()
+            .rev()
+            .find(|(p, _)| p == profile)
+            .map(|(_, r)| r.clone())
     }
 
     async fn resolve(

@@ -61,7 +61,12 @@
     "allow-automation-execute",
     "allow-automation-poll",
     "allow-automation-list-executions",
-    "allow-automation-stop"
+    "allow-automation-stop",
+    "allow-profile-region",
+    "allow-config-discover",
+    "allow-config-preview",
+    "allow-config-write",
+    "allow-config-cancel"
   ]
 }
 

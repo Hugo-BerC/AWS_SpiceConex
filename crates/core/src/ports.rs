@@ -624,6 +624,12 @@ pub trait CredentialSource: Send + Sync {
         async { Ok(ProfileReport::builtin(self.list_profiles().await?)) }
     }
 
+    /// The profile's configured `region` (`aws configure get region`), `None` when unset.
+    /// Sources without a config file keep the default.
+    fn profile_region(&self, _profile: &str) -> impl Future<Output = Option<String>> + Send {
+        async { None }
+    }
+
     fn resolve(
         &self,
         profile: &str,
@@ -634,6 +640,48 @@ pub trait CredentialSource: Send + Sync {
         &self,
         profile: &str,
         cancel: &CancellationToken,
+    ) -> impl Future<Output = Result<(), AppError>> + Send;
+}
+
+/// One page of Organizations `ListAccounts`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OrgAccountsPage {
+    pub accounts: Vec<crate::domain::config_gen::OrgAccount>,
+    pub next_token: Option<String>,
+}
+
+/// AWS Organizations, read-only: the account list for Create config file (ADR-0019).
+/// Real: `aws::SdkAws`. Fake: `FakeOrganizations`.
+pub trait OrgApi: Send + Sync {
+    /// `ListAccounts`, one page. A read: standard retry.
+    fn list_accounts(
+        &self,
+        scope: &Scope<'_>,
+        next_token: Option<&str>,
+    ) -> impl Future<Output = Result<OrgAccountsPage, AppError>> + Send;
+}
+
+/// The AWS CLI config file, changed only through `aws configure set` (ADR-0019). Real:
+/// `auth::CliConfigFile`. Fakes: `FakeConfigFile` (memory) and the demo writer (a temp file).
+pub trait AwsConfigFile: Send + Sync {
+    /// The file the CLI reads and writes, for display. `None` when no path can be resolved.
+    fn path(&self) -> Option<String>;
+    /// Values of `keys` for each profile (`aws configure get`), `None` when unset. One inner
+    /// vector per profile, in order.
+    fn read(
+        &self,
+        profiles: &[String],
+        keys: &[&'static str],
+    ) -> impl Future<Output = Result<Vec<Vec<Option<String>>>, AppError>> + Send;
+    /// Copy the file to `<path><suffix>` before a write. `Ok(None)` when there is no file yet.
+    fn backup(&self, suffix: &str)
+        -> impl Future<Output = Result<Option<String>, AppError>> + Send;
+    /// `aws configure set <key> <value> --profile <profile>`.
+    fn set(
+        &self,
+        profile: &str,
+        key: &str,
+        value: &str,
     ) -> impl Future<Output = Result<(), AppError>> + Send;
 }
 
