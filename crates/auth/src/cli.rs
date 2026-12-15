@@ -27,9 +27,24 @@ const ALLOWED_ENV: &[&str] = &[
     "LC_CTYPE",
     "AWS_CONFIG_FILE",
     "AWS_SHARED_CREDENTIALS_FILE",
+    "LC_MESSAGES",
+    "SHELL",
+    "__CF_USER_TEXT_ENCODING",
+    "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME",
+    "XDG_CACHE_HOME",
+    "XDG_RUNTIME_DIR",
+    "XDG_SESSION_TYPE",
+    "DISPLAY",
+    "WAYLAND_DISPLAY",
+    "DBUS_SESSION_BUS_ADDRESS",
+    "BROWSER",
     "AWS_CA_BUNDLE",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
     "HTTP_PROXY",
     "HTTPS_PROXY",
+    "ALL_PROXY",
     "NO_PROXY",
 ];
 
@@ -53,6 +68,44 @@ pub fn find_in_path(path_var: &OsString) -> Option<PathBuf> {
         .filter(|dir| dir.is_absolute())
         .map(|dir| dir.join(&file))
         .find(|candidate| candidate.is_file())
+}
+
+/// Directories where the AWS CLI installers put `aws`. A Finder or Dock launched macOS app gets
+/// `PATH=/usr/bin:/bin:/usr/sbin:/sbin`, which has none of them, so these are searched after `PATH`
+/// and appended to the child's `PATH` (the CLI starts helpers, and the plugin lives there too).
+pub fn well_known_dirs(home: Option<&std::path::Path>) -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = if cfg!(windows) {
+        vec![PathBuf::from(r"C:\Program Files\Amazon\AWSCLIV2")]
+    } else {
+        [
+            "/opt/homebrew/bin",
+            "/usr/local/bin",
+            "/usr/local/aws-cli",
+            "/opt/local/bin",
+            "/usr/bin",
+            "/bin",
+        ]
+        .iter()
+        .map(PathBuf::from)
+        .collect()
+    };
+    if let Some(h) = home.filter(|h| h.is_absolute()) {
+        dirs.push(h.join(".local").join("bin"));
+    }
+    dirs
+}
+
+/// `path_var` followed by the well-known directories it does not already contain.
+pub fn extended_path(path_var: &OsString, home: Option<&std::path::Path>) -> OsString {
+    let mut dirs: Vec<PathBuf> = std::env::split_paths(path_var)
+        .filter(|d| !d.as_os_str().is_empty())
+        .collect();
+    for d in well_known_dirs(home) {
+        if !dirs.contains(&d) {
+            dirs.push(d);
+        }
+    }
+    std::env::join_paths(dirs).unwrap_or_else(|_| path_var.clone())
 }
 
 /// The config file the AWS CLI would read: `AWS_CONFIG_FILE` when set and not empty (a leading `~`
@@ -123,11 +176,19 @@ impl Default for AwsCliConfig {
     }
 }
 
+fn home_dir() -> Option<PathBuf> {
+    resolve_config_path(|k| std::env::var_os(k), cfg!(windows))
+        .and_then(|p| p.parent().and_then(|d| d.parent()).map(PathBuf::from))
+}
+
 impl AwsCliConfig {
     pub(crate) fn program_path(&self) -> Option<PathBuf> {
         match &self.program {
             Some(p) => Some(p.clone()),
-            None => std::env::var_os("PATH").and_then(|p| find_in_path(&p)),
+            None => {
+                let path = std::env::var_os("PATH").unwrap_or_default();
+                find_in_path(&extended_path(&path, home_dir().as_deref()))
+            }
         }
     }
 
@@ -147,6 +208,20 @@ impl AwsCliConfig {
 
     pub(crate) fn child_env(&self) -> Vec<(OsString, OsString)> {
         let mut env = allowed_env(std::env::vars_os());
+        // The child finds `aws` helpers and the plugin where the installers put them, and never
+        // waits for a pager or an auto-prompt on a terminal it does not have.
+        let path = env
+            .iter()
+            .find(|(k, _)| k.to_string_lossy().eq_ignore_ascii_case("PATH"))
+            .map(|(_, v)| v.clone())
+            .unwrap_or_default();
+        env.retain(|(k, _)| !k.to_string_lossy().eq_ignore_ascii_case("PATH"));
+        env.push((
+            OsString::from("PATH"),
+            extended_path(&path, home_dir().as_deref()),
+        ));
+        env.push((OsString::from("AWS_PAGER"), OsString::new()));
+        env.push((OsString::from("AWS_CLI_AUTO_PROMPT"), OsString::from("off")));
         if let Some(cfg) = &self.config_file {
             env.retain(|(k, _)| !k.to_string_lossy().eq_ignore_ascii_case("AWS_CONFIG_FILE"));
             env.push((
@@ -195,7 +270,40 @@ mod tests {
             ..AwsCliConfig::default()
         };
         assert!(cfg.config_file.is_none() && cfg.extra_env.is_empty());
-        assert_eq!(cfg.child_env(), allowed_env(std::env::vars_os()));
+        // Every allow-listed variable is passed unchanged except PATH, which gains the installer
+        // directories. Only the pager and auto-prompt switches are added, and AWS_CONFIG_FILE is
+        // never set or altered.
+        let child = cfg.child_env();
+        for (k, v) in allowed_env(std::env::vars_os()) {
+            if !k.to_string_lossy().eq_ignore_ascii_case("PATH") {
+                assert!(child.contains(&(k, v)));
+            }
+        }
+        let added = child
+            .iter()
+            .filter(|(k, _)| {
+                !allowed_env([(k.clone(), OsString::new())])
+                    .iter()
+                    .any(|_| true)
+            })
+            .map(|(k, _)| k.to_string_lossy().into_owned())
+            .collect::<Vec<_>>();
+        assert!(added
+            .iter()
+            .all(|k| k == "AWS_PAGER" || k == "AWS_CLI_AUTO_PROMPT"));
+    }
+
+    #[test]
+    fn child_path_gains_the_installer_directories_a_gui_app_lacks() {
+        let gui = OsString::from("/usr/bin:/bin:/usr/sbin:/sbin");
+        let got = extended_path(&gui, Some(Path::new("/Users/t")));
+        let dirs: Vec<PathBuf> = std::env::split_paths(&got).collect();
+        if !cfg!(windows) {
+            assert!(dirs.contains(&PathBuf::from("/opt/homebrew/bin")));
+            assert!(dirs.contains(&PathBuf::from("/usr/local/bin")));
+            assert!(dirs.contains(&PathBuf::from("/Users/t/.local/bin")));
+            assert_eq!(dirs.iter().filter(|d| d.ends_with("usr/bin")).count(), 1);
+        }
     }
 
     fn env_of(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<OsString> {

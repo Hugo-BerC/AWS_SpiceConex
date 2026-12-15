@@ -1,14 +1,18 @@
 //! `CredentialSource` over `aws configure export-credentials` and `aws sso login`.
 use crate::cli::AwsCliConfig;
+use core::applog;
 use core::error::AppError;
 use core::ports::{
-    ConfigFileState, CredentialSource, Credentials, ProfileInfo, ProfileKind, ProfileReport,
+    CliDiagnostics, CliRunInfo, ConfigFileState, CredentialSource, Credentials, ProfileInfo,
+    ProfileKind, ProfileReport,
 };
 use core::redact::{redact, redact_keeping};
 use core::secret::Secret;
 use std::process::{Output, Stdio};
-use std::time::Duration;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use time::{format_description::well_known::Rfc3339, OffsetDateTime};
+use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::process::Command;
 use tokio_util::sync::CancellationToken;
 
@@ -21,13 +25,68 @@ const SSO_EXPIRED_EXITS: [i32; 2] = [253, 255];
 /// refresh failed", "The SSO session associated with this profile has expired ...".
 const SSO_EXPIRED_MARKS: [&str; 3] = ["sso token", "token from sso", "sso session associated"];
 
+/// Last runs shown by the Diagnostics panel.
+#[derive(Default)]
+struct RunLog {
+    list_profiles: Option<CliRunInfo>,
+    sso_login: Option<CliRunInfo>,
+}
+
+/// Longest stderr kept for the diagnostics of one run, in bytes.
+const STDERR_KEEP: usize = 2000;
+/// Most output read from one child, per stream. The rest is read and dropped.
+const OUTPUT_CAP: usize = 4 * 1024 * 1024;
+/// How long output may keep arriving after the CLI itself has exited. A browser opener that
+/// inherited the pipes can hold them open for much longer: the app waits for the exit, not for EOF.
+const DRAIN_GRACE: Duration = Duration::from_millis(300);
+
 pub struct ExportCredentialsSource {
     config: AwsCliConfig,
+    runs: Mutex<RunLog>,
+}
+
+/// Read a stream into a shared buffer, keeping at most `OUTPUT_CAP` bytes.
+async fn drain<R: AsyncRead + Unpin>(mut r: R, into: Arc<Mutex<Vec<u8>>>) {
+    let mut chunk = [0u8; 8192];
+    loop {
+        match r.read(&mut chunk).await {
+            Ok(0) | Err(_) => break,
+            Ok(n) => {
+                if let Ok(mut b) = into.lock() {
+                    let room = OUTPUT_CAP.saturating_sub(b.len());
+                    b.extend_from_slice(&chunk[..n.min(room)]);
+                }
+            }
+        }
+    }
+}
+
+fn taken(b: &Arc<Mutex<Vec<u8>>>) -> Vec<u8> {
+    b.lock().map(|g| g.clone()).unwrap_or_default()
+}
+
+/// Redacted, bounded text of stderr for the log and the diagnostics.
+fn stderr_text(bytes: &[u8]) -> String {
+    let text = String::from_utf8_lossy(bytes);
+    let text = text.trim();
+    let start = text.len().saturating_sub(STDERR_KEEP);
+    let start = (start..=text.len())
+        .find(|i| text.is_char_boundary(*i))
+        .unwrap_or(text.len());
+    redact(&text[start..])
 }
 
 impl ExportCredentialsSource {
     pub fn new(config: AwsCliConfig) -> Self {
-        Self { config }
+        Self {
+            config,
+            runs: Mutex::new(RunLog::default()),
+        }
+    }
+    fn record(&self, f: impl FnOnce(&mut RunLog)) {
+        if let Ok(mut g) = self.runs.lock() {
+            f(&mut g);
+        }
     }
     pub(crate) fn cli_config(&self) -> &AwsCliConfig {
         &self.config
@@ -51,37 +110,141 @@ impl ExportCredentialsSource {
     }
 
     /// Run a command to completion with a timeout, killing the child on cancel, timeout or drop.
+    /// Waits for the process to exit, not for the end of its pipes: a grandchild (the browser
+    /// opener of `sso login`) that inherited them cannot hold the call. Logs program, argv, exit
+    /// code, duration and redacted stderr.
     pub(crate) async fn capture(
         &self,
         mut cmd: Command,
         limit: Duration,
         cancel: &CancellationToken,
     ) -> Result<Output, AppError> {
+        let program = cmd.as_std().get_program().to_string_lossy().into_owned();
+        let argv: Vec<String> = cmd
+            .as_std()
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        let line = format!("{program} {}", argv.join(" "));
         cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
-        let child = cmd.spawn().map_err(|e| {
-            AppError::credential_error("Could not start the AWS CLI", &e.to_string())
+        let started = Instant::now();
+        let mut child = cmd.spawn().map_err(|e| {
+            applog::error("cli", &format!("start failed: {line}: {e}"));
+            AppError::credential_error("Could not start the AWS CLI", &redact(&e.to_string()))
         })?;
-        tokio::select! {
-            () = cancel.cancelled() => Err(AppError::cancelled()),
-            r = tokio::time::timeout(limit, child.wait_with_output()) => match r {
-                Err(_) => Err(AppError::credential_error(
+        applog::info("cli", &format!("start: {line}"));
+        let out_buf = Arc::new(Mutex::new(Vec::new()));
+        let err_buf = Arc::new(Mutex::new(Vec::new()));
+        let readers: Vec<_> = [
+            child
+                .stdout
+                .take()
+                .map(|s| tokio::spawn(drain(s, out_buf.clone()))),
+            child
+                .stderr
+                .take()
+                .map(|s| tokio::spawn(drain(s, err_buf.clone()))),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        let waited = tokio::select! {
+            () = cancel.cancelled() => None,
+            r = tokio::time::timeout(limit, child.wait()) => Some(r),
+        };
+        let finish = |reason: &str| {
+            applog::warn(
+                "cli",
+                &format!(
+                    "{reason} after {} ms: {line}; stderr: {}",
+                    started.elapsed().as_millis(),
+                    stderr_text(&taken(&err_buf))
+                ),
+            );
+        };
+        let status = match waited {
+            None => {
+                let _ = child.kill().await;
+                finish("cancelled");
+                for r in &readers {
+                    r.abort();
+                }
+                return Err(AppError::cancelled());
+            }
+            Some(Err(_)) => {
+                let _ = child.kill().await;
+                finish("timed out");
+                for r in &readers {
+                    r.abort();
+                }
+                return Err(AppError::credential_error(
                     "The AWS CLI did not answer in time",
-                    "export-credentials timed out",
-                )),
-                Ok(Err(e)) => Err(AppError::credential_error("The AWS CLI failed", &e.to_string())),
-                Ok(Ok(out)) => Ok(out),
-            },
+                    "the CLI call timed out",
+                ));
+            }
+            Some(Ok(Err(e))) => {
+                for r in &readers {
+                    r.abort();
+                }
+                return Err(AppError::credential_error(
+                    "The AWS CLI failed",
+                    &redact(&e.to_string()),
+                ));
+            }
+            Some(Ok(Ok(s))) => s,
+        };
+        for r in readers {
+            let stop = r.abort_handle();
+            let _ = tokio::time::timeout(DRAIN_GRACE, r).await;
+            stop.abort();
         }
+        let out = Output {
+            status,
+            stdout: taken(&out_buf),
+            stderr: taken(&err_buf),
+        };
+        applog::info(
+            "cli",
+            &format!(
+                "exit {} after {} ms: {line}{}",
+                status.code().map_or("signal".to_owned(), |c| c.to_string()),
+                started.elapsed().as_millis(),
+                if out.stderr.is_empty() {
+                    String::new()
+                } else {
+                    format!("; stderr: {}", stderr_text(&out.stderr))
+                }
+            ),
+        );
+        Ok(out)
     }
-
     /// Profiles exactly as `aws configure list-profiles` prints them, then sorted (case-insensitive,
     /// `default` first, stable). The config file is not read. The kind comes from `aws configure get`.
     /// A missing CLI is an error, not a file fallback. Profile names are never redacted.
     async fn read_report(&self) -> Result<ProfileReport, AppError> {
         let cmd = self.command(&["configure", "list-profiles"])?;
-        let out = self
+        let started = Instant::now();
+        let out = match self
             .capture(cmd, Duration::from_secs(30), &CancellationToken::new())
-            .await?;
+            .await
+        {
+            Ok(o) => o,
+            Err(e) => {
+                self.record(|r| {
+                    r.list_profiles = Some(CliRunInfo {
+                        exit_code: None,
+                        detail: redact(&e.detail_redacted),
+                    });
+                });
+                return Err(e);
+            }
+        };
+        self.record(|r| {
+            r.list_profiles = Some(CliRunInfo {
+                exit_code: out.status.code(),
+                detail: stderr_text(&out.stderr),
+            });
+        });
         if !out.status.success() {
             return Err(AppError::credential_error(
                 "The AWS CLI could not list profiles",
@@ -98,29 +261,24 @@ impl ExportCredentialsSource {
         }
         names.sort_by_cached_key(|n| (n != "default", n.to_lowercase()));
         names.dedup();
-        let mut profiles = Vec::with_capacity(names.len());
-        for chunk in names.chunks(KIND_CONCURRENCY) {
-            let mut set = tokio::task::JoinSet::new();
-            for (i, name) in chunk.iter().enumerate() {
-                let cmds = KIND_KEYS
-                    .iter()
-                    .map(|(key, _)| self.command(&["configure", "get", key, "--profile", name]))
-                    .collect::<Result<Vec<_>, _>>()?;
-                set.spawn(async move { (i, kind_of(cmds).await) });
-            }
-            let mut kinds = vec![ProfileKind::Static; chunk.len()];
-            while let Some(Ok((i, kind))) = set.join_next().await {
-                kinds[i] = kind;
-            }
-            for (name, kind) in chunk.iter().zip(kinds) {
-                profiles.push(ProfileInfo {
-                    name: name.clone(),
-                    kind,
-                });
-            }
-        }
-        // Only `default` and no config file where the CLI looks: say where it looked. The file is
-        // not read, only checked for existence.
+        applog::info(
+            "profiles",
+            &format!(
+                "list-profiles returned {} profile(s) in {} ms",
+                names.len(),
+                started.elapsed().as_millis()
+            ),
+        );
+        // The kind is not looked up: one CLI start per key and profile made the list, sign-in and
+        // select context take minutes with dozens of profiles.
+        let profiles: Vec<ProfileInfo> = names
+            .into_iter()
+            .map(|name| ProfileInfo {
+                name,
+                kind: ProfileKind::Unknown,
+            })
+            .collect(); // Only `default` and no config file where the CLI looks: say where it looked. The file is
+                        // not read, only checked for existence.
         let path = self.config.child_config_path();
         let missing = profiles.iter().all(|p| p.name == "default")
             && path.as_ref().is_some_and(|p| !p.is_file());
@@ -172,8 +330,6 @@ const KIND_KEYS: [(&str, ProfileKind); 5] = [
     ("role_arn", ProfileKind::Role),
     ("credential_process", ProfileKind::Process),
 ];
-/// Profiles whose kind is looked up at the same time.
-const KIND_CONCURRENCY: usize = 8;
 /// The kind of one profile: the first key in `KIND_KEYS` that `aws configure get` finds. One
 /// command per key, same order as `KIND_KEYS`. Static when none is set or the CLI fails.
 async fn kind_of(cmds: Vec<Command>) -> ProfileKind {
@@ -312,27 +468,118 @@ impl CredentialSource for ExportCredentialsSource {
         parse_credentials(&out.stdout)
     }
 
-    async fn sign_in(&self, profile: &str, cancel: &CancellationToken) -> Result<(), AppError> {
-        let mut cmd = self.command(&["sso", "login", "--profile", profile])?;
-        // The CLI output is never parsed or kept.
-        cmd.stdout(Stdio::null()).stderr(Stdio::null());
-        let mut child = cmd.spawn().map_err(|e| {
-            AppError::credential_error("Could not start the AWS CLI", &redact(&e.to_string()))
-        })?;
-        tokio::select! {
-            () = cancel.cancelled() => {
-                let _ = child.kill().await;
-                Err(AppError::cancelled())
-            }
-            r = tokio::time::timeout(self.config.sign_in_timeout, child.wait()) => match r {
-                Err(_) => {
-                    let _ = child.kill().await;
-                    Err(AppError::credential_error("Sign in timed out", "sso login timed out"))
-                }
-                Ok(Ok(status)) if status.success() => Ok(()),
-                Ok(Ok(_)) => Err(self.sign_in_failure(profile).await),
-                Ok(Err(e)) => Err(AppError::credential_error("Sign in failed", &e.to_string())),
+    async fn diagnostics(&self, profile: &str) -> CliDiagnostics {
+        let cancel = CancellationToken::new();
+        let aws_path = self.config.program_path().map(|p| p.display().to_string());
+        let aws_version = match self.command(&["--version"]) {
+            Ok(cmd) => self
+                .capture(cmd, Duration::from_secs(15), &cancel)
+                .await
+                .ok()
+                .map(|o| {
+                    let mut text = String::from_utf8_lossy(&o.stdout).into_owned();
+                    text.push_str(&String::from_utf8_lossy(&o.stderr));
+                    redact(text.lines().next().unwrap_or("").trim())
+                }),
+            Err(_) => None,
+        };
+        let configure_list = match self.command(&["configure", "list", "--profile", profile]) {
+            Ok(cmd) => match self.capture(cmd, Duration::from_secs(15), &cancel).await {
+                Ok(o) => mask_configure_list(&String::from_utf8_lossy(&o.stdout)),
+                Err(e) => vec![format!("could not run: {}", redact(&e.detail_redacted))],
             },
+            Err(e) => vec![e.user_message.clone()],
+        };
+        let (last_list_profiles, last_sso_login) = self
+            .runs
+            .lock()
+            .map(|r| (r.list_profiles.clone(), r.sso_login.clone()))
+            .unwrap_or_default();
+        CliDiagnostics {
+            aws_path,
+            aws_version,
+            config_path: self
+                .config
+                .child_config_path()
+                .map(|p| redact(&p.display().to_string())),
+            configure_list,
+            last_list_profiles,
+            last_sso_login,
         }
     }
+    async fn sign_in(&self, profile: &str, cancel: &CancellationToken) -> Result<(), AppError> {
+        let cmd = self.command(&["sso", "login", "--profile", profile])?;
+        applog::info(
+            "sign-in",
+            &format!("running aws sso login --profile {profile}; waiting for the browser approval"),
+        );
+        // The CLI opens the browser itself and exits when the approval arrives. Its output is
+        // drained (never parsed or kept except redacted stderr), and the wait is for the exit.
+        let result = self.capture(cmd, self.config.sign_in_timeout, cancel).await;
+        match result {
+            Ok(out) => {
+                self.record(|r| {
+                    r.sso_login = Some(CliRunInfo {
+                        exit_code: out.status.code(),
+                        detail: stderr_text(&out.stderr),
+                    });
+                });
+                if out.status.success() {
+                    applog::info("sign-in", "aws sso login exited 0");
+                    Ok(())
+                } else {
+                    applog::warn("sign-in", "aws sso login failed");
+                    Err(self.sign_in_failure(profile).await)
+                }
+            }
+            Err(e) => {
+                self.record(|r| {
+                    r.sso_login = Some(CliRunInfo {
+                        exit_code: None,
+                        detail: if e.kind == core::error::ErrorKind::Cancelled {
+                            "cancelled".to_owned()
+                        } else {
+                            redact(&e.detail_redacted)
+                        },
+                    });
+                });
+                applog::warn(
+                    "sign-in",
+                    &format!("aws sso login did not finish: {:?}", e.kind),
+                );
+                if e.kind == core::error::ErrorKind::Cancelled {
+                    Err(e)
+                } else {
+                    Err(AppError::credential_error(
+                        "Sign in timed out or could not run",
+                        &e.detail_redacted,
+                    ))
+                }
+            }
+        }
+    }
+}
+
+/// `aws configure list` rows as `name: value [type, location]`. Values are masked except for the
+/// profile name and the region; the CLI already masks keys, and nothing else is shown.
+fn mask_configure_list(text: &str) -> Vec<String> {
+    let mut rows = Vec::new();
+    for line in text.lines().skip(2) {
+        let tokens: Vec<&str> = line.split_whitespace().collect();
+        let Some(name) = tokens.first() else {
+            continue;
+        };
+        let (value, rest) = if tokens.get(1) == Some(&"<not") {
+            ("(not set)".to_owned(), tokens.get(3..).unwrap_or_default())
+        } else {
+            let shown = if matches!(*name, "profile" | "region") {
+                tokens.get(1).copied().unwrap_or("").to_owned()
+            } else {
+                "(set)".to_owned()
+            };
+            (shown, tokens.get(2..).unwrap_or_default())
+        };
+        rows.push(redact(&format!("{name}: {value} [{}]", rest.join(", "))));
+    }
+    rows
 }

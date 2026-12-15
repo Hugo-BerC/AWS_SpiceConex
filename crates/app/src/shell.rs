@@ -107,6 +107,8 @@ pub fn run(state: AppState) -> Result<(), tauri::Error> {
             commands::automation_list_executions,
             commands::automation_stop,
             commands::profile_region,
+            commands::get_diagnostics,
+            commands::read_log,
             commands::config_discover,
             commands::config_preview,
             commands::config_write,

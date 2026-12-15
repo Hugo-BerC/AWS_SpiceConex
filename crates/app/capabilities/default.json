@@ -63,6 +63,8 @@
     "allow-automation-list-executions",
     "allow-automation-stop",
     "allow-profile-region",
+    "allow-get-diagnostics",
+    "allow-read-log",
     "allow-config-discover",
     "allow-config-preview",
     "allow-config-write",

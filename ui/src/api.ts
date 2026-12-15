@@ -19,6 +19,8 @@ import type { ConfigWriteDto } from './generated/ConfigWriteDto';
 import type { ConnectivityPlanRequest } from './generated/ConnectivityPlanRequest';
 import type { ConnectivityResultDto } from './generated/ConnectivityResultDto';
 import type { ContextDto } from './generated/ContextDto';
+import type { DiagnosticsDto } from './generated/DiagnosticsDto';
+import type { LogDto } from './generated/LogDto';
 import type { FavouriteDto } from './generated/FavouriteDto';
 import type { DashboardDto } from './generated/DashboardDto';
 import type { EcsClusterListDto } from './generated/EcsClusterListDto';
@@ -165,6 +167,8 @@ export const api = {
   automationStop: (executionId: string) =>
     invoke<AutomationExecutionDto>('automation_stop', { execution_id: executionId }),
   // The profile's configured region (aws configure get region), null when unset.
+  getDiagnostics: (profile: string) => invoke<DiagnosticsDto>('get_diagnostics', { profile }),
+  readLog: (after: number) => invoke<LogDto>('read_log', { after }),
   profileRegion: (profile: string) => invoke<string | null>('profile_region', { profile }),
   // Create config file (ADR-0019). Discover signs in to the Organizations account and lists the
   // accounts, or takes the pasted list. Write backs up the config and runs aws configure set.

@@ -11,6 +11,7 @@ import { Databases, type TunnelPrefill } from './components/Databases';
 import { DiskPerformance } from './components/DiskPerformance';
 import { Fleet } from './components/Fleet';
 import { Inventory } from './components/inventory/Inventory';
+import { LogPanel } from './components/LogPanel';
 import { Network } from './components/Network';
 import { Storage } from './components/Storage';
 import { MarkerNotice } from './components/MarkerNotice';
@@ -70,7 +71,8 @@ export default function App() {
       fleetLoaded: (fleet) => dispatch({ type: 'fleet_loaded', fleet }),
       runStateChanged: (runs) => dispatch({ type: 'runs', runs }),
       terminalData: (e) => pushTerminalData(e.run_id, e.data),
-      signinProgress: (e) => dispatch({ type: 'signin', state: e.state }),
+      signinProgress: (e) =>
+        dispatch({ type: 'signin', state: e.state === 'finished' ? 'selecting' : e.state }),
       warning: (text) => dispatch({ type: 'warning', text }),
       quitRequested: (runs) => dispatch({ type: 'quit', runs }),
     }).then((o) => {
@@ -88,6 +90,18 @@ export default function App() {
 
   const [prefill, setPrefill] = useState<TunnelPrefill | null>(null);
   const [createConfig, setCreateConfig] = useState(false);
+  const [showLog, setShowLog] = useState(false);
+  // Ctrl+K (Windows, Linux) or Cmd+K (macOS) toggles the log panel.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setShowLog((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const reloadFavourites = useCallback(() => {
     api.listFavourites().then(setFavourites, fail);
   }, [fail]);
@@ -156,12 +170,23 @@ export default function App() {
           profiles={s.profiles}
           discovery={s.discovery}
           signInPending={s.signIn !== null}
+          signInState={s.signIn}
+          loadDiagnostics={api.getDiagnostics}
           onSelect={(profile, region) => {
-            api.selectContext(profile, region).catch(fail);
+            api
+              .selectContext(profile, region)
+              .catch(fail)
+              .finally(() => dispatch({ type: 'signin', state: null }));
           }}
-          onSignIn={(profile) => {
-            api.signIn(profile).catch(fail);
-          }}
+          onSignIn={(profile) =>
+            api.signIn(profile).then(
+              () => true,
+              (e: unknown) => {
+                fail(e);
+                return false;
+              },
+            )
+          }
           onCancelSignIn={() => {
             api.stop('sign-in').catch(fail);
           }}
@@ -184,6 +209,11 @@ export default function App() {
           </section>
         )}
         <ErrorList errors={s.errors} onDismiss={() => dispatch({ type: 'dismiss_errors' })} />
+        <p className="log-entry">
+          <button type="button" aria-pressed={showLog} onClick={() => setShowLog((v) => !v)}>
+            Log ({/mac/i.test(navigator.platform) ? 'Cmd' : 'Ctrl'}+K)
+          </button>
+        </p>
       </div>
       <div className="body">
         <nav aria-label="Screens" className="rail">
@@ -354,6 +384,7 @@ export default function App() {
           }}
         />
       )}
+      {showLog && <LogPanel read={api.readLog} onClose={() => setShowLog(false)} />}
       {createConfig && (
         <CreateConfigDialog
           onClose={() => setCreateConfig(false)}

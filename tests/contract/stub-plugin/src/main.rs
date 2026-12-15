@@ -390,6 +390,102 @@ fn aws_list_mode(args: &[String]) -> ExitCode {
         _ => ExitCode::from(1),
     }
 }
+/// A stateful fake `aws` for the sign-in flow tests (env knobs, all optional):
+/// `STUB_STATE_DIR` (where the fake token marker lives), `STUB_PROFILES_N` (default 3),
+/// `STUB_LOGIN_DELAY_MS`, `STUB_BROWSER_HOLD=1` (a grandchild keeps stdout and stderr open after
+/// the login exits, like a browser opener), `STUB_LOGIN_EXIT`, `STUB_ENV_LOG` (names of inherited
+/// variables are appended there). `sso login` reads stdin to EOF first, so an inherited terminal
+/// would hang it. `export-credentials` fails with the expired-token text until a login succeeded.
+fn aws_fake_mode(args: &[String]) -> ExitCode {
+    if let Some(path) = std::env::var_os("STUB_ENV_LOG") {
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+        {
+            let names: Vec<String> = std::env::vars_os()
+                .map(|(k, _)| k.to_string_lossy().into_owned())
+                .collect();
+            let _ = writeln!(f, "{}", names.join(","));
+        }
+    }
+    let has = |w: &str| args.iter().any(|a| a == w);
+    let state = std::env::var_os("STUB_STATE_DIR").map(std::path::PathBuf::from);
+    let marker = state.as_ref().map(|d| d.join("token"));
+    if has("--version") {
+        out("aws-cli/2.99.0 Python/3.11.0 Stub/arm64 prompt/off");
+        return ExitCode::SUCCESS;
+    }
+    if has("list-profiles") {
+        let n: usize = std::env::var("STUB_PROFILES_N")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(3);
+        for i in (0..n).rev() {
+            out(&format!("acct-{i:03}-AdministratorAccess"));
+        }
+        out("default");
+        return ExitCode::SUCCESS;
+    }
+    if has("get") {
+        return if has("region") {
+            out("us-west-2");
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::from(1)
+        };
+    }
+    if has("export-credentials") {
+        return if marker.as_ref().is_some_and(|m| m.is_file()) {
+            cred_mode()
+        } else {
+            err("Error loading SSO Token: Token for corp does not exist");
+            ExitCode::from(253)
+        };
+    }
+    if has("list") {
+        out("      Name                    Value             Type    Location");
+        out("      ----                    -----             ----    --------");
+        out("   profile  acct-001-AdministratorAccess      manual    --profile");
+        out("access_key     ****************ABCD              sso");
+        out("secret_key     ****************ABCD              sso");
+        out("    region                us-west-2      config-file    ~/.aws/config");
+        return ExitCode::SUCCESS;
+    }
+    if has("sso") && has("login") {
+        let mut sink = Vec::new();
+        let _ = io::stdin().read_to_end(&mut sink);
+        out("Attempting to automatically open the SSO authorization page in your default browser.");
+        if std::env::var_os("STUB_BROWSER_HOLD").is_some() {
+            if let Ok(exe) = std::env::current_exe() {
+                let _ = std::process::Command::new(exe)
+                    .arg("hold")
+                    .stdin(std::process::Stdio::null())
+                    .spawn();
+            }
+        }
+        let delay: u64 = std::env::var("STUB_LOGIN_DELAY_MS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0);
+        std::thread::sleep(Duration::from_millis(delay));
+        let code: u8 = std::env::var("STUB_LOGIN_EXIT")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0);
+        if code != 0 {
+            err("Error: browser approval failed");
+            return ExitCode::from(code);
+        }
+        if let Some(m) = marker {
+            let _ = std::fs::write(m, b"ok");
+        }
+        out("Successfully logged into Start URL: https://example.invalid/start");
+        return ExitCode::SUCCESS;
+    }
+    ExitCode::from(2)
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     log_argv(&args);
@@ -399,6 +495,11 @@ fn main() -> ExitCode {
         Some("--version") => version_mode(),
         Some("portforward") => portforward_mode(&args[1..]),
         Some("cred") => cred_mode(),
+        Some("aws-fake") => aws_fake_mode(&args[1..]),
+        Some("hold") => {
+            std::thread::sleep(Duration::from_secs(8));
+            ExitCode::SUCCESS
+        }
         Some("aws-export") => aws_export_mode(&args[1..]),
         Some("aws-login") => aws_login_mode(&args[1..]),
         // `aws-list <file> configure ...`: stands in for `aws configure list-profiles` (prints the
