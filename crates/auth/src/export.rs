@@ -440,7 +440,16 @@ impl CredentialSource for ExportCredentialsSource {
         self.read_report().await
     }
     async fn profile_region(&self, profile: &str) -> Option<String> {
-        self.config_value("region", profile).await
+        let region = self.config_value("region", profile).await;
+        // `aws configure get` exits 1 with empty output when the key is unset: that is "no
+        // region", not a failure. The UI then preselects eu-west-1.
+        if region.is_none() {
+            applog::info(
+                "profiles",
+                &format!("profile {profile} has no region set; the UI uses its default"),
+            );
+        }
+        region
     }
 
     async fn resolve(
