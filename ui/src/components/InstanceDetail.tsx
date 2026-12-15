@@ -607,6 +607,12 @@ export function InstanceDetail({ node, context, api }: Props) {
         {node.name ?? node.id} <span className="id">{node.id}</span>{' '}
         <CopyButton text={node.id} label="instance ID" />
       </h3>
+      <div className="toolbar">
+        {/* The EBS performance dashboard of all volumes of this instance (legacy disk dashboard). */}
+        <button type="button" onClick={() => open('performance')}>
+          EBS performance dashboard
+        </button>
+      </div>
       <div role="tablist" className="tabstrip" aria-label="Instance sections">
         {TABS.map(([id, label]) => (
           <button

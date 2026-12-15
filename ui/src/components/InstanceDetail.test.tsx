@@ -234,6 +234,19 @@ describe('InstanceDetail', () => {
     expect(screen.getByText('34.56 USD')).toBeInTheDocument();
   });
 
+  it('the EBS performance dashboard button opens Performance with the create action', async () => {
+    const api = setup({});
+    await userEvent.click(screen.getByRole('button', { name: 'EBS performance dashboard' }));
+    expect(screen.getByRole('tab', { name: 'Performance' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(await screen.findByText('Dashboard preview: SpiceConex-' + ID)).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Create performance dashboard' }),
+    ).toBeInTheDocument();
+    expect(api.listVolumes).toHaveBeenCalledWith(ID);
+  });
   it('performance explains a missing opt-in', async () => {
     setup(
       {},
