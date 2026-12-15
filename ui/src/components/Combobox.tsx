@@ -16,6 +16,8 @@ interface Props {
   disabled?: boolean;
   placeholder?: string;
   className?: string;
+  /** Called each time the list opens (focus, click or the chevron). */
+  onOpen?: () => void;
 }
 
 /** Typeable select (ARIA 1.2 combobox with a listbox popup). Typing filters by case-insensitive
@@ -29,6 +31,7 @@ export function Combobox({
   disabled = false,
   placeholder,
   className,
+  onOpen,
 }: Props) {
   const id = useId();
   const listId = `${id}-list`;
@@ -58,6 +61,7 @@ export function Combobox({
     setActive(0);
   };
   const openAll = () => {
+    onOpen?.();
     setTyped(false);
     setQuery('');
     setOpen(true);
@@ -136,6 +140,7 @@ export function Combobox({
           value={typed ? query : (chosen?.label ?? '')}
           onFocus={(e) => {
             e.currentTarget.select();
+            onOpen?.();
             setOpen(true);
             setActive(
               Math.max(

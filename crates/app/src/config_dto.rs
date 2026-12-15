@@ -90,10 +90,10 @@ impl From<&PlannedProfile> for ConfigRowDto {
             RowStatus::Skipped => "Skipped",
         };
         Self {
-            name: redact(&r.name),
+            name: spice_core::redact::redact_name(&r.name),
             account_id: r.account_id.clone(),
-            account_name: redact(&r.account_name),
-            account_status: redact(&r.account_status),
+            account_name: spice_core::redact::redact_name(&r.account_name),
+            account_status: spice_core::redact::redact_name(&r.account_status),
             status: status.to_owned(),
             keys: r.keys.iter().map(|k| (*k).to_owned()).collect(),
             note: r.note.map(str::to_owned),

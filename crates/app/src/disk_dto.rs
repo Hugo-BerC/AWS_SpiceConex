@@ -24,13 +24,13 @@ pub struct VolumeDto {
 impl VolumeDto {
     pub fn new(v: &Volume, dashboard_name: &str) -> Self {
         Self {
-            id: redact(&v.id),
+            id: spice_core::redact::redact_name(&v.id),
             device: v.device.as_deref().map(redact),
             size_gib: v.size_gib,
-            volume_type: redact(&v.volume_type),
+            volume_type: spice_core::redact::redact_name(&v.volume_type),
             iops: v.iops,
             throughput_mibps: v.throughput_mibps,
-            state: redact(&v.state),
+            state: spice_core::redact::redact_name(&v.state),
             dashboard_name: dashboard_name.to_owned(),
         }
     }
@@ -46,7 +46,7 @@ pub struct DashboardDto {
 impl From<&DashboardInfo> for DashboardDto {
     fn from(d: &DashboardInfo) -> Self {
         Self {
-            name: redact(&d.name),
+            name: spice_core::redact::redact_name(&d.name),
             console_url: d.console_url.clone(),
         }
     }
@@ -151,7 +151,7 @@ impl From<&DiskAnalysis> for DiskAnalysisDto {
                 .volumes
                 .iter()
                 .map(|v| VolumeAnalysisDto {
-                    label: redact(&v.label),
+                    label: spice_core::redact::redact_name(&v.label),
                     iops: v.iops.as_ref().map(series),
                     throughput: v.throughput.as_ref().map(series),
                     recommendation: v.recommendation.as_ref().map(recommendation),

@@ -7,7 +7,9 @@ import { Combobox } from './Combobox';
 import { ProfileDiscovery } from './ProfileDiscovery';
 import { DiagnosticsPanel } from './DiagnosticsPanel';
 import type { DiagnosticsDto } from '../generated/DiagnosticsDto';
+import type { AppErrorDto } from '../generated/AppErrorDto';
 import { AWS_REGIONS, DEFAULT_REGION } from '../regions';
+import { isMac } from '../shortcuts';
 
 const REGION_OPTIONS = AWS_REGIONS.map((r) => ({ value: r.code, label: r.code, hint: r.name }));
 
@@ -23,8 +25,14 @@ interface Props {
   signInState?: string | null;
   /** Resolves true when the CLI exited 0: the bar then selects the context by itself. */
   onSignIn: (profile: string) => unknown;
-  /** Collects the CLI diagnostics of the chosen profile. Without it the button is not shown. */
+  /** Collects the CLI diagnostics of the chosen profile. Opened from the Help panel. */
   loadDiagnostics?: (profile: string) => Promise<DiagnosticsDto>;
+  showDiagnostics?: boolean;
+  onCloseDiagnostics?: () => void;
+  /** Why the last profile listing failed. Shown with a Retry button until a list loads. */
+  profilesError?: AppErrorDto | null;
+  /** Lists the profiles again. Also called when the dropdown opens while the list is empty. */
+  onReloadProfiles?: () => void;
   onCancelSignIn: () => void;
   /** The profile's configured region, `null` when it has none. When given, choosing a profile
    * preselects that region (eu-west-1 when unset); the user can still change it. */
@@ -41,6 +49,10 @@ export function ContextBar({
   signInPending,
   signInState = null,
   loadDiagnostics,
+  showDiagnostics = false,
+  onCloseDiagnostics,
+  profilesError = null,
+  onReloadProfiles,
   notice,
   onSelect,
   onSignIn,
@@ -49,7 +61,6 @@ export function ContextBar({
   onCreateConfig,
 }: Props) {
   const [profile, setProfile] = useState('');
-  const [showDiag, setShowDiag] = useState(false);
   // The bar stays mounted for the whole app session. A profile with its own region preselects
   // it when the profile is chosen; otherwise the last chosen Region is kept.
   const [region, setRegion] = useState(DEFAULT_REGION);
@@ -109,6 +120,9 @@ export function ContextBar({
           value={chosen}
           placeholder="type to search"
           onChange={setProfile}
+          onOpen={() => {
+            if (profiles.length === 0) onReloadProfiles?.();
+          }}
         />
         <Combobox
           label="Region"
@@ -140,11 +154,6 @@ export function ContextBar({
             Sign in
           </button>
         )}
-        {loadDiagnostics !== undefined && (
-          <button type="button" disabled={chosen === ''} onClick={() => setShowDiag((v) => !v)}>
-            Diagnostics
-          </button>
-        )}
         {onCreateConfig !== undefined && (
           <button type="button" onClick={onCreateConfig}>
             Create config file
@@ -173,12 +182,27 @@ export function ContextBar({
             : `Signing in with "aws sso login --profile ${chosen}": approve in the browser window that opened. This waits until the AWS CLI exits. Use Cancel sign-in to stop.`}
         </p>
       )}
-      {showDiag && loadDiagnostics !== undefined && chosen !== '' && (
+      {profilesError !== null && (
+        <section className="profile-error error" role="alert" aria-label="Profile list error">
+          <strong>Could not list the AWS profiles: {profilesError.user_message}</strong>
+          {profilesError.detail_redacted !== '' && <pre>{profilesError.detail_redacted}</pre>}
+          <p>
+            Open the log with {isMac() ? 'Cmd' : 'Ctrl'}+K to see the command, its exit code and its
+            error output.
+          </p>
+          {onReloadProfiles !== undefined && (
+            <button type="button" onClick={onReloadProfiles}>
+              Retry
+            </button>
+          )}
+        </section>
+      )}
+      {showDiagnostics && loadDiagnostics !== undefined && chosen !== '' && (
         <DiagnosticsPanel
           key={chosen}
           profile={chosen}
           load={loadDiagnostics}
-          onClose={() => setShowDiag(false)}
+          onClose={() => onCloseDiagnostics?.()}
         />
       )}
       <ProfileDiscovery discovery={discovery} />

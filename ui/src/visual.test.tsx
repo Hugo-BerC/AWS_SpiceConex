@@ -82,7 +82,7 @@ describe('rail', () => {
     await emitBackendEvent('warning', 'ready');
   }
 
-  it('keeps Fleet, Sessions, Tunnels first and Preflight, Settings last', async () => {
+  it('keeps Fleet, Sessions, Tunnels first and Preflight, Settings, Help last', async () => {
     await start();
     const nav = screen.getByRole('navigation', { name: 'Screens' });
     expect(
@@ -103,6 +103,7 @@ describe('rail', () => {
       'Disk performance',
       'Preflight',
       'Settings',
+      'Help',
     ]);
   });
 

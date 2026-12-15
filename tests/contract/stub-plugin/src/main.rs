@@ -417,6 +417,10 @@ fn aws_fake_mode(args: &[String]) -> ExitCode {
         return ExitCode::SUCCESS;
     }
     if has("list-profiles") {
+        if let Ok(text) = std::env::var("STUB_LIST_FAIL") {
+            err(&text);
+            return ExitCode::from(255);
+        }
         let n: usize = std::env::var("STUB_PROFILES_N")
             .ok()
             .and_then(|v| v.parse().ok())

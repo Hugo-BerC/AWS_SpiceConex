@@ -593,15 +593,15 @@ impl AutomationPlan {
             plan_id: self.id.as_str().to_owned(),
             account_id: self.context.account_id.clone(),
             region: self.context.region.as_str().to_owned(),
-            principal_arn: redact(&self.context.principal_arn),
+            principal_arn: crate::redact::redact_name(&self.context.principal_arn),
             production: self.context.production,
             matched_pattern: self.context.matched_pattern.clone(),
             document_name: self.document_name.clone(),
-            document_owner: redact(&self.document_owner),
+            document_owner: crate::redact::redact_name(&self.document_owner),
             document_version: self.document_version.clone(),
             document_hash: self.document_hash.clone(),
-            document_hash_type: redact(&self.document_hash_type),
-            description: cut(&redact(&self.description)),
+            document_hash_type: crate::redact::redact_name(&self.document_hash_type),
+            description: cut(&crate::redact::redact_name(&self.description)),
             mode: "Auto".to_owned(),
             parameters,
             assume_role_declared: self.assume_role_declared,
@@ -729,12 +729,16 @@ pub struct ParamSpecView {
 impl From<&ParamSpec> for ParamSpecView {
     fn from(p: &ParamSpec) -> Self {
         Self {
-            name: redact(&p.name),
-            declared_type: redact(&p.declared_type),
+            name: crate::redact::redact_name(&p.name),
+            declared_type: crate::redact::redact_name(&p.declared_type),
             kind: p.kind.name().to_owned(),
-            description: cut(&redact(&p.description)),
+            description: cut(&crate::redact::redact_name(&p.description)),
             default: p.default.as_deref().map(|d| cut(&redact(d))),
-            allowed_values: p.allowed_values.iter().map(|v| redact(v)).collect(),
+            allowed_values: p
+                .allowed_values
+                .iter()
+                .map(|v| crate::redact::redact_name(v))
+                .collect(),
             allowed_pattern: p.allowed_pattern.as_deref().map(redact),
             required: p.required(),
         }

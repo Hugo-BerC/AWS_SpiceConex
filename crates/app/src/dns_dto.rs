@@ -4,7 +4,7 @@ use serde::Serialize;
 use spice_core::domain::dns::{
     DnsRecord, HostedZone, ResolverEndpoint, ResolverRule, Route53Profile,
 };
-use spice_core::redact::redact;
+use spice_core::redact::{redact, redact_name};
 use spice_core::services::dns::{RegionalListing, ZoneDetail, ZoneListing};
 use ts_rs::TS;
 
@@ -95,13 +95,13 @@ pub struct DnsRegionalDto {
 }
 
 fn r(s: &str) -> String {
-    redact(s)
+    redact_name(s)
 }
 fn ro(s: &Option<String>) -> Option<String> {
-    s.as_deref().map(redact)
+    s.as_deref().map(redact_name)
 }
 fn rv(v: &[String]) -> Vec<String> {
-    v.iter().map(|s| redact(s)).collect()
+    v.iter().map(|s| redact_name(s)).collect()
 }
 
 impl From<&HostedZone> for DnsZoneDto {

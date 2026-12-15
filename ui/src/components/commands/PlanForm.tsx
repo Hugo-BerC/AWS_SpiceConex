@@ -116,6 +116,10 @@ export function PlanForm(p: Props) {
           />
           PowerShell (AWS-RunPowerShellScript)
         </label>
+        <p className="hint">
+          Run Command offers only these two documents by design (ADR-0014). Other documents are in
+          Automation.
+        </p>
       </fieldset>
       <fieldset disabled={p.disabledReason !== null || p.busy}>
         <legend>Targets (1 to 50, Online nodes only)</legend>

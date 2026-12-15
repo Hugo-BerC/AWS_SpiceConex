@@ -11,6 +11,7 @@ import { Databases, type TunnelPrefill } from './components/Databases';
 import { DiskPerformance } from './components/DiskPerformance';
 import { Fleet } from './components/Fleet';
 import { Inventory } from './components/inventory/Inventory';
+import { HelpPanel } from './components/HelpPanel';
 import { LogPanel } from './components/LogPanel';
 import { Network } from './components/Network';
 import { Storage } from './components/Storage';
@@ -26,6 +27,7 @@ import type { OpenResultDto } from './generated/OpenResultDto';
 import type { SettingsInput } from './generated/SettingsInput';
 import type { TunnelRequest } from './generated/TunnelRequest';
 import { connectBlockedReason, initialState, reducer, type Tab } from './state';
+import { matchesShortcut } from './shortcuts';
 import { pushTerminalData } from './terminalBus';
 
 // Navigation by area (B78). Every later module adds its screens to one of these groups.
@@ -62,6 +64,13 @@ export default function App() {
   const [favourites, setFavourites] = useState<FavouriteDto[]>([]);
 
   const fail = useCallback((e: unknown) => dispatch({ type: 'error', error: toAppError(e) }), []);
+  // A failed listing is kept in its own field, so it stays visible next to the dropdown.
+  const loadProfiles = useCallback(() => {
+    api.listProfiles().then(
+      (list) => dispatch({ type: 'profiles', list }),
+      (e: unknown) => dispatch({ type: 'profiles_error', error: toAppError(e) }),
+    );
+  }, []);
 
   useEffect(() => {
     let off: (() => void) | undefined;
@@ -79,24 +88,29 @@ export default function App() {
       if (cancelled) o();
       else off = o;
     });
-    api.listProfiles().then((list) => dispatch({ type: 'profiles', list }), fail);
+    loadProfiles();
     api.getSettings().then((settings) => dispatch({ type: 'settings', settings }), fail);
     api.preflight().then((report) => dispatch({ type: 'preflight', report }), fail);
     return () => {
       cancelled = true;
       off?.();
     };
-  }, [fail]);
+  }, [fail, loadProfiles]);
 
   const [prefill, setPrefill] = useState<TunnelPrefill | null>(null);
   const [createConfig, setCreateConfig] = useState(false);
   const [showLog, setShowLog] = useState(false);
-  // Ctrl+K (Windows, Linux) or Cmd+K (macOS) toggles the log panel.
+  const [showHelp, setShowHelp] = useState(false);
+  const [showDiag, setShowDiag] = useState(false);
+  // Shortcuts come from the registry in shortcuts.ts (also shown in the Help panel).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
+      if (matchesShortcut(e, 'log')) {
         e.preventDefault();
         setShowLog((v) => !v);
+      } else if (matchesShortcut(e, 'help')) {
+        e.preventDefault();
+        setShowHelp((v) => !v);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -172,6 +186,10 @@ export default function App() {
           signInPending={s.signIn !== null}
           signInState={s.signIn}
           loadDiagnostics={api.getDiagnostics}
+          showDiagnostics={showDiag}
+          onCloseDiagnostics={() => setShowDiag(false)}
+          profilesError={s.profilesError}
+          onReloadProfiles={loadProfiles}
           onSelect={(profile, region) => {
             api
               .selectContext(profile, region)
@@ -209,11 +227,6 @@ export default function App() {
           </section>
         )}
         <ErrorList errors={s.errors} onDismiss={() => dispatch({ type: 'dismiss_errors' })} />
-        <p className="log-entry">
-          <button type="button" aria-pressed={showLog} onClick={() => setShowLog((v) => !v)}>
-            Log ({/mac/i.test(navigator.platform) ? 'Cmd' : 'Ctrl'}+K)
-          </button>
-        </p>
       </div>
       <div className="body">
         <nav aria-label="Screens" className="rail">
@@ -227,6 +240,15 @@ export default function App() {
           ))}
           <span className="rail-gap" />
           {BOTTOM_TABS.map(railButton)}
+          <button
+            type="button"
+            className="rail-help"
+            aria-haspopup="dialog"
+            aria-expanded={showHelp}
+            onClick={() => setShowHelp(true)}
+          >
+            Help
+          </button>
         </nav>
         <main>
           {s.tab === 'fleet' && (
@@ -384,12 +406,15 @@ export default function App() {
           }}
         />
       )}
+      {showHelp && (
+        <HelpPanel onClose={() => setShowHelp(false)} onOpenDiagnostics={() => setShowDiag(true)} />
+      )}
       {showLog && <LogPanel read={api.readLog} onClose={() => setShowLog(false)} />}
       {createConfig && (
         <CreateConfigDialog
           onClose={() => setCreateConfig(false)}
           onWritten={() => {
-            api.listProfiles().then((list) => dispatch({ type: 'profiles', list }), fail);
+            loadProfiles();
           }}
         />
       )}
