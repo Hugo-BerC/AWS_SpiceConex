@@ -200,13 +200,24 @@ impl SdkAws {
         owner: DocOwner,
         next_token: Option<&str>,
     ) -> Result<AutomationDocsPage, AppError> {
+        self.do_list_documents(scope, "Automation", owner, next_token)
+            .await
+    }
+    /// One page of `ListDocuments` for a `DocumentType` (`Automation` or `Command`).
+    pub(crate) async fn do_list_documents(
+        &self,
+        scope: &Scope<'_>,
+        doc_type: &str,
+        owner: DocOwner,
+        next_token: Option<&str>,
+    ) -> Result<AutomationDocsPage, AppError> {
         let client = aws_sdk_ssm::Client::new(&self.sdk_config(scope));
         let mut req = client
             .list_documents()
             .filters(
                 DocumentKeyValuesFilter::builder()
                     .key("DocumentType")
-                    .values("Automation")
+                    .values(doc_type)
                     .build(),
             )
             .max_results(DOC_PAGE)
@@ -222,7 +233,7 @@ impl SdkAws {
         core::applog::debug(
             "automation",
             &format!(
-                "ListDocuments filters: DocumentType=Automation, Owner={}, page={}",
+                "ListDocuments filters: DocumentType={doc_type}, Owner={}, page={}",
                 owner.filter_value().unwrap_or("(none)"),
                 if next_token.is_some() {
                     "next"
@@ -253,6 +264,15 @@ impl SdkAws {
     }
 
     pub(crate) async fn do_describe_automation_document(
+        &self,
+        scope: &Scope<'_>,
+        name: &str,
+        version: &str,
+    ) -> Result<AutomationDocument, AppError> {
+        self.do_describe_document_schema(scope, name, version).await
+    }
+    /// `DescribeDocument` and `GetDocument` of an Automation or a Command document.
+    pub(crate) async fn do_describe_document_schema(
         &self,
         scope: &Scope<'_>,
         name: &str,

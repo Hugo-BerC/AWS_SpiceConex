@@ -2192,6 +2192,25 @@ impl AwsApi for FakeAws {
         let account = self.identity.account_id.clone();
         lock(&self.automation).list_docs(&account, owner, next_token)
     }
+    async fn list_command_documents(
+        &self,
+        _s: &Scope<'_>,
+        owner: DocOwner,
+        next_token: Option<&str>,
+    ) -> Result<AutomationDocsPage, AppError> {
+        self.note("list_command_documents");
+        let account = self.identity.account_id.clone();
+        lock(&self.automation).list_command_docs(&account, owner, next_token)
+    }
+    async fn describe_command_document(
+        &self,
+        _s: &Scope<'_>,
+        name: &str,
+        version: &str,
+    ) -> Result<AutomationDocument, AppError> {
+        self.note("describe_command_document");
+        lock(&self.automation).describe_command(name, version)
+    }
     async fn describe_automation_document(
         &self,
         _s: &Scope<'_>,

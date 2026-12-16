@@ -65,6 +65,20 @@ pub struct PatchPlanRequest {
     pub max_errors: Option<u32>,
     pub timeout_seconds: Option<u32>,
 }
+/// "Any document" (ADR-0014 amendment 2): a Command document by name or ARN as the list gave it,
+/// a version choice, targets, parameters as typed text (blank means the document default) and the
+/// Run Command limits.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, TS)]
+#[ts(export)]
+pub struct DocumentPlanRequest {
+    pub document: String,
+    pub version: String,
+    pub node_ids: Vec<String>,
+    pub parameters: Vec<crate::automation_dto::AutomationParamInput>,
+    pub max_concurrency: Option<u32>,
+    pub max_errors: Option<u32>,
+    pub timeout_seconds: Option<u32>,
+}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
 pub struct ParamDto {

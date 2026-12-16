@@ -4,9 +4,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 mod common;
 use app::api::Api;
+use app::automation_dto::AutomationParamInput;
 use app::demo::{demo_runtime, DEMO_PROFILE};
 use app::dto::AppErrorDto;
-use app::exec_dto::PlanRequest;
+use app::exec_dto::{DocumentPlanRequest, PlanRequest};
 use app::state::{AppState, Backend};
 use spice_core::domain::patterns::ContextPatterns;
 use spice_core::fakes::FakeAws;
@@ -450,5 +451,68 @@ fn canary_secrets_in_script_and_output_reach_no_payload_and_no_file() {
         let on_disk = common::read_dir_text(&f.audit_dir);
         assert_eq!(common::find_canaries(&on_disk), Vec::<&str>::new());
         assert!(!out.stdout.is_empty(), "output is shown, redacted");
+    });
+}
+#[test]
+fn any_command_document_is_listed_planned_and_executed_in_demo_mode() {
+    let f = fixture("any-document", &[], &[]);
+    common::run(async {
+        let ids = f.ready().await;
+        let amazon = f
+            .state
+            .command_list_documents("amazon", "", None)
+            .await
+            .unwrap();
+        assert!(amazon.items.iter().any(|d| d.name == "AWS-UpdateSSMAgent"));
+        assert!(f
+            .state
+            .command_list_documents("mine", "", None)
+            .await
+            .is_err());
+        assert!(f
+            .state
+            .command_describe_document("bad name", "$DEFAULT")
+            .await
+            .is_err());
+        let doc = f
+            .state
+            .command_describe_document("AWS-UpdateSSMAgent", "$DEFAULT")
+            .await
+            .unwrap();
+        assert!(doc.parameters.iter().any(|p| p.name == "allowDowngrade"));
+        let request = |params: Vec<(&str, &str)>| DocumentPlanRequest {
+            document: "AWS-UpdateSSMAgent".to_owned(),
+            version: "$DEFAULT".to_owned(),
+            node_ids: ids.iter().take(2).cloned().collect(),
+            parameters: params
+                .into_iter()
+                .map(|(name, value)| AutomationParamInput {
+                    name: name.to_owned(),
+                    value: value.to_owned(),
+                })
+                .collect(),
+            max_concurrency: None,
+            max_errors: None,
+            timeout_seconds: None,
+        };
+        let off = f.state.plan_document(request(vec![])).await.unwrap_err();
+        assert_eq!(off.kind, "ExecuteModeOff");
+        f.state.set_execute_mode(true).await.unwrap();
+        let bad = f
+            .state
+            .plan_document(request(vec![("allowDowngrade", "maybe")]))
+            .await
+            .unwrap_err();
+        assert_eq!(bad.kind, "Validation");
+        let plan = f
+            .state
+            .plan_document(request(vec![("allowDowngrade", "false")]))
+            .await
+            .unwrap();
+        assert_eq!(plan.document_name, "AWS-UpdateSSMAgent");
+        assert_eq!(plan.document_version, "3");
+        assert_eq!(plan.effect_class, "Unknown");
+        let run = f.state.execute_plan(&plan.plan_id).await.unwrap();
+        assert_eq!(run.document_name, "AWS-UpdateSSMAgent");
     });
 }

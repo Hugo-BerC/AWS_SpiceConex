@@ -84,7 +84,11 @@
     "allow-list-dynamodb-tables",
     "allow-get-dynamodb-table",
     "allow-list-s3-buckets",
-    "allow-get-s3-bucket"
+    "allow-get-s3-bucket",
+    "allow-command-list-documents",
+    "allow-command-describe-document",
+    "allow-plan-document",
+    "allow-preview-volume-dashboard"
   ]
 }
 

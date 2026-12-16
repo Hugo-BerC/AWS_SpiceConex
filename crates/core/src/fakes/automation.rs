@@ -63,8 +63,18 @@ impl FakeExecution {
     }
 }
 
+/// A Run Command document of the demo account (`DocumentType` Command).
+#[derive(Debug, Clone)]
+pub struct FakeCommandDoc {
+    pub name: String,
+    pub owner: String,
+    pub platforms: Vec<String>,
+    pub description: String,
+    pub content: Value,
+}
 pub(super) struct AutomationState {
     pub docs: Vec<FakeDoc>,
+    pub command_docs: Vec<FakeCommandDoc>,
     pub executions: Vec<FakeExecution>,
     pub errors: Vec<(String, AppError)>,
     /// Failures of the next starts, in order. The flag says the request took effect anyway.
@@ -79,6 +89,7 @@ impl Default for AutomationState {
     fn default() -> Self {
         Self {
             docs: Vec::new(),
+            command_docs: Vec::new(),
             executions: Vec::new(),
             errors: Vec::new(),
             start_failures: Vec::new(),
@@ -296,9 +307,84 @@ pub(super) fn demo_automation() -> AutomationState {
     ];
     AutomationState {
         docs,
+        command_docs: demo_command_docs(),
         executions,
         ..AutomationState::default()
     }
+}
+/// Run Command documents of the demo: the dedicated ones, two utility documents of Amazon and one
+/// document of the account with allowed values and a pattern.
+fn demo_command_docs() -> Vec<FakeCommandDoc> {
+    let all = || ["Windows", "Linux", "MacOS"].map(str::to_owned).to_vec();
+    let doc =
+        |name: &str, owner: &str, platforms: Vec<String>, description: &str, content: Value| {
+            FakeCommandDoc {
+                name: name.to_owned(),
+                owner: owner.to_owned(),
+                platforms,
+                description: description.to_owned(),
+                content,
+            }
+        };
+    vec![
+        doc(
+            "AWS-RunShellScript",
+            "Amazon",
+            vec!["Linux".to_owned(), "MacOS".to_owned()],
+            "Run shell commands.",
+            json!({"schemaVersion": "2.2", "description": "Run shell commands.", "parameters": {
+                "commands": {"type": "StringList", "description": "The commands to run."},
+                "workingDirectory": {"type": "String", "description": "Working directory.", "default": ""},
+                "executionTimeout": {"type": "String", "description": "Seconds before the command times out.", "default": "3600", "allowedPattern": "([1-9][0-9]{0,6})"}
+            }, "mainSteps": []}),
+        ),
+        doc(
+            "AWS-RunPatchBaseline",
+            "Amazon",
+            all(),
+            "Scan or install patches with the patch baseline.",
+            json!({"schemaVersion": "1.2", "description": "Scan or install patches.", "parameters": {
+                "Operation": {"type": "String", "description": "Scan or Install.", "allowedValues": ["Scan", "Install"]},
+                "RebootOption": {"type": "String", "description": "Reboot behaviour.", "allowedValues": ["RebootIfNeeded", "NoReboot"], "default": "RebootIfNeeded"},
+                "SnapshotId": {"type": "String", "description": "Patch snapshot ID.", "default": ""}
+            }, "mainSteps": []}),
+        ),
+        doc(
+            "AWS-ConfigureAWSPackage",
+            "Amazon",
+            vec!["Windows".to_owned(), "Linux".to_owned()],
+            "Install or uninstall a distributor package.",
+            json!({"schemaVersion": "2.2", "description": "Install or uninstall a distributor package.", "parameters": {
+                "action": {"type": "String", "description": "Install or Uninstall.", "allowedValues": ["Install", "Uninstall"]},
+                "name": {"type": "String", "description": "Package name.", "allowedPattern": "^[a-zA-Z0-9/_.-]+$"},
+                "version": {"type": "String", "description": "Package version. Empty means the latest.", "default": ""},
+                "installationType": {"type": "String", "description": "How to install.", "allowedValues": ["Uninstall and reinstall", "In-place update"], "default": "Uninstall and reinstall"},
+                "additionalArguments": {"type": "StringMap", "description": "Extra arguments as a JSON object.", "default": "{}"}
+            }, "mainSteps": []}),
+        ),
+        doc(
+            "AWS-UpdateSSMAgent",
+            "Amazon",
+            all(),
+            "Update the SSM Agent.",
+            json!({"schemaVersion": "1.2", "description": "Update the SSM Agent.", "parameters": {
+                "version": {"type": "String", "description": "Agent version. Empty means the latest.", "default": ""},
+                "allowDowngrade": {"type": "String", "description": "Allow an older version.", "allowedValues": ["true", "false"], "default": "false"}
+            }, "mainSteps": []}),
+        ),
+        doc(
+            "SpiceConex-Demo-Maintenance",
+            "123456789012",
+            vec!["Linux".to_owned()],
+            "Routine maintenance of the demo servers.",
+            json!({"schemaVersion": "2.2", "description": "Routine maintenance of the demo servers.", "parameters": {
+                "Task": {"type": "String", "description": "What to do.", "allowedValues": ["Rotate logs", "Clear cache", "Restart service"]},
+                "Service": {"type": "String", "description": "Service name (lower case, digits, dash).", "default": "nginx", "allowedPattern": "^[a-z0-9-]+$"},
+                "Environments": {"type": "StringList", "description": "Environment names, one per line.", "minItems": 1, "maxItems": 5, "default": "dev"},
+                "DryRun": {"type": "Boolean", "description": "Report only.", "default": false}
+            }, "mainSteps": []}),
+        ),
+    ]
 }
 
 fn not_found(text: &str) -> AppError {
@@ -350,6 +436,94 @@ impl AutomationState {
         })
     }
 
+    pub fn list_command_docs(
+        &self,
+        account: &str,
+        owner: DocOwner,
+        token: Option<&str>,
+    ) -> Result<AutomationDocsPage, AppError> {
+        if let Some(e) = self.fail("ssm:ListDocuments") {
+            return Err(e);
+        }
+        let all: Vec<&FakeCommandDoc> = self
+            .command_docs
+            .iter()
+            .filter(|d| match owner {
+                DocOwner::Amazon => d.owner == "Amazon",
+                DocOwner::SelfOwned => d.owner == account,
+                DocOwner::Shared => d.owner != "Amazon",
+                DocOwner::Public | DocOwner::ThirdParty => false,
+                DocOwner::All => true,
+            })
+            .collect();
+        let start: usize = token.and_then(|t| t.parse().ok()).unwrap_or(0);
+        let end = (start + self.page_size).min(all.len());
+        Ok(AutomationDocsPage {
+            items: all[start.min(end)..end]
+                .iter()
+                .map(|d| AutomationDocSummary {
+                    name: d.name.clone(),
+                    owner: d.owner.clone(),
+                    document_version: "3".to_owned(),
+                    platform_types: d.platforms.clone(),
+                })
+                .collect(),
+            next_token: (end < all.len()).then(|| end.to_string()),
+        })
+    }
+    pub fn describe_command(
+        &self,
+        name: &str,
+        version: &str,
+    ) -> Result<AutomationDocument, AppError> {
+        if let Some(e) = self.fail("ssm:DescribeDocument") {
+            return Err(e);
+        }
+        let short = name.rsplit('/').next().unwrap_or(name);
+        let d = self
+            .command_docs
+            .iter()
+            .find(|d| d.name == short)
+            .ok_or_else(|| not_found("The document is not available in this account or Region"))?;
+        if version != "$DEFAULT" && version != "$LATEST" && version != "3" {
+            return Err(AppError::validation(
+                "The document version no longer exists",
+            ));
+        }
+        let content = if self.fail("ssm:GetDocument").is_some() {
+            None
+        } else {
+            Some(d.content.to_string())
+        };
+        let schema: DocumentSchema =
+            parse_document_content(&d.content.to_string()).unwrap_or_default();
+        let described_params = schema
+            .parameters
+            .iter()
+            .map(|p| {
+                let t = match p.kind {
+                    ParamKind::StringList | ParamKind::InstanceIdList => "StringList",
+                    ParamKind::Boolean => "Boolean",
+                    ParamKind::StringMap => "StringMap",
+                    _ => "String",
+                };
+                ParamSpec::basic(&p.name, t, &p.description, p.default.as_deref())
+            })
+            .collect();
+        Ok(AutomationDocument {
+            name: d.name.clone(),
+            version: "3".to_owned(),
+            hash: "0".repeat(64),
+            hash_type: "Sha256".to_owned(),
+            document_type: "Command".to_owned(),
+            owner: d.owner.clone(),
+            status: "Active".to_owned(),
+            description: d.description.clone(),
+            platform_types: d.platforms.clone(),
+            described_params,
+            content,
+        })
+    }
     pub fn describe(&self, name: &str, version: &str) -> Result<AutomationDocument, AppError> {
         if let Some(e) = self.fail("ssm:DescribeDocument") {
             return Err(e);

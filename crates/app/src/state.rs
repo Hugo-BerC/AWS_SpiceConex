@@ -26,7 +26,8 @@ use crate::dto::{
 };
 use crate::edge_dto::{CertificateDto, CertificateListDto, DistributionListDto};
 use crate::exec_dto::{
-    CommandRunDto, ExecModeDto, OutputDto, PatchPlanRequest, PlanDto, PlanRequest,
+    CommandRunDto, DocumentPlanRequest, ExecModeDto, OutputDto, PatchPlanRequest, PlanDto,
+    PlanRequest,
 };
 use crate::instance_dto::{DashboardPreviewDto, InstanceDetailDto, RecommendationsDto};
 use crate::inventory_dto::{
@@ -132,7 +133,13 @@ impl AppState {
         managed: u32,
         selectable: u32,
     ) -> ApiResult<()> {
-        const SCREENS: [&str; 4] = ["commands", "patch", "connectivity", "automation"];
+        const SCREENS: [&str; 5] = [
+            "commands",
+            "patch",
+            "connectivity",
+            "automation",
+            "document",
+        ];
         const ORIGINS: [&str; 3] = ["fleet-store", "loaded-on-open", "empty"];
         if !SCREENS.contains(&screen) || !ORIGINS.contains(&origin) {
             return Err(AppError::validation("Unknown picker").into());
@@ -251,8 +258,21 @@ impl AppState {
     pub async fn list_ebs_volumes(&self) -> ApiResult<EbsVolumeListDto> {
         each!(self, a => a.list_ebs_volumes().await)
     }
-    pub async fn create_volume_dashboard(&self, volume_ids: &[String]) -> ApiResult<DashboardDto> {
-        each!(self, a => a.create_volume_dashboard(volume_ids).await)
+    pub async fn create_volume_dashboard(
+        &self,
+        volume_ids: &[String],
+        label: Option<&str>,
+        part: Option<u32>,
+    ) -> ApiResult<DashboardDto> {
+        each!(self, a => a.create_volume_dashboard(volume_ids, label, part).await)
+    }
+    pub async fn preview_volume_dashboard(
+        &self,
+        volume_ids: &[String],
+        label: Option<&str>,
+        part: Option<u32>,
+    ) -> ApiResult<DashboardPreviewDto> {
+        each!(self, a => a.preview_volume_dashboard(volume_ids, label, part).await)
     }
     pub async fn get_metrics(&self, req: MetricsRequest) -> ApiResult<MetricsDto> {
         each!(self, a => a.get_metrics(req).await)
@@ -418,6 +438,24 @@ impl AppState {
 
     pub async fn find_command(&self, run_id: &str) -> ApiResult<CommandRunDto> {
         each!(self, a => a.find_command(run_id).await)
+    }
+    pub async fn command_list_documents(
+        &self,
+        owner: &str,
+        search: &str,
+        next_token: Option<&str>,
+    ) -> ApiResult<AutomationDocListDto> {
+        each!(self, a => a.command_list_documents(owner, search, next_token).await)
+    }
+    pub async fn command_describe_document(
+        &self,
+        name: &str,
+        version: &str,
+    ) -> ApiResult<AutomationDocDto> {
+        each!(self, a => a.command_describe_document(name, version).await)
+    }
+    pub async fn plan_document(&self, req: DocumentPlanRequest) -> ApiResult<PlanDto> {
+        each!(self, a => a.plan_document(req).await)
     }
     pub async fn plan_patch_baseline(&self, req: PatchPlanRequest) -> ApiResult<PlanDto> {
         each!(self, a => a.plan_patch_baseline(req).await)

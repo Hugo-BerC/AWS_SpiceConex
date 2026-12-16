@@ -6,7 +6,10 @@ import App from '../App';
 import { mockBackend, settings } from '../test-utils';
 
 async function open(collapsed: string[] = []) {
-  mockBackend({ get_settings: settings({ collapsed_groups: collapsed }) });
+  mockBackend({
+    get_settings: settings({ collapsed_groups: collapsed }),
+    execute_mode_status: { on: false, seconds_left: 0 },
+  });
   render(<App />);
   return within(await screen.findByRole('navigation', { name: 'Screens' }));
 }
@@ -52,18 +55,35 @@ describe('collapsible sidebar groups', () => {
     expect(heading).toHaveAttribute('aria-expanded', 'true');
   });
 
-  it('starts with the saved groups collapsed, but the group of the open screen stays open', async () => {
+  it('starts with every saved group collapsed, the one of the open screen included', async () => {
     const nav = await open(['Connect', 'Storage']);
     expect(nav.getByRole('button', { name: 'Storage group' })).toHaveAttribute(
       'aria-expanded',
       'false',
     );
-    // Fleet is the open screen, so its group is open whatever was saved.
     expect(nav.getByRole('button', { name: 'Connect group' })).toHaveAttribute(
       'aria-expanded',
-      'true',
+      'false',
     );
-    expect(nav.getByRole('button', { name: 'Fleet' })).toBeVisible();
+    expect(nav.queryByRole('button', { name: 'Fleet' })).not.toBeInTheDocument();
+  });
+  it('collapses the group of the open screen and keeps the active marker on its header', async () => {
+    const nav = await open();
+    await userEvent.click(nav.getByRole('button', { name: 'Commands' }));
+    const heading = nav.getByRole('button', { name: 'Remote execution group' });
+    expect(heading).not.toHaveAttribute('data-active');
+    await userEvent.click(heading);
+    expect(heading).toHaveAttribute('aria-expanded', 'false');
+    expect(heading).toHaveAttribute('data-active', 'true');
+    expect(heading).toHaveTextContent('Commands');
+    expect(saved()).toEqual([{ groups: ['Remote execution'] }]);
+    // The screen stays open and the other groups do not show the marker.
+    expect(screen.getByRole('heading', { name: 'Commands' })).toBeInTheDocument();
+    expect(nav.getByRole('button', { name: 'Connect group' })).not.toHaveAttribute('data-active');
+    await userEvent.click(heading);
+    expect(heading).toHaveAttribute('aria-expanded', 'true');
+    expect(heading).not.toHaveAttribute('data-active');
+    expect(nav.getByRole('button', { name: 'Commands' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('lists each network, storage and container service as its own entry with its own page', async () => {

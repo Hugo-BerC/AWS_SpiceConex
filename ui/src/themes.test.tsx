@@ -66,8 +66,8 @@ describe('fleet spacing changes', () => {
   });
 });
 
-describe('inspector (wide windows) and hostile text', () => {
-  it('renders AWS strings as text only, aria-hidden, and stores no secret under the theme key', async () => {
+describe('details drawer and hostile text', () => {
+  it('renders AWS strings as text only and stores no secret under the theme key', async () => {
     const hostile = '<img src=x onerror=alert(1)> AKIAABCDEFGHIJKLMNOP';
     const original = window.matchMedia;
     window.matchMedia = ((q: string) => ({
@@ -90,8 +90,8 @@ describe('inspector (wide windows) and hostile text', () => {
         ]),
       );
       await userEvent.click(screen.getByRole('checkbox', { name: 'Select i-0123456789abcdef0' }));
-      const panel = container.querySelector('.inspector');
-      expect(panel?.getAttribute('aria-hidden')).toBe('true');
+      const panel = container.querySelector('.fleet-drawer');
+      expect(panel).not.toBeNull();
       expect(panel?.textContent).toContain(hostile);
       expect(container.querySelector('img')).toBeNull();
       expect(window.localStorage.getItem('spiceconex.theme')).toBe('grid-glow');

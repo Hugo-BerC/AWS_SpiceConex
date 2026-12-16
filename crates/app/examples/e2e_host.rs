@@ -222,6 +222,24 @@ async fn dispatch(state: &AppState, cmd: &str, args: &Value) -> Reply {
         "set_collapsed_groups" => {
             to_value(state.set_collapsed_groups(&arg::<Vec<String>>(args, "groups")?)?)
         }
+        "command_list_documents" => to_value(
+            state
+                .command_list_documents(
+                    &arg::<String>(args, "owner")?,
+                    &arg::<String>(args, "search")?,
+                    arg::<Option<String>>(args, "next_token")?.as_deref(),
+                )
+                .await?,
+        ),
+        "command_describe_document" => to_value(
+            state
+                .command_describe_document(
+                    &arg::<String>(args, "name")?,
+                    &arg::<String>(args, "version")?,
+                )
+                .await?,
+        ),
+        "plan_document" => to_value(state.plan_document(arg(args, "request")?).await?),
         "plan_patch_baseline" => to_value(state.plan_patch_baseline(arg(args, "request")?).await?),
         "list_dns_regional" => to_value(state.list_dns_regional().await?),
         "list_ecs_clusters" => to_value(state.list_ecs_clusters().await?),
@@ -339,7 +357,20 @@ async fn dispatch(state: &AppState, cmd: &str, args: &Value) -> Reply {
         "list_ebs_volumes" => to_value(state.list_ebs_volumes().await?),
         "create_volume_dashboard" => to_value(
             state
-                .create_volume_dashboard(&arg::<Vec<String>>(args, "volume_ids")?)
+                .create_volume_dashboard(
+                    &arg::<Vec<String>>(args, "volume_ids")?,
+                    arg::<Option<String>>(args, "label")?.as_deref(),
+                    arg::<Option<u32>>(args, "part")?,
+                )
+                .await?,
+        ),
+        "preview_volume_dashboard" => to_value(
+            state
+                .preview_volume_dashboard(
+                    &arg::<Vec<String>>(args, "volume_ids")?,
+                    arg::<Option<String>>(args, "label")?.as_deref(),
+                    arg::<Option<u32>>(args, "part")?,
+                )
                 .await?,
         ),
         "get_metrics" => to_value(state.get_metrics(arg(args, "request")?).await?),
@@ -453,7 +484,21 @@ fn fail(text: &str) -> ! {
     std::process::exit(2);
 }
 
+/// `dispatch` keeps the future of every command in one frame, and a debug build does not overlap
+/// those locals, so the 1 MiB main-thread stack of Windows is too small once the command list
+/// grows. The host runs on a thread with a stack that leaves room.
 fn main() {
+    let host = std::thread::Builder::new()
+        .name("e2e-host".to_owned())
+        .stack_size(64 * 1024 * 1024)
+        .spawn(run);
+    match host.map(std::thread::JoinHandle::join) {
+        Ok(Ok(())) => {}
+        Ok(Err(_)) => fail("the host thread panicked"),
+        Err(e) => fail(&format!("cannot start the host thread: {e}")),
+    }
+}
+fn run() {
     if !(demo_requested() || std::env::args().any(|a| a == "--demo")) {
         fail("refusing to start without SPICECONEX_DEMO=1 or --demo (demo composition only)");
     }

@@ -121,13 +121,26 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> InstanceDetailServi
         section: Section,
     ) -> Result<DetailView, AppError> {
         let session = self.ctx.session().await?;
-        match self.load(&session, instance_id, section).await {
+        let result = match self.load(&session, instance_id, section).await {
             Err(e) if e.kind == ErrorKind::CredentialError => {
                 let session = self.ctx.refresh().await?;
                 self.load(&session, instance_id, section).await
             }
             other => other,
-        }
+        };
+        // One line per tab load for the Log panel: what was asked and how it ended. No values.
+        let outcome = match &result {
+            Ok(v) if v.not_found => "not found".to_owned(),
+            Ok(v) if v.denied.is_some() => "access denied".to_owned(),
+            Ok(v) if !v.notes.is_empty() => format!("ok with {} notes", v.notes.len()),
+            Ok(_) => "ok".to_owned(),
+            Err(e) => format!("failed ({:?})", e.kind),
+        };
+        crate::applog::info(
+            "instance-detail",
+            &format!("{instance_id} {section:?}: {outcome}"),
+        );
+        result
     }
 
     async fn load(&self, s: &Session, id: &str, section: Section) -> Result<DetailView, AppError> {
@@ -332,13 +345,24 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> InstanceDetailServi
     /// own message: not opted in, no recommendation yet, or access denied.
     pub async fn recommendations(&self, instance_id: &str) -> Result<Recommendations, AppError> {
         let session = self.ctx.session().await?;
-        match self.recommend(&session, instance_id).await {
+        let result = match self.recommend(&session, instance_id).await {
             Err(e) if e.kind == ErrorKind::CredentialError => {
                 let session = self.ctx.refresh().await?;
                 self.recommend(&session, instance_id).await
             }
             other => other,
-        }
+        };
+        let outcome = match &result {
+            Ok(r) if r.opt_in_required => "Compute Optimizer not enabled".to_owned(),
+            Ok(r) if r.instance.is_some() => "ok".to_owned(),
+            Ok(_) => "no recommendation".to_owned(),
+            Err(e) => format!("failed ({:?})", e.kind),
+        };
+        crate::applog::info(
+            "instance-detail",
+            &format!("{instance_id} Performance recommendations: {outcome}"),
+        );
+        result
     }
 
     async fn recommend(&self, s: &Session, id: &str) -> Result<Recommendations, AppError> {

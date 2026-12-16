@@ -25,7 +25,8 @@ use crate::dto::{
 };
 use crate::edge_dto::{CertificateDto, CertificateListDto, DistributionListDto};
 use crate::exec_dto::{
-    CommandRunDto, ExecModeDto, OutputDto, PatchPlanRequest, PlanDto, PlanRequest,
+    CommandRunDto, DocumentPlanRequest, ExecModeDto, OutputDto, PatchPlanRequest, PlanDto,
+    PlanRequest,
 };
 use crate::instance_dto::{DashboardPreviewDto, InstanceDetailDto, RecommendationsDto};
 use crate::inventory_dto::{
@@ -42,7 +43,7 @@ use spice_core::domain::automation::{
 };
 use spice_core::domain::connectivity::ConnectivityRows;
 use spice_core::domain::disk::{
-    dashboard_name, is_volume_id, validate_instance_id, MAX_DASHBOARD_VOLUMES,
+    bulk_dashboard_name, dashboard_name, is_volume_id, validate_instance_id, MAX_DASHBOARD_VOLUMES,
 };
 use spice_core::domain::disk_perf::{analyze_csv, MAX_CSV_BYTES};
 use spice_core::domain::instance_detail::Section;
@@ -66,7 +67,9 @@ use spice_core::ports::{
 };
 use spice_core::services::audit::AuditRequest;
 use spice_core::services::automation::AutomationPlanInput;
-use spice_core::services::remote_exec::{ConnectivityPlanInput, PatchPlanInput, PlanInput};
+use spice_core::services::remote_exec::{
+    ConnectivityPlanInput, DocumentPlanInput, PatchPlanInput, PlanInput,
+};
 use spice_core::services::session::{OpenSessions, MAX_INPUT_BYTES, MAX_TERMINAL_DIMENSION};
 use spice_core::services::tunnel::OpenTunnel;
 use std::sync::{Mutex, MutexGuard};
@@ -184,6 +187,26 @@ fn check_fs_id(id: &str) -> ApiResult<()> {
         Ok(())
     } else {
         Err(bad("Invalid file system ID"))
+    }
+}
+fn check_volume_selection(volume_ids: &[String]) -> Result<(), AppErrorDto> {
+    if volume_ids.is_empty()
+        || volume_ids.len() > MAX_DASHBOARD_VOLUMES
+        || !volume_ids.iter().all(|v| is_volume_id(v))
+    {
+        return Err(bad("Select 1 to 20 EBS volumes"));
+    }
+    Ok(())
+}
+/// The label and part of a bulk dashboard name. Both or neither: the domain checks the words.
+fn bulk_label(label: Option<&str>, part: Option<u32>) -> Result<Option<(&str, u32)>, AppErrorDto> {
+    match (label, part) {
+        (None, None) => Ok(None),
+        (Some(l), Some(n)) => {
+            bulk_dashboard_name(l, n)?;
+            Ok(Some((l, n)))
+        }
+        _ => Err(bad("A dashboard label needs a part number")),
     }
 }
 fn has_control(s: &str) -> bool {
@@ -686,15 +709,37 @@ where
     }
 
     /// Create or replace the performance dashboard of 1 to 20 volumes (PutDashboard). Audited.
-    pub async fn create_volume_dashboard(&self, volume_ids: &[String]) -> ApiResult<DashboardDto> {
-        if volume_ids.is_empty()
-            || volume_ids.len() > MAX_DASHBOARD_VOLUMES
-            || !volume_ids.iter().all(|v| is_volume_id(v))
-        {
-            return Err(bad("Select 1 to 20 EBS volumes"));
-        }
+    pub async fn create_volume_dashboard(
+        &self,
+        volume_ids: &[String],
+        label: Option<&str>,
+        part: Option<u32>,
+    ) -> ApiResult<DashboardDto> {
+        check_volume_selection(volume_ids)?;
+        let label = bulk_label(label, part)?;
         Ok(DashboardDto::from(
-            &self.rt.disks.create_volume_dashboard(volume_ids).await?,
+            &self
+                .rt
+                .disks
+                .create_volume_dashboard_named(volume_ids, label)
+                .await?,
+        ))
+    }
+    /// Inspect: the name and widgets of the dashboard of 1 to 20 volumes, before it is created.
+    pub async fn preview_volume_dashboard(
+        &self,
+        volume_ids: &[String],
+        label: Option<&str>,
+        part: Option<u32>,
+    ) -> ApiResult<DashboardPreviewDto> {
+        check_volume_selection(volume_ids)?;
+        let label = bulk_label(label, part)?;
+        Ok(DashboardPreviewDto::from(
+            &self
+                .rt
+                .disks
+                .preview_volume_dashboard(volume_ids, label)
+                .await?,
         ))
     }
 
@@ -994,6 +1039,78 @@ where
         };
         Ok(PlanDto::from(
             &self.rt.remote_exec.plan_patch(&input).await?,
+        ))
+    }
+    /// Inspect: Run Command documents (`DocumentType` Command) of one owner (ADR-0014 amendment 2).
+    pub async fn command_list_documents(
+        &self,
+        owner: &str,
+        search: &str,
+        next_token: Option<&str>,
+    ) -> ApiResult<AutomationDocListDto> {
+        DocOwner::parse(owner)?;
+        validate_search(search)?;
+        if let Some(t) = next_token {
+            validate_page_token(t)?;
+        }
+        Ok(AutomationDocListDto::from(
+            &self
+                .rt
+                .remote_exec
+                .list_command_documents(owner, search, next_token)
+                .await?,
+        ))
+    }
+    /// Inspect: description and parameter schema of one Run Command document version.
+    pub async fn command_describe_document(
+        &self,
+        name: &str,
+        version: &str,
+    ) -> ApiResult<AutomationDocDto> {
+        validate_document_name(name)?;
+        validate_version_choice(version)?;
+        Ok(AutomationDocDto::from(
+            &self
+                .rt
+                .remote_exec
+                .describe_command_document(name, version)
+                .await?,
+        ))
+    }
+    /// Resolve and store a plan for any Run Command document (ADR-0014 amendment 2). The document
+    /// name is the one the list gave. Values are checked against the schema in the service, here
+    /// only their size and count.
+    pub async fn plan_document(&self, req: DocumentPlanRequest) -> ApiResult<PlanDto> {
+        validate_document_name(&req.document)?;
+        validate_version_choice(&req.version)?;
+        validate_exec_targets(&req.node_ids)?;
+        check_limit_fields(req.max_concurrency, req.max_errors, req.timeout_seconds)?;
+        if req.parameters.len() > MAX_AUTOMATION_PARAMETERS {
+            return Err(bad("Too many parameters"));
+        }
+        for p in &req.parameters {
+            if p.name.is_empty() || p.name.len() > 128 || has_control(&p.name) {
+                return Err(bad("Invalid parameter name"));
+            }
+            if p.value.chars().count() > MAX_JSON_CHARS {
+                return Err(bad("A parameter value is too long"));
+            }
+        }
+        let input = DocumentPlanInput {
+            document: req.document,
+            version: req.version,
+            node_ids: req.node_ids,
+            parameters: req
+                .parameters
+                .into_iter()
+                .map(|p| (p.name, p.value))
+                .collect(),
+            max_concurrency: req.max_concurrency,
+            max_errors: req.max_errors,
+            timeout_seconds: req.timeout_seconds,
+        };
+        Ok(PlanDto::from(
+            &self.rt.remote_exec.plan_document(&input).await?,
         ))
     }
     /// Resolve and store a connectivity check plan (ADR-0015). The request carries rows of host

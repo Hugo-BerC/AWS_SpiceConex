@@ -748,6 +748,21 @@ pub trait AwsApi: Send + Sync {
         name: &str,
         version: &str,
     ) -> impl Future<Output = Result<AutomationDocument, AppError>> + Send;
+    /// `ListDocuments` with `DocumentType` Command and the `Owner` filter, one page. Run Command
+    /// can run any of these (ADR-0014 amendment 2).
+    fn list_command_documents(
+        &self,
+        scope: &Scope<'_>,
+        owner: DocOwner,
+        next_token: Option<&str>,
+    ) -> impl Future<Output = Result<AutomationDocsPage, AppError>> + Send;
+    /// `DescribeDocument` and `GetDocument` for one Command document: the parameter schema.
+    fn describe_command_document(
+        &self,
+        scope: &Scope<'_>,
+        name: &str,
+        version: &str,
+    ) -> impl Future<Output = Result<AutomationDocument, AppError>> + Send;
     /// `StartAutomationExecution`. One attempt: an ambiguous failure reaches the caller as
     /// `Network`, and the service may repeat the call once with the same `client_token`.
     fn start_automation_execution(

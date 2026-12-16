@@ -129,6 +129,10 @@ pub fn run(state: AppState) -> Result<(), tauri::Error> {
             commands::get_dynamodb_table,
             commands::list_s3_buckets,
             commands::get_s3_bucket,
+            commands::command_list_documents,
+            commands::command_describe_document,
+            commands::plan_document,
+            commands::preview_volume_dashboard,
         ])
         .run(tauri::generate_context!())
 }

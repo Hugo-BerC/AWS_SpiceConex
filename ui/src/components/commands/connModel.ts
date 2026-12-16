@@ -1,6 +1,6 @@
 import type { ConnectivityPlanRequest } from '../../generated/ConnectivityPlanRequest';
 
-export type PresetChoice = 'custom' | 'connectivity' | 'patch';
+export type PresetChoice = 'custom' | 'connectivity' | 'patch' | 'document';
 
 export interface ConnRow {
   host: string;

@@ -59,16 +59,17 @@ describe('section visibility', () => {
     expect(button(READY)).toBeNull();
   });
 
-  it('shows the inspector section for a not-ready focused node and none for a Ready one', async () => {
+  it('opens the details drawer for the clicked row without a second copy of the diagnosis', async () => {
     setWidth(true);
     const { container } = await start();
     await userEvent.click(screen.getByText(NOT_READY));
-    const inspector = container.querySelector('.inspector');
-    expect(inspector?.getAttribute('aria-hidden')).toBe('true');
-    expect(inspector?.querySelector('.diagnosis h3')?.textContent).toBe('Why not reachable?');
+    expect(container.querySelector('.fleet-drawer')).not.toBeNull();
+    expect(screen.queryAllByRole('region', { name: /Why not reachable\?/ })).toHaveLength(0);
+    await userEvent.click(button(NOT_READY) as HTMLElement);
+    expect(await screen.findAllByRole('region', { name: /Why not reachable\?/ })).toHaveLength(1);
     await userEvent.click(screen.getByText(READY));
-    expect(container.querySelector('.inspector .diagnosis')).toBeNull();
-    expect(calls()).toHaveLength(0);
+    expect(container.querySelector('.fleet-drawer')).not.toBeNull();
+    expect(calls()).toHaveLength(1);
   });
 });
 
@@ -227,23 +228,12 @@ describe('hostile text', () => {
     expect(panel.textContent).toContain(hostile);
     expect(container.querySelector('img, script')).toBeNull();
   });
-
-  it('also holds in the inspector copy', async () => {
-    setWidth(true);
-    const { container } = await start({
-      diagnose_node: (a: { node_id: string }) => hostileDiagnosis(a.node_id),
-    });
-    await userEvent.click(button(NOT_READY) as HTMLElement);
-    await screen.findAllByRole('region', { name: /Why not reachable\?/ });
-    expect(container.querySelector('.inspector .diagnosis')?.textContent).toContain(hostile);
-    expect(container.querySelector('img, script')).toBeNull();
-  });
 });
 
 describe('accessibility and source rules', () => {
-  it('has a labelled region, a heading, named buttons and no focusable control in the aria-hidden inspector', async () => {
+  it('has a labelled region, a heading and named buttons', async () => {
     setWidth(true);
-    const { container } = await start();
+    await start();
     await userEvent.click(button(NOT_READY) as HTMLElement);
     await screen.findAllByRole('region', { name: /Why not reachable\?/ });
     const panel = document.getElementById(
@@ -253,7 +243,6 @@ describe('accessibility and source rules', () => {
     for (const b of panel?.querySelectorAll('button') ?? []) {
       expect((b.textContent ?? '').trim()).not.toBe('');
     }
-    expect(container.querySelector('.inspector .diagnosis button')).toBeNull();
     for (const dl of panel?.querySelectorAll('dl') ?? []) {
       expect(dl.querySelectorAll('dt').length).toBe(dl.querySelectorAll('dd').length);
     }
