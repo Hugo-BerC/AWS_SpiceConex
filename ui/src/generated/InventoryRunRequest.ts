@@ -3,4 +3,8 @@
 /**
  * What the screen sends to start a listing. Validated in `api.rs` and again in `QuerySpec::new`.
  */
-export type InventoryRunRequest = { aggregator: string, resource_type: string, account_id: string | null, region: string | null, limit: number | null, fields: Array<string>, };
+export type InventoryRunRequest = { aggregator: string, resource_type: string, 
+/**
+ * Global search text. With it `resource_type` may be empty (all types).
+ */
+search: string | null, account_id: string | null, region: string | null, limit: number | null, fields: Array<string>, };

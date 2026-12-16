@@ -150,6 +150,7 @@ describe('inventory selector flow', () => {
     expect(api.inventoryRun).toHaveBeenCalledWith({
       aggregator: 'org-aggregator',
       resource_type: 'AWS::EC2::Instance',
+      search: null,
       account_id: '222222222222',
       region: null,
       limit: 5000,

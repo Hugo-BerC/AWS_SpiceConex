@@ -100,6 +100,8 @@ pub struct InventoryItemDto {
 pub struct InventoryRunRequest {
     pub aggregator: String,
     pub resource_type: String,
+    /// Global search text. With it `resource_type` may be empty (all types).
+    pub search: Option<String>,
     pub account_id: Option<String>,
     pub region: Option<String>,
     pub limit: Option<u32>,
@@ -151,13 +153,22 @@ impl From<&ProjectedRow> for InventoryRowDto {
         Self {
             index: u32::try_from(r.index).unwrap_or(u32::MAX),
             resource_id: spice_core::redact::redact_name(&r.key.resource_id),
-            resource_name: ro(&r.key.resource_name),
+            resource_name: Some(spice_core::redact::redact_name(
+                &spice_core::domain::inventory::display_name(
+                    r.key.resource_name.as_deref(),
+                    &r.tags,
+                    &r.key.resource_id,
+                ),
+            )),
             resource_type: spice_core::redact::redact_name(&r.key.resource_type),
             account_id: spice_core::redact::redact_name(&r.key.account_id),
             region: spice_core::redact::redact_name(&r.key.region),
-            availability_zone: ro(&r.availability_zone),
+            availability_zone: r
+                .availability_zone
+                .as_deref()
+                .map(spice_core::redact::redact_name),
             created: ro(&r.created),
-            arn: ro(&r.arn),
+            arn: r.arn.as_deref().map(spice_core::redact::redact_name),
             tags: r
                 .tags
                 .iter()

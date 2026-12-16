@@ -220,6 +220,9 @@ function ResultTable({
                 </th>
               );
             })}
+            <th scope="col" className="inv-copy">
+              <span className="sr-only">Copy</span>
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -240,6 +243,32 @@ function ResultTable({
                   </td>
                 );
               })}
+              <td className="inv-copy">
+                <button
+                  type="button"
+                  aria-label={`Copy ID ${r.resource_id}`}
+                  title="Copy resource ID"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void copyText(r.resource_id);
+                  }}
+                >
+                  ID
+                </button>
+                {r.arn !== null && (
+                  <button
+                    type="button"
+                    aria-label={`Copy ARN ${r.arn}`}
+                    title="Copy ARN"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void copyText(r.arn ?? '');
+                    }}
+                  >
+                    ARN
+                  </button>
+                )}
+              </td>
             </tr>
           ))}
         </tbody>
@@ -324,6 +353,8 @@ export function Inventory({ profiles, api, loadRegion }: Props) {
   const [fields, setFields] = useState<string[]>([]);
   const [picker, setPicker] = useState(false);
   const [search, setSearch] = useState('');
+  const [globalQ, setGlobalQ] = useState('');
+  const [typeFilter, setTypeFilter] = useState('');
   const [sort, setSort] = useState<Sort | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const [item, setItem] = useState<InventoryItemDto | null>(null);
@@ -443,8 +474,11 @@ export function Inventory({ profiles, api, loadRegion }: Props) {
     );
   };
 
-  const runQuery = () => {
+  const lastGlobal = useRef<string | undefined>(undefined);
+  const runQuery = (globalText?: string) => {
+    lastGlobal.current = globalText;
     const e = ++epoch.current;
+    setTypeFilter('');
     setListBusy(true);
     setListError(null);
     setSelected(null);
@@ -453,7 +487,8 @@ export function Inventory({ profiles, api, loadRegion }: Props) {
     api
       .inventoryRun({
         aggregator,
-        resource_type: rtype,
+        resource_type: globalText === undefined ? rtype : '',
+        search: globalText ?? null,
         account_id: account === ALL ? null : account,
         region: region === ALL ? null : region,
         limit,
@@ -527,9 +562,21 @@ export function Inventory({ profiles, api, loadRegion }: Props) {
 
   const cols = useMemo(() => [...BASE_COLUMNS, ...fieldColumns(listing?.fields ?? [])], [listing]);
   const shown = useMemo(
-    () => sortRows(filterRows(listing?.rows ?? [], cols, search), cols, sort),
-    [listing, cols, search, sort],
+    () =>
+      sortRows(
+        filterRows(listing?.rows ?? [], cols, search).filter(
+          (r) => typeFilter === '' || r.resource_type === typeFilter,
+        ),
+        cols,
+        sort,
+      ),
+    [listing, cols, search, sort, typeFilter],
   );
+  const typeCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const r of listing?.rows ?? []) m.set(r.resource_type, (m.get(r.resource_type) ?? 0) + 1);
+    return [...m.entries()].sort((a, b) => b[1] - a[1]);
+  }, [listing]);
   const selectedRow = listing?.rows.find((r) => r.index === selected) ?? null;
   // The open configuration item is one level below the list of resources.
   const invDrill = useMemo<DrillPath>(
@@ -635,6 +682,35 @@ export function Inventory({ profiles, api, loadRegion }: Props) {
         </p>
       </header>
       <Steps states={states} />
+      <form
+        className="inv-global"
+        role="search"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (aggregator !== '' && !listBusy && globalQ.trim().length >= 2)
+            runQuery(globalQ.trim());
+        }}
+      >
+        <label>
+          Global search
+          <input
+            type="search"
+            value={globalQ}
+            placeholder="name, resource ID, ARN, IP address or tag value, across all resource types"
+            maxLength={64}
+            disabled={aggregator === ''}
+            onChange={(e) => setGlobalQ(e.target.value)}
+          />
+        </label>
+        <button
+          type="submit"
+          className="primary"
+          disabled={aggregator === '' || listBusy || globalQ.trim().length < 2}
+        >
+          Search all types
+        </button>
+        {aggregator === '' && <span className="hint">Choose an aggregator first.</span>}
+      </form>
       <div className="inv-form">
         <form
           className="inv-step"
@@ -729,7 +805,7 @@ export function Inventory({ profiles, api, loadRegion }: Props) {
             type="button"
             className="primary"
             disabled={rtype === '' || listBusy}
-            onClick={runQuery}
+            onClick={() => runQuery()}
           >
             {listBusy && listing === null ? 'Running...' : 'Run query'}
           </button>
@@ -747,6 +823,9 @@ export function Inventory({ profiles, api, loadRegion }: Props) {
         )}
       </div>
       <ErrorText error={listError} />
+      {listing !== null && lastGlobal.current !== undefined && (
+        <p className="inv-hint">Global search results for "{lastGlobal.current}".</p>
+      )}
       {listing === null && !listBusy && rtype !== '' && listError === null && (
         <p className="empty">
           Run the query to list {expected === null ? 'the' : fmt(expected)} {rtype} resources.
@@ -769,7 +848,7 @@ export function Inventory({ profiles, api, loadRegion }: Props) {
             rootLabel="Resources"
             drill={invDrill}
             onRefresh={(depth) => {
-              if (depth === 0) runQuery();
+              if (depth === 0) runQuery(lastGlobal.current);
               else if (selected !== null) openItem(selected);
             }}
             levels={[
@@ -792,6 +871,29 @@ export function Inventory({ profiles, api, loadRegion }: Props) {
                     {listing.capped && `, row limit ${fmt(listing.limit)} reached`}
                     {listing.skipped > 0 && `, ${listing.skipped} unreadable results skipped`}
                   </span>
+                  {typeCounts.length > 1 && (
+                    <div className="inv-chips" role="group" aria-label="Filter by resource type">
+                      <button
+                        type="button"
+                        className="chip-btn"
+                        aria-pressed={typeFilter === ''}
+                        onClick={() => setTypeFilter('')}
+                      >
+                        All ({fmt(listing.rows.length)})
+                      </button>
+                      {typeCounts.map(([t, n]) => (
+                        <button
+                          key={t}
+                          type="button"
+                          className="chip-btn"
+                          aria-pressed={typeFilter === t}
+                          onClick={() => setTypeFilter(t)}
+                        >
+                          {t} ({fmt(n)})
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   <span className="json-tools-gap" />
                   <div className="inv-picker-wrap">
                     <button type="button" aria-expanded={picker} onClick={() => setPicker(!picker)}>

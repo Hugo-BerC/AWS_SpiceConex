@@ -38,6 +38,7 @@ fn request(resource_type: &str, account: Option<&str>) -> InventoryRunRequest {
     InventoryRunRequest {
         aggregator: "org-aggregator".to_owned(),
         resource_type: resource_type.to_owned(),
+        search: None,
         account_id: account.map(str::to_owned),
         region: None,
         limit: None,

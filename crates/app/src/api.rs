@@ -623,11 +623,19 @@ where
         request: &InventoryRunRequest,
     ) -> ApiResult<InventoryListingDto> {
         validate_aggregator_name(&request.aggregator)?;
-        let spec = QuerySpec::new(
-            &request.resource_type,
-            request.account_id.as_deref(),
-            request.region.as_deref(),
-        )?;
+        let spec = match request.search.as_deref() {
+            Some(text) => QuerySpec::search(
+                text,
+                Some(request.resource_type.as_str()),
+                request.account_id.as_deref(),
+                request.region.as_deref(),
+            )?,
+            None => QuerySpec::new(
+                &request.resource_type,
+                request.account_id.as_deref(),
+                request.region.as_deref(),
+            )?,
+        };
         let view = self
             .rt
             .inventory
