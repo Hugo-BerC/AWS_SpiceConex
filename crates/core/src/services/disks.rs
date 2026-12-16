@@ -6,8 +6,8 @@ use super::context::{ContextService, Session};
 use crate::domain::audit::{AuditAction, OpClass, Outcome};
 use crate::domain::disk::widget_titles;
 use crate::domain::disk::{
-    console_url, dashboard_body, dashboard_name, validate_instance_id, volume_dashboard_body,
-    volume_dashboard_name, RegionVolume, Volume,
+    bulk_dashboard_name, console_url, dashboard_body, dashboard_name, validate_instance_id,
+    volume_dashboard_body, volume_dashboard_name, volume_widget_titles, RegionVolume, Volume,
 };
 use crate::error::{AppError, ErrorKind};
 use crate::ports::{AuditSink, AwsApi, Clock, CredentialSource};
@@ -145,11 +145,38 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> DiskService<A, C, S
         &self,
         volume_ids: &[String],
     ) -> Result<DashboardInfo, AppError> {
-        let name = volume_dashboard_name(volume_ids)?;
+        self.create_volume_dashboard_named(volume_ids, None).await
+    }
+    /// The name, console link and widget titles of the dashboard of a volume selection, before
+    /// anything is written (one read call). `label` is the instance ID or filter word and the
+    /// part number of a bulk selection, or `None` for the name of the first volume.
+    pub async fn preview_volume_dashboard(
+        &self,
+        volume_ids: &[String],
+        label: Option<(&str, u32)>,
+    ) -> Result<DashboardPreview, AppError> {
+        let name = Self::volume_name(volume_ids, label)?;
         let session = self.ctx.session().await?;
-        if session.context.read_only {
-            return Err(AppError::read_only_context());
+        let volumes = self.chosen_volumes(&session, volume_ids).await?;
+        Ok(DashboardPreview {
+            console_url: console_url(&session.context.region, &name),
+            widgets: volume_widget_titles(&session.context.region, &volumes)?,
+            name,
+        })
+    }
+    fn volume_name(volume_ids: &[String], label: Option<(&str, u32)>) -> Result<String, AppError> {
+        // The ids are checked for both forms, so a bulk name never hides an invalid selection.
+        let plain = volume_dashboard_name(volume_ids)?;
+        match label {
+            Some((l, n)) => bulk_dashboard_name(l, n),
+            None => Ok(plain),
         }
+    }
+    async fn chosen_volumes(
+        &self,
+        session: &Session,
+        volume_ids: &[String],
+    ) -> Result<Vec<Volume>, AppError> {
         let all = self.aws.describe_region_volumes(&session.scope()).await?;
         if !session.is_current() {
             return Err(AppError::cancelled());
@@ -166,6 +193,21 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> DiskService<A, C, S
                 "None of the selected volumes exists in this Region",
             ));
         }
+        Ok(volumes)
+    }
+    /// `create_volume_dashboard` with the name of a bulk selection (`SpiceConex-EBS-<instance or
+    /// filter>-<n>`) when `label` is given.
+    pub async fn create_volume_dashboard_named(
+        &self,
+        volume_ids: &[String],
+        label: Option<(&str, u32)>,
+    ) -> Result<DashboardInfo, AppError> {
+        let name = Self::volume_name(volume_ids, label)?;
+        let session = self.ctx.session().await?;
+        if session.context.read_only {
+            return Err(AppError::read_only_context());
+        }
+        let volumes = self.chosen_volumes(&session, volume_ids).await?;
         let body = volume_dashboard_body(&session.context.region, &volumes)?;
         let mut req = AuditRequest::new(AuditAction::DashboardCreate, OpClass::Change)
             .with_context(&session.context);
@@ -333,6 +375,45 @@ mod tests {
             Some(AppError::access_denied("ec2:DescribeVolumes", "no")),
         );
         assert!(svc.region_volumes().await.unwrap().denied.is_some());
+    }
+    #[tokio::test]
+    async fn a_bulk_dashboard_has_a_label_a_part_a_preview_and_the_same_write_rules() {
+        let (svc, aws, sink) = setup(ContextPatterns::default()).await;
+        let ids = vec!["vol-0123456789abcdef0".to_owned()];
+        let p = svc
+            .preview_volume_dashboard(&ids, Some((INSTANCE, 2)))
+            .await
+            .unwrap();
+        assert_eq!(p.name, "SpiceConex-EBS-i-0123456789abcdef0-2");
+        assert!(p.widgets.iter().any(|w| w.contains("IOPS")));
+        assert_eq!(
+            aws.disk_calls("put_dashboard"),
+            0,
+            "a preview writes nothing"
+        );
+        let d = svc
+            .create_volume_dashboard_named(&ids, Some((INSTANCE, 2)))
+            .await
+            .unwrap();
+        assert_eq!(d.name, p.name);
+        assert!(aws.dashboards().contains_key(&d.name));
+        assert!(sink
+            .snapshot()
+            .iter()
+            .any(|r| r.entry.action == AuditAction::DashboardCreate
+                && r.entry.targets == [d.name.clone()]));
+        // A bad label or part is refused before any call, and so is an empty selection.
+        for bad in [("everything", 1), (INSTANCE, 0)] {
+            assert!(svc
+                .create_volume_dashboard_named(&ids, Some(bad))
+                .await
+                .is_err());
+        }
+        assert!(svc
+            .create_volume_dashboard_named(&[], Some(("gp2", 1)))
+            .await
+            .is_err());
+        assert_eq!(aws.disk_calls("put_dashboard"), 1);
     }
     #[tokio::test]
     async fn read_only_refuses_the_volume_dashboard() {

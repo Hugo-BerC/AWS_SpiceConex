@@ -190,5 +190,9 @@ mod tests {
         assert!(!name_ok("SpiceConex-"));
         assert!(name_ok("SpiceConex-EBS-vol-0123456789abcdef0-and-2-more"));
         assert!(!name_ok("SpiceConex-EBS-vol-0123456789abcdef0,x"));
+        assert!(name_ok("SpiceConex-EBS-attached-2"));
+        assert!(name_ok("SpiceConex-EBS-i-0123456789abcdef0-1"));
+        assert!(!name_ok("SpiceConex-EBS-attached-2,x"));
+        assert!(!name_ok("SpiceConex-EBS-unknown-1"));
     }
 }

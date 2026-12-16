@@ -93,8 +93,47 @@ pub fn volume_dashboard_name(volume_ids: &[String]) -> Result<String, AppError> 
     })
 }
 
-/// True for a name `volume_dashboard_name` can produce.
+/// Words a bulk dashboard name can carry besides an instance ID: the filter the volumes came from.
+pub const BULK_LABELS: [&str; 6] = [
+    "selection",
+    "all",
+    "attached",
+    "unattached",
+    "gp2",
+    "problems",
+];
+/// Parts of one bulk selection, at most (20 volumes each).
+pub const MAX_BULK_PARTS: u32 = 99;
+fn bulk_label_ok(label: &str) -> bool {
+    BULK_LABELS.contains(&label) || (label.starts_with("i-") && validate_instance_id(label).is_ok())
+}
+/// Name of one dashboard of a bulk selection: `SpiceConex-EBS-<instance or filter>-<n>`. The label
+/// is an instance ID or one of `BULK_LABELS`, `n` counts the parts from 1.
+pub fn bulk_dashboard_name(label: &str, part: u32) -> Result<String, AppError> {
+    if !bulk_label_ok(label) {
+        return Err(AppError::validation("Invalid dashboard label"));
+    }
+    if !(1..=MAX_BULK_PARTS).contains(&part) {
+        return Err(AppError::validation("Invalid dashboard part"));
+    }
+    Ok(format!("SpiceConex-EBS-{label}-{part}"))
+}
+/// True for a name `bulk_dashboard_name` can produce.
+fn is_bulk_dashboard_name(name: &str) -> bool {
+    name.strip_prefix("SpiceConex-EBS-")
+        .and_then(|rest| rest.rsplit_once('-'))
+        .is_some_and(|(label, n)| {
+            bulk_label_ok(label)
+                && n.parse::<u32>()
+                    .is_ok_and(|n| (1..=MAX_BULK_PARTS).contains(&n))
+                && bulk_dashboard_name(label, n.parse().unwrap_or(0)).is_ok_and(|b| b == name)
+        })
+}
+/// True for a name `volume_dashboard_name` or `bulk_dashboard_name` can produce.
 pub fn is_volume_dashboard_name(name: &str) -> bool {
+    is_bulk_dashboard_name(name) || is_selection_dashboard_name(name)
+}
+fn is_selection_dashboard_name(name: &str) -> bool {
     let Some(rest) = name.strip_prefix("SpiceConex-EBS-") else {
         return false;
     };
@@ -205,6 +244,20 @@ fn limit_metric(volume_type: &str) -> Option<(&'static str, &'static str, &'stat
         )),
         _ => None,
     }
+}
+/// The widget titles of a volume selection (no instance), for the preview before it is created.
+pub fn volume_widget_titles(region: &Region, volumes: &[Volume]) -> Result<Vec<String>, AppError> {
+    let body = volume_dashboard_body(region, volumes)?;
+    let v: Value = serde_json::from_str(&body)
+        .map_err(|_| AppError::internal("Could not build the dashboard"))?;
+    Ok(v["widgets"]
+        .as_array()
+        .map(|w| {
+            w.iter()
+                .filter_map(|x| x["properties"]["title"].as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default())
 }
 /// The dashboard body for the volumes of one instance. Per volume: IOPS (read, write and the
 /// average while the volume was active), throughput in MiB/s (same), queue length with idle time,
@@ -429,6 +482,46 @@ mod tests {
         let body = dashboard_body(&region(), INST, &[v]).unwrap();
         assert!(body.contains("VolumeThroughputPercentage"));
         assert!(!body.contains("BurstBalance"));
+    }
+    #[test]
+    fn bulk_dashboards_are_named_by_instance_or_filter_and_a_part_number() {
+        assert_eq!(
+            bulk_dashboard_name("i-0123456789abcdef0", 1).unwrap(),
+            "SpiceConex-EBS-i-0123456789abcdef0-1"
+        );
+        assert_eq!(
+            bulk_dashboard_name("unattached", 12).unwrap(),
+            "SpiceConex-EBS-unattached-12"
+        );
+        for (label, part) in [
+            ("", 1),
+            ("everything", 1),
+            ("mi-0123456789abcdef0", 1),
+            ("i-xyz", 1),
+            ("gp2", 0),
+            ("gp2", 100),
+        ] {
+            assert!(bulk_dashboard_name(label, part).is_err(), "{label} {part}");
+        }
+        // The allow-list of names the app may write knows both forms and nothing near them.
+        assert!(is_volume_dashboard_name("SpiceConex-EBS-attached-3"));
+        assert!(is_volume_dashboard_name(
+            "SpiceConex-EBS-i-0123456789abcdef0-2"
+        ));
+        assert!(is_volume_dashboard_name(
+            "SpiceConex-EBS-vol-0123456789abcdef0-and-1-more"
+        ));
+        for bad in [
+            "SpiceConex-EBS-attached-0",
+            "SpiceConex-EBS-attached-100",
+            "SpiceConex-EBS-attached-01",
+            "SpiceConex-EBS-other-1",
+            "SpiceConex-EBS-attached-1,x",
+            "SpiceConex-EBS-attached",
+            "Other-EBS-attached-1",
+        ] {
+            assert!(!is_volume_dashboard_name(bad), "{bad}");
+        }
     }
     #[test]
     fn volume_dashboards_have_a_stable_checked_name_and_no_agent_widget() {
