@@ -18,8 +18,8 @@ use crate::domain::automation::{
     validate_execution_id, validate_page_token, validate_search, validate_status_filter,
     validate_version_choice, AutomationPlan, AutomationPlanView, DocListView, DocOwner,
     DocSummaryView, DocView, ExecutionListView, ExecutionView, ParamSpec, ParamSpecView, StepView,
-    ASSUME_ROLE_PARAMETER, CANCEL_TEXT, MAX_DOC_PAGES_PER_CALL, MAX_PLANS, MAX_RECENT_VIEWS,
-    MAX_STEP_PAGES, OUTCOME_UNKNOWN_TEXT, PLAN_LIFETIME, PROBLEM_STATUSES,
+    ASSUME_ROLE_PARAMETER, CANCEL_TEXT, MAX_PLANS, MAX_RECENT_VIEWS, MAX_STEP_PAGES,
+    OUTCOME_UNKNOWN_TEXT, PLAN_LIFETIME, PROBLEM_STATUSES, SEARCH_PAGES_PER_CALL,
 };
 use crate::domain::context::Context;
 use crate::domain::remote_exec::{poll_delay_seconds, PlanId};
@@ -268,7 +268,11 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> AutomationService<A
         let needle = search.trim().to_lowercase();
         let mut items = Vec::new();
         let mut token = next_token.map(str::to_owned);
-        for _ in 0..MAX_DOC_PAGES_PER_CALL {
+        for _ in 0..if needle.is_empty() {
+            1
+        } else {
+            SEARCH_PAGES_PER_CALL
+        } {
             let page = self
                 .aws
                 .list_automation_documents(&session.scope(), owner, token.as_deref())

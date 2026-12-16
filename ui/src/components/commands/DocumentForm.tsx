@@ -37,6 +37,10 @@ export function DocumentForm(p: Props) {
     () => checkDocForm(p.values, p.production),
     [p.values, p.production],
   );
+  const listApi = useMemo(
+    () => ({ automationListDocuments: p.api.commandListDocuments }),
+    [p.api.commandListDocuments],
+  );
   const set = (patch: Partial<DocForm>) => p.onChange({ ...p.values, ...patch });
   const show = (k: string) => (touched ? problems[k] : undefined);
   const off = p.disabledReason !== null || p.busy;
@@ -89,7 +93,7 @@ export function DocumentForm(p: Props) {
           kind="document"
           initialOwner="amazon"
           context={p.context}
-          api={{ automationListDocuments: p.api.commandListDocuments }}
+          api={listApi}
           selected={p.values.ref?.api_name ?? null}
           onSelect={(ref) =>
             open(ref, '$DEFAULT', {

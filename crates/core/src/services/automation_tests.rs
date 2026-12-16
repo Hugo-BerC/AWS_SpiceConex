@@ -141,11 +141,24 @@ async fn documents_are_listed_by_owner_with_search_and_pages() {
     assert_eq!(all.items.len(), 6);
     let found = r.svc.list_documents("self", "PATCH", None).await.unwrap();
     assert_eq!(found.items.len(), 1);
-    // Every page is read to the end, with or without a search.
+    // Without a search one call reads one page; the caller follows the token to the end.
     r.aws.set_automation_page_size(1);
-    let every = r.svc.list_documents("all", "", None).await.unwrap();
-    assert_eq!(every.items.len(), 6);
-    assert!(every.next_token.is_none());
+    let mut token: Option<String> = None;
+    let (mut seen, mut calls) = (0, 0);
+    loop {
+        let page = r
+            .svc
+            .list_documents("all", "", token.as_deref())
+            .await
+            .unwrap();
+        calls += 1;
+        seen += page.items.len();
+        token = page.next_token;
+        if token.is_none() {
+            break;
+        }
+    }
+    assert_eq!((seen, calls), (6, 6));
     // A search spans all pages: the Amazon patch runbooks are found.
     let searched = r.svc.list_documents("amazon", "patch", None).await.unwrap();
     let names: Vec<_> = searched.items.iter().map(|d| d.name.as_str()).collect();

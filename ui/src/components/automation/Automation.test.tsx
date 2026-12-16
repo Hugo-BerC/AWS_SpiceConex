@@ -218,8 +218,10 @@ describe('Automation document list', () => {
     render(<Automation context={ctx()} fleet={null} api={api} />);
     const list = await screen.findByRole('button', { name: /Demo-Patch/ });
     expect(list).toBeInTheDocument();
-    await user.type(screen.getByLabelText('Filter loaded list'), 'resta');
-    expect(screen.queryByRole('button', { name: /Demo-Patch/ })).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText('Search runbooks'), 'resta');
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: /Demo-Patch/ })).not.toBeInTheDocument(),
+    );
     await user.selectOptions(screen.getByLabelText('Owner'), 'amazon');
     expect(api.automationListDocuments).toHaveBeenLastCalledWith('amazon', '', null);
     await user.selectOptions(screen.getByLabelText('Owner'), 'self');

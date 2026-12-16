@@ -29,6 +29,10 @@ pub const MAX_SHOWN_OUTPUTS: usize = 50;
 pub const MAX_STEP_PAGES: usize = 5;
 /// Pages of 50 read for one list: 5,000 runbooks. A longer listing returns a token.
 pub const MAX_DOC_PAGES_PER_CALL: usize = 100;
+/// Pages one list call reads. Without a search text it is one: the UI asks for the next page and
+/// shows progress, so a call never sends a burst of `ListDocuments` requests (AWS throttles them
+/// at a low rate). With a search text the call reads on until it has matches, up to this many.
+pub const SEARCH_PAGES_PER_CALL: usize = 10;
 pub const MAX_RECENT_VIEWS: usize = 20;
 pub const PLAN_LIFETIME: time::Duration = PLAN_TTL;
 pub const CANCEL_TEXT: &str =

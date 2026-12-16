@@ -112,7 +112,7 @@ describe('node picker wiring', () => {
 
   it('the patch hint in Automation opens Commands with the patch baseline form', async () => {
     await openScreen('Automation', () => rows(ctx().generation));
-    await userEvent.type(await screen.findByLabelText('Search by name (AWS)'), 'patch');
+    await userEvent.type(await screen.findByLabelText('Search runbooks'), 'patch');
     await userEvent.click(
       screen.getByRole('button', { name: 'Open AWS-RunPatchBaseline in Commands' }),
     );
