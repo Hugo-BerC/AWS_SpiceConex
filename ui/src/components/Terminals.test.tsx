@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetTerminalBus, pushTerminalData } from '../terminalBus';
 import { run } from '../test-utils';
@@ -128,5 +128,28 @@ describe('Terminals', () => {
     act(() => screen.getByRole('button', { name: /Close session/ }).click());
     expect(onStop).not.toHaveBeenCalled();
     expect(screen.queryAllByRole('tab')).toHaveLength(0);
+  });
+});
+
+describe('Terminals session list collapse', () => {
+  it('collapses with the button and Ctrl+B, and keeps the terminal mounted', () => {
+    localStorage.removeItem('spiceconex.sessions.collapsed');
+    const { container } = render(
+      <Terminals
+        runs={[run()]}
+        activeRun="s-run-1"
+        onActivate={vi.fn()}
+        onStop={vi.fn()}
+        onError={vi.fn()}
+      />,
+    );
+    const layout = container.querySelector('.sessions-layout');
+    expect(layout).not.toHaveClass('collapsed');
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse session list' }));
+    expect(layout).toHaveClass('collapsed');
+    expect(localStorage.getItem('spiceconex.sessions.collapsed')).toBe('1');
+    expect(screen.getByTestId('terminal-s-run-1')).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'b', ctrlKey: true });
+    expect(layout).not.toHaveClass('collapsed');
   });
 });

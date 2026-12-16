@@ -1,10 +1,11 @@
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, toAppError } from '../api';
 import type { AppErrorDto } from '../generated/AppErrorDto';
 import type { RunDto } from '../generated/RunDto';
+import { matchesShortcut } from '../shortcuts';
 import { subscribeTerminal } from '../terminalBus';
 import { runState, StateChip } from './StateChip';
 
@@ -18,6 +19,7 @@ export const TERMINAL_OPTIONS = {
   convertEol: false,
 } as const;
 
+const COLLAPSE_KEY = 'spiceconex.sessions.collapsed';
 function isFinished(state: string): boolean {
   return state === 'Ended' || state.startsWith('Failed');
 }
@@ -42,7 +44,21 @@ function TerminalView({ runId, onError }: { runId: string; onError: (e: AppError
       api.terminalResize(runId, rows, cols).catch((e: unknown) => onError(toAppError(e)));
     });
     const off = subscribeTerminal(runId, (bytes) => term.write(bytes));
+    // Refit when the container changes size (list collapsed, window resized). The fit changes
+    // rows and cols, which sends terminal_resize through onResize above.
+    const watch =
+      typeof ResizeObserver === 'undefined'
+        ? null
+        : new ResizeObserver(() => {
+            try {
+              fit.fit();
+            } catch {
+              // Hidden: the next change fits it.
+            }
+          });
+    watch?.observe(el);
     return () => {
+      watch?.disconnect();
       off();
       input.dispose();
       size.dispose();
@@ -72,6 +88,33 @@ export function Terminals({ runs, activeRun, onActivate, onStop, onError }: Prop
     if (!isFinished(r.state)) onStop(r.run_id);
   };
   const active = sessions.find((r) => r.run_id === activeRun) ?? sessions[0];
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(COLLAPSE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggle = useCallback(() => {
+    setCollapsed((c) => {
+      try {
+        localStorage.setItem(COLLAPSE_KEY, c ? '0' : '1');
+      } catch {
+        // Not persisted.
+      }
+      return !c;
+    });
+  }, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (matchesShortcut(e, 'sessions-list')) {
+        e.preventDefault();
+        toggle();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [toggle]);
   return (
     <section aria-label="Sessions">
       <div className="screen-head">
@@ -81,8 +124,34 @@ export function Terminals({ runs, activeRun, onActivate, onStop, onError }: Prop
         <p className="empty">No sessions. Select nodes in the fleet and open a session.</p>
       )}
       {sessions.length > 0 && (
-        <div className="sessions-layout">
-          <div className="sessions-list">
+        <div className={`sessions-layout${collapsed ? ' collapsed' : ''}`}>
+          <button
+            type="button"
+            className="sessions-toggle"
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? 'Expand session list' : 'Collapse session list'}
+            title="Cmd/Ctrl+B"
+            onClick={toggle}
+          >
+            {collapsed ? '\u203A' : '\u2039'}
+          </button>
+          {collapsed && (
+            <div className="sessions-rail" aria-label="Sessions">
+              <span className="badge">{sessions.length}</span>
+              {sessions.map((r) => (
+                <button
+                  key={r.run_id}
+                  type="button"
+                  className="rail-dot"
+                  data-state={runState(r.state)}
+                  title={`${r.node_id} (${r.state})`}
+                  aria-label={`${r.node_id} ${r.state}`}
+                  onClick={() => onActivate(r.run_id)}
+                />
+              ))}
+            </div>
+          )}
+          <div className="sessions-list" hidden={collapsed}>
             <table>
               <thead>
                 <tr>
