@@ -193,6 +193,7 @@ describe('Containers', () => {
     });
     await userEvent.click(await screen.findByRole('button', { name: 'prod-apps' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('ecs:ListServices');
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(screen.getByRole('button', { name: 'prod-apps' })).toBeInTheDocument();
   });
 

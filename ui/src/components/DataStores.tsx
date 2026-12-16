@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { DrillView, useDrillPath, useDrillRefresh } from './DrillView';
 import { toAppError } from '../api';
 import type { BucketDetailDto } from '../generated/BucketDetailDto';
 import type { BucketDto } from '../generated/BucketDto';
@@ -89,6 +90,12 @@ function TableDetail({
 }) {
   const [d, setD] = useState<DynamoTableDetailDto | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [again, setAgain] = useState(0);
+  useDrillRefresh(() => {
+    setD(null);
+    setError(null);
+    setAgain((n) => n + 1);
+  });
   useEffect(() => {
     let alive = true;
     onDetail(t.name).then(
@@ -102,7 +109,7 @@ function TableDetail({
     return () => {
       alive = false;
     };
-  }, [t.name, onDetail]);
+  }, [t.name, onDetail, again]);
   const x = d?.table ?? t;
   const idx = (list: DynamoTableDto['gsis']) =>
     list.map((i) => `${i.name}: ${i.keys}${i.status !== null ? ` (${i.status})` : ''}`).join('; ');
@@ -155,82 +162,90 @@ export function DynamoDb({
 }) {
   const { data, error, reload } = useLoad(context, onList);
   const [query, setQuery] = useState('');
-  const [selected, setSelected] = useState<string | null>(null);
+  const drill = useDrillPath();
   const items = useMemo(() => data?.items ?? [], [data]);
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     return items.filter((t) => q === '' || t.name.toLowerCase().includes(q));
   }, [items, query]);
-  const chosen = items.find((t) => t.name === selected) ?? null;
+  const chosen = items.find((t) => t.name === drill.path[0]?.key) ?? null;
   return (
     <Shell title="DynamoDB" context={context}>
-      <div className="toolbar">
-        <label>
-          Search tables
-          <input value={query} onChange={(e) => setQuery(e.target.value)} />
-        </label>
-        <button type="button" onClick={reload}>
-          Refresh
-        </button>
-      </div>
-      {error !== null && <p role="alert">{error}</p>}
-      {data?.denied != null && <p role="alert">{data.denied}</p>}
-      {data === null && error === null && <p>Loading tables…</p>}
-      {data !== null && data.undescribed.length > 0 && (
-        <p className="note">
-          {data.undescribed.length} more tables listed by name only: {data.undescribed.join(', ')}
-        </p>
-      )}
-      {data !== null && rows.length === 0 && <p className="empty">No tables found.</p>}
-      {rows.length > 0 && (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Table</th>
-                <th scope="col">Status</th>
-                <th scope="col">Items</th>
-                <th scope="col">Size</th>
-                <th scope="col">Billing</th>
-                <th scope="col">Class</th>
-                <th scope="col">Indexes</th>
-                <th scope="col">Deletion protection</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((t) => (
-                <tr
-                  key={t.name}
-                  aria-selected={selected === t.name}
-                  className={t.problems.length > 0 ? 'problem' : undefined}
+      <DrillView
+        rootLabel="Tables"
+        drill={drill}
+        onRefresh={reload}
+        levels={[
+          <>
+            <div className="toolbar">
+              <label>
+                Search tables
+                <input value={query} onChange={(e) => setQuery(e.target.value)} />
+              </label>
+            </div>
+            {error !== null && <p role="alert">{error}</p>}
+            {data?.denied != null && <p role="alert">{data.denied}</p>}
+            {data === null && error === null && <p>Loading tables…</p>}
+            {data !== null && data.undescribed.length > 0 && (
+              <p className="note">
+                {data.undescribed.length} more tables listed by name only:{' '}
+                {data.undescribed.join(', ')}
+              </p>
+            )}
+            {data !== null && rows.length === 0 && <p className="empty">No tables found.</p>}
+            {rows.length > 0 && (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Table</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Items</th>
+                      <th scope="col">Size</th>
+                      <th scope="col">Billing</th>
+                      <th scope="col">Class</th>
+                      <th scope="col">Indexes</th>
+                      <th scope="col">Deletion protection</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((t) => (
+                      <tr key={t.name} className={t.problems.length > 0 ? 'problem' : undefined}>
+                        <td>
+                          <button
+                            type="button"
+                            onClick={() => drill.enter({ key: t.name, label: t.name })}
+                          >
+                            {t.name}
+                          </button>
+                        </td>
+                        <td>{t.status}</td>
+                        <td>{t.item_count ?? ''}</td>
+                        <td>{formatValue(t.size_bytes, 'bytes')}</td>
+                        <td>{billing(t)}</td>
+                        <td>{t.table_class ?? ''}</td>
+                        <td>{t.gsis.length + t.lsis.length}</td>
+                        <td>{t.deletion_protection ? 'On' : 'Off'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>,
+          ...(chosen === null || context === null
+            ? []
+            : [
+                <WithMetrics
+                  key={chosen.name}
+                  name={chosen.name}
+                  target={{ kind: 'dynamodb', id: chosen.name, id2: null, region: context.region }}
                 >
-                  <td>
-                    <button type="button" onClick={() => setSelected(t.name)}>
-                      {t.name}
-                    </button>
-                  </td>
-                  <td>{t.status}</td>
-                  <td>{t.item_count ?? ''}</td>
-                  <td>{formatValue(t.size_bytes, 'bytes')}</td>
-                  <td>{billing(t)}</td>
-                  <td>{t.table_class ?? ''}</td>
-                  <td>{t.gsis.length + t.lsis.length}</td>
-                  <td>{t.deletion_protection ? 'On' : 'Off'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {chosen !== null && context !== null && (
-        <WithMetrics
-          key={chosen.name}
-          name={chosen.name}
-          target={{ kind: 'dynamodb', id: chosen.name, id2: null, region: context.region }}
-        >
-          <TableDetail t={chosen} onDetail={onDetail} />
-        </WithMetrics>
-      )}
+                  <TableDetail t={chosen} onDetail={onDetail} />
+                </WithMetrics>,
+              ]),
+        ]}
+      />
     </Shell>
   );
 }
@@ -244,6 +259,12 @@ function BucketDetail({
 }) {
   const [d, setD] = useState<BucketDetailDto | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [again, setAgain] = useState(0);
+  useDrillRefresh(() => {
+    setD(null);
+    setError(null);
+    setAgain((n) => n + 1);
+  });
   useEffect(() => {
     let alive = true;
     onDetail(b.name, b.region).then(
@@ -257,7 +278,7 @@ function BucketDetail({
     return () => {
       alive = false;
     };
-  }, [b.name, b.region, onDetail]);
+  }, [b.name, b.region, onDetail, again]);
   const nc = (v: string | null | undefined) => v ?? 'Not configured';
   return (
     <section className="disks-panel" aria-label={`Details of ${b.name}`}>
@@ -322,66 +343,77 @@ export function S3({
 }) {
   const { data, error, reload } = useLoad(context, onList);
   const [query, setQuery] = useState('');
-  const [selected, setSelected] = useState<string | null>(null);
+  const drill = useDrillPath();
   const items = useMemo(() => data?.items ?? [], [data]);
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     return items.filter((b) => q === '' || `${b.name} ${b.region ?? ''}`.toLowerCase().includes(q));
   }, [items, query]);
-  const chosen = items.find((b) => b.name === selected) ?? null;
+  const chosen = items.find((b) => b.name === drill.path[0]?.key) ?? null;
   return (
     <Shell title="S3" context={context}>
-      <p className="note">
-        Buckets of the whole account. The configuration of a bucket is read in its own Region.
-      </p>
-      <div className="toolbar">
-        <label>
-          Search buckets
-          <input value={query} onChange={(e) => setQuery(e.target.value)} />
-        </label>
-        <button type="button" onClick={reload}>
-          Refresh
-        </button>
-      </div>
-      {error !== null && <p role="alert">{error}</p>}
-      {data?.denied != null && <p role="alert">{data.denied}</p>}
-      {data === null && error === null && <p>Loading buckets…</p>}
-      {data !== null && rows.length === 0 && <p className="empty">No buckets found.</p>}
-      {rows.length > 0 && (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Bucket</th>
-                <th scope="col">Region</th>
-                <th scope="col">Created</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((b) => (
-                <tr key={b.name} aria-selected={selected === b.name}>
-                  <td>
-                    <button type="button" onClick={() => setSelected(b.name)}>
-                      {b.name}
-                    </button>
-                  </td>
-                  <td>{b.region ?? 'Read on open'}</td>
-                  <td>{b.created ?? ''}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {chosen !== null && context !== null && (
-        <WithMetrics
-          key={chosen.name}
-          name={chosen.name}
-          target={{ kind: 's3', id: chosen.name, id2: null, region: chosen.region }}
-        >
-          <BucketDetail b={chosen} onDetail={onDetail} />
-        </WithMetrics>
-      )}
+      <DrillView
+        rootLabel="Buckets"
+        drill={drill}
+        onRefresh={reload}
+        levels={[
+          <>
+            <p className="note">
+              Buckets of the whole account. The configuration of a bucket is read in its own Region.
+            </p>
+            <div className="toolbar">
+              <label>
+                Search buckets
+                <input value={query} onChange={(e) => setQuery(e.target.value)} />
+              </label>
+            </div>
+            {error !== null && <p role="alert">{error}</p>}
+            {data?.denied != null && <p role="alert">{data.denied}</p>}
+            {data === null && error === null && <p>Loading buckets…</p>}
+            {data !== null && rows.length === 0 && <p className="empty">No buckets found.</p>}
+            {rows.length > 0 && (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Bucket</th>
+                      <th scope="col">Region</th>
+                      <th scope="col">Created</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((b) => (
+                      <tr key={b.name}>
+                        <td>
+                          <button
+                            type="button"
+                            onClick={() => drill.enter({ key: b.name, label: b.name })}
+                          >
+                            {b.name}
+                          </button>
+                        </td>
+                        <td>{b.region ?? 'Read on open'}</td>
+                        <td>{b.created ?? ''}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>,
+          ...(chosen === null || context === null
+            ? []
+            : [
+                <WithMetrics
+                  key={chosen.name}
+                  name={chosen.name}
+                  target={{ kind: 's3', id: chosen.name, id2: null, region: chosen.region }}
+                >
+                  <BucketDetail b={chosen} onDetail={onDetail} />
+                </WithMetrics>,
+              ]),
+        ]}
+      />
     </Shell>
   );
 }

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { DrillView, useDrillPath } from './DrillView';
 import { toAppError } from '../api';
 import type { DatabaseDto } from '../generated/DatabaseDto';
 import type { DatabasesDto } from '../generated/DatabasesDto';
@@ -113,7 +114,7 @@ export function Databases({ context, onList, onTunnel }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [engine, setEngine] = useState('');
-  const [selected, setSelected] = useState<string | null>(null);
+  const drill = useDrillPath();
   const [tick, setTick] = useState(0);
   useEffect(() => {
     if (context === null) return;
@@ -157,7 +158,7 @@ export function Databases({ context, onList, onTunnel }: Props) {
             .includes(q)),
     );
   }, [data, query, engine]);
-  const chosen = data?.items.find((d) => d.identifier === selected) ?? null;
+  const chosen = data?.items.find((d) => d.identifier === drill.path[0]?.key) ?? null;
   if (context === null) {
     return (
       <section aria-label="Databases">
@@ -173,83 +174,94 @@ export function Databases({ context, onList, onTunnel }: Props) {
       <div className="screen-head">
         <h2>Databases</h2>
       </div>
-      <div className="toolbar">
-        <label>
-          Search
-          <input value={query} onChange={(e) => setQuery(e.target.value)} />
-        </label>
-        <label>
-          Engine
-          <select value={engine} onChange={(e) => setEngine(e.target.value)}>
-            <option value="">All engines</option>
-            {engines.map((en) => (
-              <option key={en} value={en}>
-                {en}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button type="button" onClick={load}>
-          Refresh
-        </button>
-      </div>
-      {error !== null && <p role="alert">{error}</p>}
-      {data?.instances_denied != null && <p role="alert">{data.instances_denied}</p>}
-      {data?.clusters_denied != null && <p role="alert">{data.clusters_denied}</p>}
-      {data === null && error === null && <p>Loading databases...</p>}
-      {data !== null && rows.length === 0 && <p className="empty">No databases found.</p>}
-      {rows.length > 0 && (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Identifier</th>
-                <th scope="col">Type</th>
-                <th scope="col">Engine</th>
-                <th scope="col">Status</th>
-                <th scope="col">Class</th>
-                <th scope="col">Multi-AZ</th>
-                <th scope="col">Endpoint</th>
-                <th scope="col">Port</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((d) => (
-                <tr key={`${d.kind}-${d.identifier}`} aria-selected={selected === d.identifier}>
-                  <td className="id">
-                    <button type="button" onClick={() => setSelected(d.identifier)}>
-                      {d.identifier}
-                    </button>
-                  </td>
-                  <td>{d.kind}</td>
-                  <td>
-                    {d.engine} {d.engine_version}
-                  </td>
-                  <td>{d.status}</td>
-                  <td>{d.class ?? `${d.members.length} members`}</td>
-                  <td>{yn(d.multi_az)}</td>
-                  <td className="mono">{d.endpoint ?? ''}</td>
-                  <td>{d.port ?? ''}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {chosen !== null && (
-        <WithMetrics
-          key={chosen.identifier}
-          name={chosen.identifier}
-          target={{
-            kind: chosen.kind === 'Cluster' ? 'rds_cluster' : 'rds',
-            id: chosen.identifier,
-            id2: null,
-            region: context?.region ?? null,
-          }}
-        >
-          <Detail db={chosen} onTunnel={onTunnel} />
-        </WithMetrics>
-      )}
+      <DrillView
+        rootLabel="Databases"
+        drill={drill}
+        onRefresh={load}
+        levels={[
+          <>
+            <div className="toolbar">
+              <label>
+                Search
+                <input value={query} onChange={(e) => setQuery(e.target.value)} />
+              </label>
+              <label>
+                Engine
+                <select value={engine} onChange={(e) => setEngine(e.target.value)}>
+                  <option value="">All engines</option>
+                  {engines.map((en) => (
+                    <option key={en} value={en}>
+                      {en}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            {error !== null && <p role="alert">{error}</p>}
+            {data?.instances_denied != null && <p role="alert">{data.instances_denied}</p>}
+            {data?.clusters_denied != null && <p role="alert">{data.clusters_denied}</p>}
+            {data === null && error === null && <p>Loading databases...</p>}
+            {data !== null && rows.length === 0 && <p className="empty">No databases found.</p>}
+            {rows.length > 0 && (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Identifier</th>
+                      <th scope="col">Type</th>
+                      <th scope="col">Engine</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Class</th>
+                      <th scope="col">Multi-AZ</th>
+                      <th scope="col">Endpoint</th>
+                      <th scope="col">Port</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((d) => (
+                      <tr key={`${d.kind}-${d.identifier}`}>
+                        <td className="id">
+                          <button
+                            type="button"
+                            onClick={() => drill.enter({ key: d.identifier, label: d.identifier })}
+                          >
+                            {d.identifier}
+                          </button>
+                        </td>
+                        <td>{d.kind}</td>
+                        <td>
+                          {d.engine} {d.engine_version}
+                        </td>
+                        <td>{d.status}</td>
+                        <td>{d.class ?? `${d.members.length} members`}</td>
+                        <td>{yn(d.multi_az)}</td>
+                        <td className="mono">{d.endpoint ?? ''}</td>
+                        <td>{d.port ?? ''}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>,
+          ...(chosen === null
+            ? []
+            : [
+                <WithMetrics
+                  key={chosen.identifier}
+                  name={chosen.identifier}
+                  target={{
+                    kind: chosen.kind === 'Cluster' ? 'rds_cluster' : 'rds',
+                    id: chosen.identifier,
+                    id2: null,
+                    region: context?.region ?? null,
+                  }}
+                >
+                  <Detail db={chosen} onTunnel={onTunnel} />
+                </WithMetrics>,
+              ]),
+        ]}
+      />
     </section>
   );
 }

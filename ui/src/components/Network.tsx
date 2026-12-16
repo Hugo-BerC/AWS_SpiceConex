@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { DrillView, useDrillPath, useDrillRefresh } from './DrillView';
 import { toAppError } from '../api';
 import type { ContextDto } from '../generated/ContextDto';
 import type { DnsRegionalDto } from '../generated/DnsRegionalDto';
@@ -38,6 +39,12 @@ function ZoneDetail({
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [rtype, setRtype] = useState('');
+  const [again, setAgain] = useState(0);
+  useDrillRefresh(() => {
+    setDetail(null);
+    setError(null);
+    setAgain((n) => n + 1);
+  });
   useEffect(() => {
     let alive = true;
     onZoneDetail(zone.id, zone.private).then(
@@ -51,7 +58,7 @@ function ZoneDetail({
     return () => {
       alive = false;
     };
-  }, [zone.id, zone.private, onZoneDetail]);
+  }, [zone.id, zone.private, onZoneDetail, again]);
   const types = useMemo(
     () => [...new Set((detail?.records ?? []).map((r) => r.rtype))].sort(),
     [detail],
@@ -150,7 +157,7 @@ function Zones({ props }: { props: Props }) {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState('private');
-  const [selected, setSelected] = useState<string | null>(null);
+  const drill = useDrillPath();
   const [tick, setTick] = useState(0);
   useEffect(() => {
     let alive = true;
@@ -174,69 +181,76 @@ function Zones({ props }: { props: Props }) {
         (q === '' || [z.id, z.name, z.comment ?? ''].join(' ').toLowerCase().includes(q)),
     );
   }, [data, query, kind]);
-  const chosen = data?.items.find((z) => z.id === selected) ?? null;
+  const chosen = data?.items.find((z) => z.id === drill.path[0]?.key) ?? null;
+  const reload = () => {
+    setError(null);
+    setTick((n) => n + 1);
+  };
   return (
-    <>
-      <p>Route 53 is a global service: zones are not tied to the region of the context.</p>
-      <div className="toolbar">
-        <label>
-          Search zones
-          <input value={query} onChange={(e) => setQuery(e.target.value)} />
-        </label>
-        <label>
-          Zone type
-          <select value={kind} onChange={(e) => setKind(e.target.value)}>
-            <option value="private">Private</option>
-            <option value="public">Public</option>
-            <option value="">All</option>
-          </select>
-        </label>
-        <button
-          type="button"
-          onClick={() => {
-            setError(null);
-            setTick((n) => n + 1);
-          }}
-        >
-          Refresh
-        </button>
-      </div>
-      {error !== null && <p role="alert">{error}</p>}
-      {data?.denied != null && <p role="alert">{data.denied}</p>}
-      {data === null && error === null && <p>Loading hosted zones...</p>}
-      {data !== null && rows.length === 0 && <p className="empty">No hosted zones found.</p>}
-      {rows.length > 0 && (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Name</th>
-                <th scope="col">ID</th>
-                <th scope="col">Private</th>
-                <th scope="col">Records</th>
-                <th scope="col">Comment</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((z) => (
-                <tr key={z.id} aria-selected={selected === z.id}>
-                  <td>
-                    <button type="button" onClick={() => setSelected(z.id)}>
-                      {z.name}
-                    </button>
-                  </td>
-                  <td className="id">{z.id}</td>
-                  <td>{z.private ? 'Yes' : 'No'}</td>
-                  <td>{dash(z.record_count)}</td>
-                  <td>{z.comment ?? ''}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {chosen !== null && <ZoneDetail key={chosen.id} zone={chosen} onZoneDetail={onZoneDetail} />}
-    </>
+    <DrillView
+      rootLabel="Hosted zones"
+      drill={drill}
+      onRefresh={reload}
+      levels={[
+        <>
+          <p>Route 53 is a global service: zones are not tied to the region of the context.</p>
+          <div className="toolbar">
+            <label>
+              Search zones
+              <input value={query} onChange={(e) => setQuery(e.target.value)} />
+            </label>
+            <label>
+              Zone type
+              <select value={kind} onChange={(e) => setKind(e.target.value)}>
+                <option value="private">Private</option>
+                <option value="public">Public</option>
+                <option value="">All</option>
+              </select>
+            </label>
+          </div>
+          {error !== null && <p role="alert">{error}</p>}
+          {data?.denied != null && <p role="alert">{data.denied}</p>}
+          {data === null && error === null && <p>Loading hosted zones...</p>}
+          {data !== null && rows.length === 0 && <p className="empty">No hosted zones found.</p>}
+          {rows.length > 0 && (
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col">ID</th>
+                    <th scope="col">Private</th>
+                    <th scope="col">Records</th>
+                    <th scope="col">Comment</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((z) => (
+                    <tr key={z.id}>
+                      <td>
+                        <button
+                          type="button"
+                          onClick={() => drill.enter({ key: z.id, label: z.name })}
+                        >
+                          {z.name}
+                        </button>
+                      </td>
+                      <td className="id">{z.id}</td>
+                      <td>{z.private ? 'Yes' : 'No'}</td>
+                      <td>{dash(z.record_count)}</td>
+                      <td>{z.comment ?? ''}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>,
+        ...(chosen === null
+          ? []
+          : [<ZoneDetail key={chosen.id} zone={chosen} onZoneDetail={onZoneDetail} />]),
+      ]}
+    />
   );
 }
 
