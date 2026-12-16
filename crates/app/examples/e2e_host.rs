@@ -131,6 +131,11 @@ async fn dispatch(state: &AppState, cmd: &str, args: &Value) -> Reply {
             let input: SettingsInput = arg(args, "input")?;
             to_value(state.set_settings(input).await?)
         }
+        "test_tunnel" => to_value(
+            state
+                .test_tunnel(&arg::<String>(args, "run_id")?, false)
+                .await?,
+        ),
         "verify_audit" => to_value(state.verify_audit().await?),
         "execute_mode_status" => to_value(state.execute_mode_status().await),
         "set_execute_mode" => to_value(state.set_execute_mode(arg(args, "on")?).await?),

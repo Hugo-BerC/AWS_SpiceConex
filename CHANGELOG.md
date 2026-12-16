@@ -11,7 +11,26 @@ All notable changes to SpiceConex are listed here. The format follows [Keep a Ch
 
 - Databases area: RDS instances and Aurora clusters (read-only), with search, engine filter, detail panel and a tunnel prefill (`DescribeDBInstances`, `DescribeDBClusters`).
 
-## [0.1.0-rc.1] - 2026-12-10
+## [0.1.0-beta.1] - 2026-12-16
+Beta. Unsigned installers (macOS not notarized). Tested on macOS and Windows by the owner, Linux untested.
+### Added
+- Areas since the release candidate (M9 to M20): Run Command and Automation runbooks with plan review and history, Commands history as a tab, Storage (EFS, FSx, EBS, S3), Network (Route 53, CloudFront, ACM), Containers (ECS, EKS), Databases, Inventory through an AWS Config aggregator, Disk performance dashboards, metrics for the services where they help, sidebar groups, drill-down screens with Back, five skins, Create config file for AWS CLI profiles, Help with shortcuts.
+- Inventory: global search over all resource types (name, ID, ARN, IP, tag value) with type chips, copy ID and ARN.
+- Tunnels: Test connection and Test HTTP buttons, copyable `nc` and `curl` commands, last plugin lines in the Detail column and in the log.
+- Sessions: the session list collapses to a rail (Cmd/Ctrl+B) and the terminal refits.
+- Databases: separate RDS and Aurora pages, DynamoDB moved here from Storage.
+- Notices can be dismissed (Help > Show dismissed notices restores them). Safety signals (PRODUCTION, DEMO MODE, execute mode) cannot be dismissed.
+### Changed
+- The principal ARN is no longer shown permanently in the context bar. It is the hover text of the account value, in Help > Diagnostics (with a copy button) and in confirmations.
+- Command history detail: summary card, progress bar, key/value grid, one status badge per node.
+- Tunnels page uses the full width and wraps cells. A stopped tunnel leaves the Running tunnels table. A failed one stays with an X to remove it.
+### Fixed
+- Inventory rows showed only empty lines (the table wrapper collapsed to zero width) and resource names were missing. Names now fall back to the Name tag, then the resource ID.
+- A tunnel was marked Ready only after the app connected to the local port, which opened a data stream through the plugin to the remote port. Ready now follows the plugin's "waiting for connections" line.
+- S3 URIs and ARNs in command parameter values were shown as `[REDACTED]`.
+### Known limitations
+- Unsigned installers. macOS: run `xattr -d com.apple.quarantine <app>` after copying the app. Windows: SmartScreen warns.
+- Linux is untested. The WebKitGTK terminal rendering is unverified.## [0.1.0-rc.1] - 2026-12-10
 First release candidate. Not published. The installers built by CI are unsigned until the owner adds the signing secrets. No platform is claimed as supported until the owner has run `docs/release/v0.1.0-rc.1-checklist.md`.
 
 ### Added
@@ -43,5 +62,6 @@ First release candidate. Not published. The installers built by CI are unsigned 
 - No AWS API write calls other than `ssm:StartSession`, `ssm:TerminateSession` and, in execute mode, Run Command calls.
 - Known gaps: artifacts are unsigned, no build provenance attestation (backlog B67), real-plugin contract test not automated, spikes S1 to S4 not run against real AWS.
 
-[Unreleased]: https://github.com/Hugo-BerC/AWS_SpiceConex/compare/v0.1.0-rc.1...HEAD
+[Unreleased]: https://github.com/Hugo-BerC/AWS_SpiceConex/compare/v0.1.0-beta.1...HEAD
+[0.1.0-beta.1]: https://github.com/Hugo-BerC/AWS_SpiceConex/releases/tag/v0.1.0-beta.1
 [0.1.0-rc.1]: https://github.com/Hugo-BerC/AWS_SpiceConex/releases/tag/v0.1.0-rc.1

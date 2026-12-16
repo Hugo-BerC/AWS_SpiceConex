@@ -1276,7 +1276,7 @@ td {
   font-weight: 400;
 }
 @media (max-width: 1000px) {
-  .context-facts > div:has([data-testid='ctx-principal']) {
+  .context-facts > div:has([data-testid='ctx-principal-unused']) {
     flex-basis: 100%;
   }
   .rail button {
@@ -2757,4 +2757,223 @@ td.wrap,
 }
 .throttled-note {
   margin: var(--sp-2) 0;
+}
+
+/* Tunnels page: form on top, table on the full width, wrapped cells, no horizontal clipping. */
+.tunnels-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+.tunnels-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--sp-3);
+  align-items: end;
+}
+.tunnels-form hr {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+.tunnels-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.tunnels-list .table-wrap {
+  flex: none;
+  overflow-x: visible;
+}
+.tunnel-table {
+  width: 100%;
+  table-layout: auto;
+}
+.tunnel-table td,
+.tunnel-table th {
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+.tunnel-test p,
+.tunnels-list .hint {
+  margin: var(--sp-1) 0;
+  overflow-wrap: anywhere;
+}
+
+/* Inventory: the table must take the width of the level even though .drill-level sets flex:none
+   on table wrappers. Without this the wrapper shrank to its content, the fixed-layout table
+   resolved to zero width and every cell was clipped (rows showed as empty lines). */
+.drill-level .inv-body > .table-wrap {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-x: auto;
+}
+.inv-table table {
+  min-width: 52rem;
+}
+.inv-table td {
+  color: var(--text);
+}
+.inv-table tbody tr {
+  min-height: var(--row-h);
+}
+.inv-table td.inv-copy,
+.inv-table th.inv-copy {
+  width: 6.5rem;
+  white-space: nowrap;
+}
+.inv-global {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-3);
+}
+.inv-global label {
+  flex: 1 1 24rem;
+}
+.inv-global input {
+  width: 100%;
+  min-height: 2.5rem;
+  font-size: var(--fs-md, 1rem);
+}
+.inv-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+}
+.chip-btn[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+/* Sessions list: collapsible to a rail, the terminal takes the full width. */
+.sessions-layout {
+  position: relative;
+}
+.sessions-layout.collapsed {
+  grid-template-columns: 2.5rem minmax(0, 1fr);
+}
+.sessions-layout.collapsed .sessions-list {
+  display: none;
+}
+.sessions-toggle {
+  position: absolute;
+  top: var(--sp-2);
+  left: 0;
+  z-index: 3;
+  width: 1.5rem;
+  min-height: 1.75rem;
+  padding: 0;
+  line-height: 1;
+}
+.sessions-layout:not(.collapsed) .sessions-toggle {
+  left: 265px;
+}
+.sessions-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+  padding-top: 2.5rem;
+}
+.rail-dot {
+  width: 0.9rem;
+  height: 0.9rem;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.rail-dot[data-state='ready'],
+.rail-dot[data-state='starting'] {
+  background: var(--accent);
+}
+.rail-dot[data-state='failed'] {
+  background: var(--danger, #c0392b);
+}
+
+.notice-close {
+  min-height: 0;
+  padding: 0 var(--sp-2);
+  line-height: 1.2;
+}
+
+/* Command history detail: summary card, key/value grid, progress bar. Colours from tokens only. */
+.cmd-card {
+  display: grid;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--warn);
+  border-radius: 6px;
+}
+.cmd-card h3 {
+  margin: 0;
+}
+.kv-grid {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--sp-1) var(--sp-4);
+  margin: 0;
+}
+.kv-grid dt {
+  color: var(--warn);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.kv-grid dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.kv-grid pre {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.cmd-progress {
+  display: flex;
+  height: 0.6rem;
+  overflow: hidden;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+.cmd-progress .seg-ok {
+  background: var(--ok);
+}
+.cmd-progress .seg-fail {
+  background: var(--danger, #c0392b);
+}
+.cmd-progress .seg-time {
+  background: #d9822b;
+}
+.cmd-progress .seg-run {
+  background: var(--warn);
+}
+.cmd-counts {
+  margin: 0;
+}
+.c-ok {
+  color: var(--ok);
+}
+.c-fail {
+  color: var(--danger, #c0392b);
+}
+.c-time {
+  color: #d9822b;
+}
+.c-run {
+  color: var(--warn);
+}
+.icon-btn {
+  min-height: 0;
+  padding: 0 var(--sp-2);
+  line-height: 1.4;
+}
+td .sub {
+  display: block;
+  color: var(--muted);
 }

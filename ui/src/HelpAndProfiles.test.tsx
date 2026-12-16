@@ -119,3 +119,12 @@ describe('app shell', () => {
     expect(await screen.findByText(/Log/)).toBeInTheDocument();
   });
 });
+
+describe('dismissable notices', () => {
+  it('Help offers to show dismissed notices again', async () => {
+    const restore = vi.fn();
+    render(<HelpPanel onClose={vi.fn()} onOpenDiagnostics={vi.fn()} onRestoreNotices={restore} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Show dismissed notices' }));
+    expect(restore).toHaveBeenCalled();
+  });
+});

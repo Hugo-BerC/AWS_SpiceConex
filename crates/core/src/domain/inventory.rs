@@ -88,9 +88,11 @@ pub struct CountFilter {
 /// What a listing asks for. Built only through `QuerySpec::new`, so every part is validated.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QuerySpec {
+    /// Empty only for a global search over every resource type.
     resource_type: String,
     account_id: Option<String>,
     region: Option<String>,
+    search: Option<String>,
 }
 
 impl QuerySpec {
@@ -110,7 +112,28 @@ impl QuerySpec {
             resource_type: resource_type.to_owned(),
             account_id: account_id.map(str::to_owned),
             region: region.map(str::to_owned),
+            search: None,
         })
+    }
+    /// A global search over name, resource ID, ARN, tags and IP addresses. `resource_type` is
+    /// optional. The text is validated by `validate_search`, so it cannot close the literal.
+    pub fn search(
+        text: &str,
+        resource_type: Option<&str>,
+        account_id: Option<&str>,
+        region: Option<&str>,
+    ) -> Result<Self, AppError> {
+        validate_search(text)?;
+        let mut spec = match resource_type {
+            Some(t) if !t.is_empty() => Self::new(t, account_id, region)?,
+            _ => {
+                let mut s = Self::new("AWS::EC2::Instance", account_id, region)?;
+                s.resource_type = String::new();
+                s
+            }
+        };
+        spec.search = Some(text.trim().to_owned());
+        Ok(spec)
     }
 
     pub fn resource_type(&self) -> &str {
@@ -120,11 +143,22 @@ impl QuerySpec {
     /// The advanced query. Values are validated to letters, digits, `:` and `-` only, so no quote
     /// or keyword can reach the text.
     pub fn sql(&self) -> String {
-        let mut q = format!(
-            "SELECT {} WHERE resourceType = '{}'",
-            SELECTED.join(", "),
-            self.resource_type
-        );
+        let mut q = format!("SELECT {} WHERE ", SELECTED.join(", "));
+        let mut conds: Vec<String> = Vec::new();
+        if !self.resource_type.is_empty() {
+            conds.push(format!("resourceType = '{}'", self.resource_type));
+        }
+        if let Some(s) = &self.search {
+            conds.push(format!(
+                "(resourceName LIKE '%{s}%' OR resourceId LIKE '%{s}%' OR arn LIKE '%{s}%' \
+                 OR tags.tag LIKE '%{s}%' OR configuration.privateIpAddress LIKE '%{s}%' \
+                 OR configuration.publicIpAddress LIKE '%{s}%')"
+            ));
+        }
+        if conds.is_empty() {
+            conds.push("resourceType LIKE 'AWS::%'".to_owned());
+        }
+        q.push_str(&conds.join(" AND "));
         if let Some(a) = &self.account_id {
             q.push_str(&format!(" AND accountId = '{a}'"));
         }
@@ -135,6 +169,34 @@ impl QuerySpec {
     }
 }
 
+/// Search text: 2 to 64 characters of letters, digits, space and `. : / - _ @ =`. No quote,
+/// `%`, backslash, semicolon, parenthesis or control character can reach the query. `_` stays
+/// (it is a one-character LIKE wildcard, so at worst it matches a little more).
+pub fn validate_search(s: &str) -> Result<(), AppError> {
+    let t = s.trim();
+    let ok = (2..=64).contains(&t.chars().count())
+        && t.chars().all(|c| {
+            c.is_ascii_alphanumeric() || matches!(c, ' ' | '.' | ':' | '/' | '-' | '_' | '@' | '=')
+        });
+    if ok {
+        Ok(())
+    } else {
+        Err(AppError::validation(
+            "Search text: 2 to 64 letters, digits, spaces and . : / - _ @ =",
+        ))
+    }
+}
+/// Name shown for a resource: the resource name, else the tag `Name`, else the resource ID.
+pub fn display_name(name: Option<&str>, tags: &[(String, String)], resource_id: &str) -> String {
+    let non_empty = |s: &str| !s.trim().is_empty();
+    if let Some(n) = name.filter(|n| non_empty(n)) {
+        return n.to_owned();
+    }
+    if let Some((_, v)) = tags.iter().find(|(k, v)| k == "Name" && non_empty(v)) {
+        return v.clone();
+    }
+    resource_id.to_owned()
+}
 /// `AWS::Service::Type`, three parts of ASCII letters and digits, at most 256 characters.
 pub fn validate_resource_type(s: &str) -> Result<(), AppError> {
     let parts: Vec<&str> = s.split("::").collect();
@@ -478,5 +540,50 @@ mod tests {
             r.project("configuration.k").unwrap().chars().count(),
             MAX_CELL_CHARS + 1
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod search_tests {
+    use super::*;
+
+    #[test]
+    fn injection_like_input_is_rejected() {
+        for bad in [
+            "a' OR '1'='1",
+            "x%",
+            "x\\y",
+            "a;DROP",
+            "name\"",
+            "SELECT * FROM",
+            "a\nb",
+            "a",
+            "(x)",
+        ] {
+            assert!(validate_search(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn plain_text_builds_a_quoted_like_query() {
+        let q = QuerySpec::search("web_01.prod", None, Some("123456789012"), None).unwrap();
+        let sql = q.sql();
+        assert!(sql.contains("resourceName LIKE '%web_01.prod%'"));
+        assert!(sql.contains("accountId = '123456789012'"));
+        assert!(!sql.contains("resourceType ="));
+        assert_eq!(sql.matches('\'').count() % 2, 0);
+        let t = QuerySpec::search("10.0.1.5", Some("AWS::EC2::Instance"), None, None).unwrap();
+        assert!(t
+            .sql()
+            .contains("resourceType = 'AWS::EC2::Instance' AND ("));
+    }
+
+    #[test]
+    fn display_name_falls_back_to_tag_then_id() {
+        let tags = vec![("Name".to_owned(), "web".to_owned())];
+        assert_eq!(display_name(Some("n"), &tags, "i-1"), "n");
+        assert_eq!(display_name(None, &tags, "i-1"), "web");
+        assert_eq!(display_name(Some(" "), &[], "i-1"), "i-1");
     }
 }

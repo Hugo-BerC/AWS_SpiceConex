@@ -19,7 +19,7 @@ use crate::dns_dto::{DnsRegionalDto, DnsZoneDetailDto, DnsZoneListDto};
 use crate::dto::{
     AppErrorDto, AuditVerifyDto, ContextDto, DiagnosisDto, DiagnosticsDto, FavouriteDto, FleetDto,
     LogDto, OpenResultDto, PreflightDto, ProfileListDto, SettingsDto, SettingsInput,
-    SigninProgressEvent, TunnelRequest,
+    SigninProgressEvent, TunnelRequest, TunnelTestDto,
 };
 use crate::edge_dto::{CertificateDto, CertificateListDto, DistributionListDto};
 use crate::exec_dto::{
@@ -205,6 +205,11 @@ pub async fn stop_all(app: AppHandle, state: S<'_>, quit: bool) -> R<()> {
     Ok(())
 }
 
+/// Local: connect to the local port of a running tunnel (and optionally one HTTP HEAD).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn test_tunnel(state: S<'_>, run_id: String, http: bool) -> R<TunnelTestDto> {
+    state.test_tunnel(&run_id, http).await
+}
 #[tauri::command(rename_all = "snake_case")]
 pub fn terminal_input(state: S<'_>, run_id: String, data: String) -> R<()> {
     state.terminal_input(&run_id, &data)

@@ -75,6 +75,34 @@ pub struct HistoryNode {
     pub state: crate::domain::remote_exec::InvocationState,
 }
 
+/// A parameter value. An S3 URI or an ARN is an identifier, not free text: it keeps its readable
+/// path (`redact_name`). Anything else is free text and goes through `redact`.
+fn param_value(v: &str) -> String {
+    let t = v.trim();
+    let identifier =
+        !t.contains(char::is_whitespace) && (t.starts_with("s3://") || t.starts_with("arn:"));
+    if identifier {
+        redact_name(t)
+    } else {
+        redact(v)
+    }
+}
+
+#[cfg(test)]
+mod param_tests {
+    use super::param_value;
+
+    #[test]
+    fn s3_uri_and_arn_stay_readable_free_text_is_redacted() {
+        assert_eq!(
+            param_value("s3://my-bucket/baselines/override.json"),
+            "s3://my-bucket/baselines/override.json"
+        );
+        assert!(param_value("arn:aws:s3:::my-bucket/x.json").starts_with("arn:aws:s3"));
+        assert!(!param_value("note AKIAABCDEFGHIJKLMNOP here").contains("AKIAABCDEFGHIJKLMNOP"));
+        assert!(!param_value("s3://b/k AKIAABCDEFGHIJKLMNOP").contains("AKIAABCDEFGHIJKLMNOP"));
+    }
+}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct HistoryDetail {
     pub row: HistoryRow,
@@ -337,7 +365,7 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> RemoteExecService<A
         let parameters = info
             .parameters
             .iter()
-            .map(|(k, v)| (redact_name(k), redact(&v.join("\n"))))
+            .map(|(k, v)| (redact_name(k), param_value(&v.join("\n"))))
             .collect();
         Ok(HistoryDetail {
             row: self.history_row(&info),

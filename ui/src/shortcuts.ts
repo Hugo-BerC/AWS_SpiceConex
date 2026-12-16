@@ -14,6 +14,12 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'log', keys: ['Mod', 'K'], description: 'Show or hide the log panel', global: true },
   { id: 'help', keys: ['Mod', '/'], description: 'Show or hide this help', global: true },
   {
+    id: 'sessions-list',
+    keys: ['Mod', 'B'],
+    description: 'Collapse or expand the session list',
+    global: true,
+  },
+  {
     id: 'escape',
     keys: ['Esc'],
     description: 'Close the open dialog, panel or list',

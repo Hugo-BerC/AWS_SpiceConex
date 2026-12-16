@@ -51,7 +51,14 @@ const AREAS: { area: string; tabs: { id: Tab; label: string }[] }[] = [
       { id: 'automation', label: 'Automation' },
     ],
   },
-  { area: 'Databases', tabs: [{ id: 'databases', label: 'Databases' }] },
+  {
+    area: 'Databases',
+    tabs: [
+      { id: 'rds', label: 'RDS' },
+      { id: 'aurora', label: 'Aurora' },
+      { id: 'dynamodb', label: 'DynamoDB' },
+    ],
+  },
   {
     area: 'Storage',
     tabs: [
@@ -59,7 +66,6 @@ const AREAS: { area: string; tabs: { id: Tab; label: string }[] }[] = [
       { id: 'fsx', label: 'FSx' },
       { id: 'ebs', label: 'EBS' },
       { id: 's3', label: 'S3' },
-      { id: 'dynamodb', label: 'DynamoDB' },
     ],
   },
   // One entry per service; each opens its own page.
@@ -158,6 +164,7 @@ export default function App() {
   const [createConfig, setCreateConfig] = useState(false);
   const [showLog, setShowLog] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
+  const [dismissedNotices, setDismissedNotices] = useState<ReadonlySet<string>>(new Set());
   const [showDiag, setShowDiag] = useState(false);
   // Shortcuts come from the registry in shortcuts.ts (also shown in the Help panel).
   useEffect(() => {
@@ -268,7 +275,9 @@ export default function App() {
       </Fragment>
     );
   };
-
+  // The same text twice is shown once. A dismissed text stays hidden until the app restarts or
+  // the user restores it in Help. New text (a new cause) shows again.
+  const visibleWarnings = [...new Set(s.warnings)].filter((w) => !dismissedNotices.has(w));
   return (
     <div className={s.context?.production === true ? 'app is-production' : 'app'}>
       <div className="top">
@@ -315,11 +324,19 @@ export default function App() {
             />
           }
         />
-        {s.warnings.length > 0 && (
+        {visibleWarnings.length > 0 && (
           <section className="warnings" aria-label="Warnings">
-            {s.warnings.map((w, i) => (
-              <p key={`${i}-${w}`} role="status">
-                {w}
+            {visibleWarnings.map((w) => (
+              <p key={w} role="status">
+                <span>{w}</span>{' '}
+                <button
+                  type="button"
+                  className="notice-close"
+                  aria-label={`Dismiss notice: ${w}`}
+                  onClick={() => setDismissedNotices((d) => new Set([...d, w]))}
+                >
+                  ×
+                </button>
               </p>
             ))}
           </section>
@@ -397,9 +414,10 @@ export default function App() {
               }}
             />
           )}
-          {s.tab === 'databases' && (
+          {(s.tab === 'rds' || s.tab === 'aurora') && (
             <Databases
-              key={s.context?.generation ?? 0}
+              key={`-${s.context?.generation ?? 0}`}
+              family={s.tab === 'aurora' ? 'Aurora' : 'Rds'}
               context={s.context}
               onList={api.listDatabases}
               onTunnel={(p) => {
@@ -568,7 +586,11 @@ export default function App() {
         />
       )}
       {showHelp && (
-        <HelpPanel onClose={() => setShowHelp(false)} onOpenDiagnostics={() => setShowDiag(true)} />
+        <HelpPanel
+          onClose={() => setShowHelp(false)}
+          onOpenDiagnostics={() => setShowDiag(true)}
+          onRestoreNotices={() => setDismissedNotices(new Set())}
+        />
       )}
       {showLog && <LogPanel read={api.readLog} onClose={() => setShowLog(false)} />}
       {createConfig && (

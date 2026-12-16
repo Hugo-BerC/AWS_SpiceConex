@@ -28,7 +28,7 @@ describe.each(THEMES.map((t) => t.id))('theme %s keeps the safety cues', (theme)
     expect(screen.getByText(/READ-ONLY context/)).toBeInTheDocument();
     expect(screen.getByText(/DEMO MODE/)).toBeInTheDocument();
     expect(screen.getByTestId('ctx-account')).toHaveTextContent('123456789012');
-    expect(screen.getByTestId('ctx-principal')).toHaveTextContent('arn:aws:sts::');
+    expect(screen.getByTestId('ctx-account').getAttribute('title')).toContain('arn:aws:sts::');
     expect(container.querySelector('.app.is-production')).not.toBeNull();
     expect(container.querySelector('.context-bar.production-frame')).not.toBeNull();
     expect(document.documentElement.classList.contains(`theme-${theme}`)).toBe(true);

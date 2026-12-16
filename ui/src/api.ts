@@ -3,6 +3,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { AppErrorDto } from './generated/AppErrorDto';
 import type { AuditVerifyDto } from './generated/AuditVerifyDto';
+import type { TunnelTestDto } from './generated/TunnelTestDto';
 import type { AutomationDocDto } from './generated/AutomationDocDto';
 import type { AutomationDocListDto } from './generated/AutomationDocListDto';
 import type { AutomationExecutionDto } from './generated/AutomationExecutionDto';
@@ -152,6 +153,8 @@ export const api = {
     invoke<OpenResultDto>('confirm', { confirmation_token: confirmationToken }),
   stop: (runId: string) => invoke<boolean>('stop', { run_id: runId }),
   stopAll: (quit: boolean) => invoke<null>('stop_all', { quit }),
+  testTunnel: (runId: string, http: boolean) =>
+    invoke<TunnelTestDto>('test_tunnel', { run_id: runId, http }),
   terminalInput: (runId: string, data: string) =>
     invoke<null>('terminal_input', { run_id: runId, data }),
   terminalResize: (runId: string, rows: number, cols: number) =>

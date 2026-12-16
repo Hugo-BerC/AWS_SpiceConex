@@ -651,13 +651,11 @@ async fn tunnel_audit_fail_closed() {
 }
 
 #[tokio::test]
-async fn ready_only_after_line_and_probe() {
+async fn ready_after_line_without_probing_the_port() {
     let r = ready(ContextPatterns::default(), 1).await;
     let s = tunnel_started(r.tunnels.open_tunnel(spec(Some(8080)), None).await.unwrap());
-    r.probe.set_connect_result(false);
     r.tunnels.poll().await;
     assert_eq!(r.tunnels.list()[0].record.state, TunnelState::Starting);
-    // The line alone is not enough: the probe still fails.
     r.process
         .control(0)
         .unwrap()
@@ -666,10 +664,9 @@ async fn ready_only_after_line_and_probe() {
         ));
     r.tunnels.poll().await;
     assert_eq!(r.tunnels.list()[0].record.state, TunnelState::Starting);
-    // The probe alone is not enough either, so a fresh tunnel with no line stays Starting.
-    r.probe.set_connect_result(true);
     r.tunnels.poll().await;
     assert_eq!(r.tunnels.list()[0].record.state, TunnelState::Ready);
+    assert_eq!(r.probe.connect_calls(), 0);
     assert_eq!(s.local_port, 8080);
     assert_eq!(
         r.audit_actions().last(),
@@ -678,7 +675,7 @@ async fn ready_only_after_line_and_probe() {
 }
 
 #[tokio::test]
-async fn probe_without_line_is_not_ready() {
+async fn other_output_without_line_is_not_ready() {
     let r = ready(ContextPatterns::default(), 1).await;
     tunnel_started(r.tunnels.open_tunnel(spec(Some(8080)), None).await.unwrap());
     r.probe.set_connect_result(true);

@@ -3,7 +3,7 @@
 //! Order of an open: validate, class gate, local port checks (registry first, then the OS probe)
 //! before any AWS call, optional confirmation, audit intent (fail closed), `StartSession` with the
 //! port-forwarding document (one attempt), generation check, piped plugin spawn. A tunnel is Ready
-//! only after the plugin's waiting line AND a successful connect probe.
+//! only after the plugin's waiting line (no connect probe: it would open a stream to the node).
 use super::audit::{AuditRequest, AuditService};
 use super::context::{ContextService, Session};
 use super::fleet::FleetService;
@@ -36,6 +36,16 @@ pub const READY_DEADLINE: Duration = Duration::seconds(30);
 /// Longest stderr excerpt kept for the error message.
 const MAX_DETAIL_CHARS: usize = 2000;
 
+/// The state detail followed by the last lines the plugin printed (already redacted).
+fn detail_with_output(detail: Option<&str>, output: &str) -> Option<String> {
+    let lines: Vec<&str> = output.lines().filter(|l| !l.trim().is_empty()).collect();
+    let tail = lines[lines.len().saturating_sub(3)..].join(" | ");
+    match (detail, tail.is_empty()) {
+        (d, true) => d.map(str::to_owned),
+        (None, false) => Some(format!("Plugin: {tail}")),
+        (Some(d), false) => Some(format!("{d}. Plugin: {tail}")),
+    }
+}
 /// A started tunnel (still Starting until `poll` sees the readiness line and the probe).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TunnelStarted {
@@ -321,7 +331,7 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock, P: ProcessHost, Q: 
             .iter()
             .map(|e| TunnelView {
                 record: e.record.clone(),
-                detail: e.detail.clone(),
+                detail: detail_with_output(e.detail.as_deref(), &e.stderr),
             })
             .collect()
     }
@@ -537,6 +547,10 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock, P: ProcessHost, Q: 
         for _ in 0..MAX_EVENTS_PER_POLL {
             match handle.poll_event() {
                 Some(ProcessEvent::StdoutLine(l)) if is_waiting_line(&l) => saw = true,
+                Some(ProcessEvent::StdoutLine(l)) => {
+                    stderr.push_str(&clean(&l));
+                    stderr.push('\n');
+                }
                 Some(ProcessEvent::StderrLine(l)) => {
                     stderr.push_str(&clean(&l));
                     stderr.push('\n');
@@ -550,6 +564,13 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock, P: ProcessHost, Q: 
 
     fn apply_output(&self, run_id: &RunId, saw_line: bool, stderr: String) {
         let mut reg = self.lock();
+        if !stderr.trim().is_empty() {
+            // Plugin output goes to the Log panel too (already cleaned and redacted).
+            reg.warnings.push(redact(&format!(
+                "Tunnel {run_id} plugin: {}",
+                stderr.trim()
+            )));
+        }
         if let Some(e) = reg.entries.iter_mut().find(|e| &e.record.run_id == run_id) {
             e.saw_line |= saw_line;
             let room = MAX_DETAIL_CHARS.saturating_sub(e.stderr.chars().count());
@@ -557,7 +578,7 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock, P: ProcessHost, Q: 
         }
     }
 
-    /// Ready needs the line and a successful connect probe.
+    /// Ready needs the plugin's "waiting for connections" line.
     async fn try_ready(&self, run_id: &RunId) {
         let port = {
             let reg = self.lock();
@@ -567,8 +588,10 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock, P: ProcessHost, Q: 
                 .filter(|e| e.record.state == TunnelState::Starting && e.saw_line)
                 .map(|e| e.record.local_port)
         };
-        let Some(port) = port else { return };
-        if !self.probe.connect(port) {
+        // No connect probe here: the plugin forwards every accepted connection to the node, so
+        // a probe would open a data stream to the remote port (and a refused remote port can
+        // end the session). The user's "Test connection" is the on-demand check.
+        if port.is_none() {
             return;
         }
         let record = {

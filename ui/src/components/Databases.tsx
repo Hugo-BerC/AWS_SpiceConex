@@ -10,6 +10,8 @@ export interface TunnelPrefill {
   port: number;
 }
 interface Props {
+  /** Which engines this page lists. */
+  family: 'Rds' | 'Aurora';
   context: ContextDto | null;
   onList: () => Promise<DatabasesDto>;
   onTunnel: (p: TunnelPrefill) => void;
@@ -109,7 +111,8 @@ function Detail({ db, onTunnel }: { db: DatabaseDto; onTunnel: (p: TunnelPrefill
 }
 /** RDS instances and Aurora clusters of the context (M10). Read-only. Every value came from AWS
  * and is rendered as text. The screen is keyed by context generation, so a switch clears it. */
-export function Databases({ context, onList, onTunnel }: Props) {
+export function Databases({ family, context, onList, onTunnel }: Props) {
+  const title = family === 'Aurora' ? 'Aurora' : 'RDS';
   const [data, setData] = useState<DatabasesDto | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -136,13 +139,17 @@ export function Databases({ context, onList, onTunnel }: Props) {
     setTick((n) => n + 1);
   };
   const engines = useMemo(
-    () => [...new Set((data?.items ?? []).map((d) => d.engine))].sort(),
-    [data],
+    () =>
+      [
+        ...new Set((data?.items ?? []).filter((d) => d.family === family).map((d) => d.engine)),
+      ].sort(),
+    [data, family],
   );
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (data?.items ?? []).filter(
       (d) =>
+        d.family === family &&
         (engine === '' || d.engine === engine) &&
         (q === '' ||
           [
@@ -157,25 +164,25 @@ export function Databases({ context, onList, onTunnel }: Props) {
             .toLowerCase()
             .includes(q)),
     );
-  }, [data, query, engine]);
+  }, [data, query, engine, family]);
   const chosen = data?.items.find((d) => d.identifier === drill.path[0]?.key) ?? null;
   if (context === null) {
     return (
-      <section aria-label="Databases">
+      <section aria-label={title}>
         <div className="screen-head">
-          <h2>Databases</h2>
+          <h2>{title}</h2>
         </div>
         <p className="empty">Select a profile and region first.</p>
       </section>
     );
   }
   return (
-    <section aria-label="Databases">
+    <section aria-label={title}>
       <div className="screen-head">
-        <h2>Databases</h2>
+        <h2>{title}</h2>
       </div>
       <DrillView
-        rootLabel="Databases"
+        rootLabel={title}
         drill={drill}
         onRefresh={load}
         levels={[

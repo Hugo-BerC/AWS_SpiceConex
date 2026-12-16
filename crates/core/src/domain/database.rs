@@ -171,3 +171,34 @@ mod tests {
         assert!(g.clusters.is_empty());
     }
 }
+
+/// True for Aurora engines (`aurora`, `aurora-mysql`, `aurora-postgresql`). The Databases area
+/// lists these under Aurora and every other engine (including Multi-AZ DB clusters) under RDS.
+#[must_use]
+pub fn is_aurora_engine(engine: &str) -> bool {
+    let e = engine.trim().to_ascii_lowercase();
+    e == "aurora" || e.starts_with("aurora-")
+}
+
+#[cfg(test)]
+mod family_tests {
+    use super::is_aurora_engine;
+
+    #[test]
+    fn engines_split_into_aurora_and_rds() {
+        for a in ["aurora", "aurora-mysql", "Aurora-PostgreSQL"] {
+            assert!(is_aurora_engine(a), "{a}");
+        }
+        for r in [
+            "mysql",
+            "postgres",
+            "mariadb",
+            "oracle-ee",
+            "sqlserver-se",
+            "",
+            "auroraish",
+        ] {
+            assert!(!is_aurora_engine(r), "{r}");
+        }
+    }
+}

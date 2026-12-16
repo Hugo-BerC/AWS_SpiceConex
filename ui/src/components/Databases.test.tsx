@@ -8,6 +8,7 @@ import { ctx } from '../test-utils';
 
 const db = (over: Partial<DatabaseDto> = {}): DatabaseDto => ({
   kind: 'Instance',
+  family: 'Rds',
   identifier: 'orders-pg',
   engine: 'postgres',
   engine_version: '16.3',
@@ -38,6 +39,7 @@ const db = (over: Partial<DatabaseDto> = {}): DatabaseDto => ({
 });
 const cluster = db({
   kind: 'Cluster',
+  family: 'Aurora',
   identifier: 'aurora-demo',
   engine: 'aurora-postgresql',
   class: null,
@@ -70,22 +72,24 @@ const listing = (over: Partial<DatabasesDto> = {}): DatabasesDto => ({
   ...over,
 });
 
-function setup(data: DatabasesDto = listing()) {
+function setup(data: DatabasesDto = listing(), family: 'Rds' | 'Aurora' = 'Aurora') {
   const onList = vi.fn().mockResolvedValue(data);
   const onTunnel = vi.fn();
-  render(<Databases context={ctx()} onList={onList} onTunnel={onTunnel} />);
+  render(<Databases family={family} context={ctx()} onList={onList} onTunnel={onTunnel} />);
   return { onList, onTunnel };
 }
 
 describe('Databases', () => {
-  it('lists instances and clusters, and filters by engine and search', async () => {
-    setup();
+  it('the RDS page lists only non-Aurora engines and filters by search', async () => {
+    setup(listing(), 'Rds');
     expect(await screen.findByRole('button', { name: 'orders-pg' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'aurora-demo' })).toBeInTheDocument();
-    await userEvent.selectOptions(screen.getByLabelText('Engine'), 'postgres');
     expect(screen.queryByRole('button', { name: 'aurora-demo' })).toBeNull();
-    await userEvent.selectOptions(screen.getByLabelText('Engine'), '');
-    await userEvent.type(screen.getByLabelText('Search'), 'aurora');
+    await userEvent.type(screen.getByLabelText('Search'), 'nothing-matches');
+    expect(screen.queryByRole('button', { name: 'orders-pg' })).toBeNull();
+  });
+  it('the Aurora page lists only Aurora clusters', async () => {
+    setup(listing(), 'Aurora');
+    expect(await screen.findByRole('button', { name: 'aurora-demo' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'orders-pg' })).toBeNull();
   });
 
@@ -107,7 +111,7 @@ describe('Databases', () => {
   });
 
   it('renders AWS text as text', async () => {
-    setup(listing({ items: [db({ identifier: '<img src=x onerror=alert(1)>' })] }));
+    setup(listing({ items: [db({ identifier: '<img src=x onerror=alert(1)>' })] }), 'Rds');
     await waitFor(() =>
       expect(screen.getByText('<img src=x onerror=alert(1)>')).toBeInTheDocument(),
     );

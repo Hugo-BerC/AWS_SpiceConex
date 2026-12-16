@@ -20,3 +20,10 @@ export function rdpAddress(localPort: number): string {
 export function mstscCommand(localPort: number): string {
   return `mstsc /v:${rdpAddress(localPort)}`;
 }
+/** `nc -vz localhost <port>`: host and port are two arguments for nc. */
+export function ncCommand(localPort: number): string {
+  return `nc -vz localhost ${localPort}`;
+}
+export function curlCommand(localPort: number): string {
+  return `curl -v http://localhost:${localPort}/`;
+}

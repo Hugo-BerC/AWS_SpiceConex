@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toAppError, type api as realApi } from '../../api';
 import type { AppErrorDto } from '../../generated/AppErrorDto';
 import type { ContextDto } from '../../generated/ContextDto';
@@ -9,7 +9,7 @@ import type { HistoryRowDto } from '../../generated/HistoryRowDto';
 import { DeniedNotice } from '../DeniedNotice';
 import { DrillView, useDrillPath, useDrillRefresh, type Crumb } from '../DrillView';
 import { StateChip } from '../StateChip';
-import { CHIP_TEXT, chipKind, shortId } from './format';
+import { chipKind, shortId } from './format';
 
 export type HistoryApi = Pick<
   typeof realApi,
@@ -59,6 +59,29 @@ const when = (iso: string | null) => (iso === null ? '' : new Date(iso).toLocale
 const okCount = (r: HistoryRowDto) =>
   Math.max(0, r.completed_count - r.error_count - r.delivery_timed_out_count);
 
+const pendingCount = (r: HistoryRowDto) => Math.max(0, r.target_count - r.completed_count);
+interface Part {
+  kind: 'ok' | 'fail' | 'time' | 'run';
+  label: string;
+  count: number;
+  pct: number;
+}
+/** Segments of the progress bar: succeeded, failed, timed out, in progress or pending. */
+function progressParts(r: HistoryRowDto): Part[] {
+  const total = Math.max(1, r.target_count);
+  const raw: [Part['kind'], string, number][] = [
+    ['ok', 'Succeeded', okCount(r)],
+    ['fail', 'Failed', r.error_count],
+    ['time', 'Timed out', r.delivery_timed_out_count],
+    ['run', 'In progress or pending', pendingCount(r)],
+  ];
+  return raw
+    .filter(([, , n]) => n > 0)
+    .map(([kind, label, count]) => ({ kind, label, count, pct: (count / total) * 100 }));
+}
+function progressLabel(r: HistoryRowDto): string {
+  return ` succeeded, ${r.error_count} failed, ${r.delivery_timed_out_count} timed out, ${pendingCount(r)} in progress of ${r.target_count}`;
+}
 function useNodeName(fleet: FleetDto | null) {
   return useMemo(() => {
     const names = new Map((fleet?.rows ?? []).map((n) => [n.id, n.name]));
@@ -308,44 +331,65 @@ function CommandDetail({
     };
   }, [api, row.command_id, again]);
   const r = detail?.row ?? row;
+  const nodeLabel = (id: string) => {
+    const full = nodeName(id);
+    return full === id ? '' : full.slice(0, full.length - id.length - 3);
+  };
   return (
     <section className="disks-panel history-detail" aria-label={`Command ${shortId(r.command_id)}`}>
-      <h3>{r.document_name}</h3>
-      <table>
-        <tbody>
-          <tr>
-            <th scope="row">Command ID</th>
-            <td className="mono">{r.command_id}</td>
-          </tr>
-          <tr>
-            <th scope="row">Status</th>
-            <td>
-              <StateChip state={chipKind(r.chip)}>{r.status}</StateChip> {r.status_details}
-            </td>
-          </tr>
-          <tr>
-            <th scope="row">Requested</th>
-            <td>{when(r.requested_at)}</td>
-          </tr>
-          <tr>
-            <th scope="row">Targets</th>
-            <td>
-              {r.target_count}: {okCount(r)} succeeded, {r.error_count} failed,{' '}
-              {r.delivery_timed_out_count} timed out
-            </td>
-          </tr>
-          <tr>
-            <th scope="row">Comment</th>
-            <td className="mono">{r.comment}</td>
-          </tr>
-          <tr>
-            <th scope="row">Origin</th>
-            <td>
-              {r.origin === 'spiceconex' ? 'Started from SpiceConex' : 'Another tool or person'}
-            </td>
-          </tr>
-        </tbody>
-      </table>
+      <header className="cmd-card">
+        <h3>{r.document_name}</h3>
+        <StateChip state={chipKind(r.chip)}>{r.status}</StateChip>
+        <dl className="kv-grid">
+          <dt>Command ID</dt>
+          <dd className="mono">
+            {r.command_id}{' '}
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Copy command ID"
+              title="Copy command ID"
+              onClick={() => void navigator.clipboard?.writeText(r.command_id)}
+            >
+              ⧉
+            </button>
+          </dd>
+          <dt>Requested</dt>
+          <dd>{when(r.requested_at)}</dd>
+          <dt>Origin</dt>
+          <dd>
+            {r.origin === 'spiceconex' ? 'Started from SpiceConex' : 'Another tool or person'}
+          </dd>
+          {r.comment !== '' && (
+            <>
+              <dt>Comment</dt>
+              <dd className="mono">{r.comment}</dd>
+            </>
+          )}
+          {r.status_details !== '' && r.status_details !== r.status && (
+            <>
+              <dt>Detail</dt>
+              <dd>{r.status_details}</dd>
+            </>
+          )}
+        </dl>
+        <div className="cmd-progress" role="img" aria-label={progressLabel(r)}>
+          {progressParts(r).map((p) => (
+            <span
+              key={p.kind}
+              className={`seg seg-${p.kind}`}
+              style={{ width: `${p.pct}%` }}
+              title={`${p.label}: ${p.count}`}
+            />
+          ))}
+        </div>
+        <p className="cmd-counts">
+          {r.target_count} targets: <span className="c-ok">{okCount(r)} succeeded</span>,{' '}
+          <span className="c-fail">{r.error_count} failed</span>,{' '}
+          <span className="c-time">{r.delivery_timed_out_count} timed out</span>,{' '}
+          <span className="c-run">{pendingCount(r)} in progress or pending</span>
+        </p>
+      </header>{' '}
       {errorView(error)}
       {errorView(rerunError)}
       {detail === null && error === null && <p>Loading the nodes…</p>}
@@ -370,18 +414,16 @@ function CommandDetail({
           {detail.parameters.length === 0 ? (
             <p className="empty">No parameters.</p>
           ) : (
-            <table aria-label="Parameters">
-              <tbody>
-                {detail.parameters.map((p) => (
-                  <tr key={p.name}>
-                    <th scope="row">{p.name}</th>
-                    <td>
-                      <pre className="mono">{p.value}</pre>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <dl className="kv-grid" aria-label="Parameters">
+              {detail.parameters.map((p) => (
+                <Fragment key={p.name}>
+                  <dt>{p.name}</dt>
+                  <dd>
+                    <pre className="mono">{p.value}</pre>
+                  </dd>
+                </Fragment>
+              ))}
+            </dl>
           )}
           <h4>Nodes</h4>
           <div className="table-wrap">
@@ -397,17 +439,23 @@ function CommandDetail({
               <tbody>
                 {detail.nodes.map((n) => (
                   <tr key={n.node_id} className={n.chip === 'failed' ? 'problem' : undefined}>
-                    <td>{nodeName(n.node_id)}</td>
                     <td>
-                      <StateChip state={chipKind(n.chip)}>
-                        {CHIP_TEXT[n.chip] ?? n.status}
-                      </StateChip>{' '}
-                      {n.status}
+                      <div>{nodeLabel(n.node_id)}</div>
+                      <div className="mono sub">{n.node_id}</div>
                     </td>
-                    <td>{n.status_details}</td>
                     <td>
-                      <button type="button" onClick={() => onNode(n.node_id)}>
-                        Show output
+                      <StateChip state={chipKind(n.chip)}>{n.status}</StateChip>
+                    </td>
+                    <td>{n.status_details !== n.status ? n.status_details : ''}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label="Show output"
+                        title="Show output"
+                        onClick={() => onNode(n.node_id)}
+                      >
+                        ▤
                       </button>
                     </td>
                   </tr>

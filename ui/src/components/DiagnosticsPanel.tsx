@@ -4,6 +4,8 @@ import type { CliRunDto } from '../generated/CliRunDto';
 
 interface Props {
   profile: string;
+  /** Principal ARN of the selected context when it is this profile. Shown here, not in the bar. */
+  principal?: string | null;
   load: (profile: string) => Promise<DiagnosticsDto>;
   onClose: () => void;
 }
@@ -20,7 +22,7 @@ function run(label: string, r: CliRunDto | null) {
 }
 
 /** What the AWS CLI child is, and how its last runs ended. Backend-redacted text, shown as text. */
-export function DiagnosticsPanel({ profile, load, onClose }: Props) {
+export function DiagnosticsPanel({ profile, principal, load, onClose }: Props) {
   const [d, setD] = useState<DiagnosticsDto | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   useEffect(() => {
@@ -45,6 +47,14 @@ export function DiagnosticsPanel({ profile, load, onClose }: Props) {
           Close diagnostics
         </button>
       </p>
+      {principal !== null && principal !== undefined && (
+        <p>
+          Principal: <code data-testid="diag-principal">{principal}</code>{' '}
+          <button type="button" onClick={() => void navigator.clipboard?.writeText(principal)}>
+            Copy principal
+          </button>
+        </p>
+      )}
       {failed !== null && <p role="alert">{failed}</p>}
       {d === null && failed === null && <p>Collecting…</p>}
       {d !== null && (

@@ -13,6 +13,7 @@
     "allow-confirm",
     "allow-stop",
     "allow-stop-all",
+    "allow-test-tunnel",
     "allow-terminal-input",
     "allow-terminal-resize",
     "allow-list-favourites",

@@ -2,7 +2,7 @@
 
 A desktop tool for cloud engineers, system administrators and SREs. It gets you onto an AWS instance, or through it to a private port, in the right account and region, with an audit trail.
 
-Status: **pre-release**. The application builds from source and runs in demo mode. No release or installer exists, and no operating system is claimed as supported. Nothing has been run against a real AWS account or a real Session Manager plugin.
+Status: **beta (0.1.0-beta.1)**. Installers are built by CI and are **unsigned** (macOS builds are also not notarized, see the Gatekeeper note in `docs/release/beta1-checklist.md`). Tested by the owner on macOS and Windows with a real AWS account. Linux is untested. Expect rough edges and report them with a screenshot and the Cmd/Ctrl+K log.
 
 ## What it will do (MVP)
 
