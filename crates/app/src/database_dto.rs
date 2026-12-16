@@ -23,6 +23,8 @@ pub struct DbMemberDto {
 pub struct DatabaseDto {
     /// `Instance` or `Cluster`.
     pub kind: String,
+    /// `Aurora` or `Rds`, from the engine (core mapping).
+    pub family: String,
     pub identifier: String,
     pub engine: String,
     pub engine_version: String,
@@ -59,6 +61,14 @@ pub struct DatabasesDto {
     pub clusters_denied: Option<String>,
 }
 
+fn family(engine: &str) -> String {
+    if spice_core::domain::database::is_aurora_engine(engine) {
+        "Aurora"
+    } else {
+        "Rds"
+    }
+    .to_owned()
+}
 fn r(s: &str) -> String {
     redact_name(s)
 }
@@ -73,6 +83,7 @@ impl DatabaseDto {
     fn instance(i: &DbInstance) -> Self {
         Self {
             kind: "Instance".to_owned(),
+            family: family(&i.engine),
             identifier: r(&i.identifier),
             engine: r(&i.engine),
             engine_version: r(&i.engine_version),
@@ -129,6 +140,7 @@ impl DatabaseDto {
         }
         Self {
             kind: "Cluster".to_owned(),
+            family: family(&c.engine),
             identifier: r(&c.identifier),
             engine: r(&c.engine),
             engine_version: r(&c.engine_version),

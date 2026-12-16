@@ -51,7 +51,14 @@ const AREAS: { area: string; tabs: { id: Tab; label: string }[] }[] = [
       { id: 'automation', label: 'Automation' },
     ],
   },
-  { area: 'Databases', tabs: [{ id: 'databases', label: 'Databases' }] },
+  {
+    area: 'Databases',
+    tabs: [
+      { id: 'rds', label: 'RDS' },
+      { id: 'aurora', label: 'Aurora' },
+      { id: 'dynamodb', label: 'DynamoDB' },
+    ],
+  },
   {
     area: 'Storage',
     tabs: [
@@ -59,7 +66,6 @@ const AREAS: { area: string; tabs: { id: Tab; label: string }[] }[] = [
       { id: 'fsx', label: 'FSx' },
       { id: 'ebs', label: 'EBS' },
       { id: 's3', label: 'S3' },
-      { id: 'dynamodb', label: 'DynamoDB' },
     ],
   },
   // One entry per service; each opens its own page.
@@ -397,9 +403,10 @@ export default function App() {
               }}
             />
           )}
-          {s.tab === 'databases' && (
+          {(s.tab === 'rds' || s.tab === 'aurora') && (
             <Databases
-              key={s.context?.generation ?? 0}
+              key={`-${s.context?.generation ?? 0}`}
+              family={s.tab === 'aurora' ? 'Aurora' : 'Rds'}
               context={s.context}
               onList={api.listDatabases}
               onTunnel={(p) => {
