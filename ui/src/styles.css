@@ -2898,3 +2898,82 @@ td.wrap,
   padding: 0 var(--sp-2);
   line-height: 1.2;
 }
+
+/* Command history detail: summary card, key/value grid, progress bar. Colours from tokens only. */
+.cmd-card {
+  display: grid;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--warn);
+  border-radius: 6px;
+}
+.cmd-card h3 {
+  margin: 0;
+}
+.kv-grid {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--sp-1) var(--sp-4);
+  margin: 0;
+}
+.kv-grid dt {
+  color: var(--warn);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.kv-grid dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.kv-grid pre {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.cmd-progress {
+  display: flex;
+  height: 0.6rem;
+  overflow: hidden;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+.cmd-progress .seg-ok {
+  background: var(--ok);
+}
+.cmd-progress .seg-fail {
+  background: var(--danger, #c0392b);
+}
+.cmd-progress .seg-time {
+  background: #d9822b;
+}
+.cmd-progress .seg-run {
+  background: var(--warn);
+}
+.cmd-counts {
+  margin: 0;
+}
+.c-ok {
+  color: var(--ok);
+}
+.c-fail {
+  color: var(--danger, #c0392b);
+}
+.c-time {
+  color: #d9822b;
+}
+.c-run {
+  color: var(--warn);
+}
+.icon-btn {
+  min-height: 0;
+  padding: 0 var(--sp-2);
+  line-height: 1.4;
+}
+td .sub {
+  display: block;
+  color: var(--muted);
+}

@@ -128,6 +128,9 @@ describe('Commands history', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'AWS-RunPatchBaseline' }));
     expect(api.getCommandHistory).toHaveBeenCalledWith(CMD);
     expect(await screen.findByText('Operation')).toBeInTheDocument();
+    // One status badge per node, and a progress bar with a text alternative.
+    expect(screen.getByRole('img', { name: /succeeded.*failed.*timed out/ })).toBeInTheDocument();
+    expect(screen.getAllByText('Failed').length).toBeGreaterThan(0);
     expect(screen.queryByRole('table', { name: 'Command history' })).not.toBeInTheDocument();
     const nodes = screen.getByRole('table', { name: 'Nodes of the command' });
     await userEvent.click(
