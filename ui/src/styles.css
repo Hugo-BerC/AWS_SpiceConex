@@ -1276,7 +1276,7 @@ td {
   font-weight: 400;
 }
 @media (max-width: 1000px) {
-  .context-facts > div:has([data-testid='ctx-principal']) {
+  .context-facts > div:has([data-testid='ctx-principal-unused']) {
     flex-basis: 100%;
   }
   .rail button {
@@ -2891,4 +2891,10 @@ td.wrap,
 }
 .rail-dot[data-state='failed'] {
   background: var(--danger, #c0392b);
+}
+
+.notice-close {
+  min-height: 0;
+  padding: 0 var(--sp-2);
+  line-height: 1.2;
 }

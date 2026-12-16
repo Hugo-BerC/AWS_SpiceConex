@@ -95,15 +95,13 @@ export function ContextBar({
         </div>
         <div>
           <dt>Account</dt>
-          <dd data-testid="ctx-account">{context?.account_id ?? 'none'}</dd>
+          <dd data-testid="ctx-account" title={context?.principal_arn}>
+            {context?.account_id ?? 'none'}
+          </dd>
         </div>
         <div>
           <dt>Region</dt>
           <dd data-testid="ctx-region">{context?.region ?? 'none'}</dd>
-        </div>
-        <div>
-          <dt>Principal</dt>
-          <dd data-testid="ctx-principal">{context?.principal_arn ?? 'none'}</dd>
         </div>
       </dl>
       <form
@@ -201,6 +199,7 @@ export function ContextBar({
         <DiagnosticsPanel
           key={chosen}
           profile={chosen}
+          principal={context?.profile === chosen ? context.principal_arn : null}
           load={loadDiagnostics}
           onClose={() => onCloseDiagnostics?.()}
         />

@@ -661,15 +661,13 @@ export function Inventory({ profiles, api, loadRegion }: Props) {
           </div>
           <div>
             <dt>Account</dt>
-            <dd data-testid="inv-account">{ctx?.account_id ?? 'none'}</dd>
+            <dd data-testid="inv-account" title={ctx?.principal_arn}>
+              {ctx?.account_id ?? 'none'}
+            </dd>
           </div>
           <div>
             <dt>Region</dt>
             <dd data-testid="inv-region">{ctx?.region ?? 'none'}</dd>
-          </div>
-          <div>
-            <dt>Principal</dt>
-            <dd data-testid="inv-principal">{ctx?.principal_arn ?? 'none'}</dd>
           </div>
           <div>
             <dt>Calls</dt>

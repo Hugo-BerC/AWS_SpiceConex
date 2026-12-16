@@ -164,6 +164,7 @@ export default function App() {
   const [createConfig, setCreateConfig] = useState(false);
   const [showLog, setShowLog] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
+  const [dismissedNotices, setDismissedNotices] = useState<ReadonlySet<string>>(new Set());
   const [showDiag, setShowDiag] = useState(false);
   // Shortcuts come from the registry in shortcuts.ts (also shown in the Help panel).
   useEffect(() => {
@@ -274,7 +275,9 @@ export default function App() {
       </Fragment>
     );
   };
-
+  // The same text twice is shown once. A dismissed text stays hidden until the app restarts or
+  // the user restores it in Help. New text (a new cause) shows again.
+  const visibleWarnings = [...new Set(s.warnings)].filter((w) => !dismissedNotices.has(w));
   return (
     <div className={s.context?.production === true ? 'app is-production' : 'app'}>
       <div className="top">
@@ -321,11 +324,19 @@ export default function App() {
             />
           }
         />
-        {s.warnings.length > 0 && (
+        {visibleWarnings.length > 0 && (
           <section className="warnings" aria-label="Warnings">
-            {s.warnings.map((w, i) => (
-              <p key={`${i}-${w}`} role="status">
-                {w}
+            {visibleWarnings.map((w) => (
+              <p key={w} role="status">
+                <span>{w}</span>{' '}
+                <button
+                  type="button"
+                  className="notice-close"
+                  aria-label={`Dismiss notice: ${w}`}
+                  onClick={() => setDismissedNotices((d) => new Set([...d, w]))}
+                >
+                  ×
+                </button>
               </p>
             ))}
           </section>
@@ -575,7 +586,11 @@ export default function App() {
         />
       )}
       {showHelp && (
-        <HelpPanel onClose={() => setShowHelp(false)} onOpenDiagnostics={() => setShowDiag(true)} />
+        <HelpPanel
+          onClose={() => setShowHelp(false)}
+          onOpenDiagnostics={() => setShowDiag(true)}
+          onRestoreNotices={() => setDismissedNotices(new Set())}
+        />
       )}
       {showLog && <LogPanel read={api.readLog} onClose={() => setShowLog(false)} />}
       {createConfig && (

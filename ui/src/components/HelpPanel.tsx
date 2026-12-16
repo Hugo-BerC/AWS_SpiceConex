@@ -5,12 +5,14 @@ interface Props {
   onClose: () => void;
   /** Opens the Diagnostics panel of the context bar. */
   onOpenDiagnostics: () => void;
+  /** Shows the notices the user dismissed again. */
+  onRestoreNotices?: () => void;
   /** Overrides the platform detection (tests). */
   mac?: boolean;
 }
 
 /** Keyboard shortcuts, generated from the shortcut registry, and a pointer to the user guide. */
-export function HelpPanel({ onClose, onOpenDiagnostics, mac }: Props) {
+export function HelpPanel({ onClose, onOpenDiagnostics, onRestoreNotices, mac }: Props) {
   const ref = useDialogFocus(onClose);
   return (
     <div
@@ -39,6 +41,13 @@ export function HelpPanel({ onClose, onOpenDiagnostics, mac }: Props) {
           </tbody>
         </table>
         <h3>More</h3>
+        {onRestoreNotices !== undefined && (
+          <p>
+            <button type="button" onClick={onRestoreNotices}>
+              Show dismissed notices
+            </button>
+          </p>
+        )}
         <p>
           The user guide is in the docs folder of the project, file{' '}
           <code>docs/19-user-guide.md</code>. It covers profiles, sign-in, sessions, tunnels and the

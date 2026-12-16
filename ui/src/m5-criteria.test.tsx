@@ -15,9 +15,11 @@ describe('M5 criteria map, layer A gaps', () => {
     await emitBackendEvent('context_changed', ctx());
     expect(screen.getByTestId('ctx-account')).toHaveTextContent('123456789012');
     expect(screen.getByTestId('ctx-region')).toHaveTextContent('us-east-1');
-    expect(screen.getByTestId('ctx-principal')).toHaveTextContent(
+    expect(screen.getByTestId('ctx-account')).toHaveAttribute(
+      'title',
       'arn:aws:sts::123456789012:assumed-role/Dev/alice',
     );
+    expect(screen.queryByTestId('ctx-principal')).toBeNull();
   });
   it('privileged local port warning from the backend is shown as text without elevation', async () => {
     const warning = 'local port 80 is below 1024 and may need privileges; the app does not elevate';
