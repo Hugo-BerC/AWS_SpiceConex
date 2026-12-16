@@ -43,6 +43,8 @@ Rules, with ADR-0004 as the mechanism:
 
 ## 4. Context and account safety
 
+> Owner decision (2026-12-16): the principal ARN is no longer shown permanently in the context bar. Profile, account and region stay always visible. The principal is the hover text of the account value, is shown in Help > Diagnostics with a copy button, and stays in every confirmation dialog.
+
 - One `Context` object (ADR-0008): profile, region, partition, account ID, principal ARN, generation, production flag, read-only flag.
 - The context bar is always visible and shows the full account ID (copyable). Production contexts get a persistent coloured banner and a text label "PRODUCTION" (colour is never the only signal).
 - Every action takes the context by value. A switch cancels in-flight reads, clears fleet data and selection, and discards late results.
