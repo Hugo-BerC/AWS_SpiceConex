@@ -10,12 +10,24 @@ export const THEMES = [
   },
   { id: 'grid', label: 'Grid', hint: 'Dark HUD look: colour, type and frames, no motion' },
   { id: 'grid-glow', label: 'Grid Glow', hint: 'Grid with neon glow and slow, gentle motion' },
+  {
+    id: 'matrix',
+    label: 'Matrix',
+    hint: 'Phosphor green on black with slow digital rain behind the content',
+  },
+  {
+    id: 'cyberpunk',
+    label: 'Cyberpunk',
+    hint: 'Black with a silver grid, chamfered panels and ice-blue glow',
+  },
 ] as const;
 export type ThemeId = (typeof THEMES)[number]['id'];
 const CLASS_OF: Record<ThemeId, string> = {
   standard: 'theme-standard',
   grid: 'theme-grid',
   'grid-glow': 'theme-grid-glow',
+  matrix: 'theme-matrix',
+  cyberpunk: 'theme-cyberpunk',
 };
 export function isThemeId(v: unknown): v is ThemeId {
   return THEMES.some((t) => t.id === v);
@@ -40,5 +52,27 @@ export function saveTheme(theme: ThemeId): void {
     window.localStorage.setItem(THEME_KEY, theme);
   } catch {
     // Storage unavailable: Standard returns next start.
+  }
+}
+
+/** "Reduce motion" (Appearance). It stops the Matrix rain and every animation of the Matrix and
+ * Cyberpunk skins, on top of the system setting `prefers-reduced-motion`. */
+export const REDUCE_MOTION_KEY = 'spiceconex.reduce-motion';
+export function readReduceMotion(): boolean {
+  try {
+    return window.localStorage.getItem(REDUCE_MOTION_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+export function applyReduceMotion(on: boolean): void {
+  document.documentElement.classList.toggle('reduce-motion', on);
+}
+export function saveReduceMotion(on: boolean): void {
+  applyReduceMotion(on);
+  try {
+    window.localStorage.setItem(REDUCE_MOTION_KEY, on ? '1' : '0');
+  } catch {
+    // Storage unavailable: the choice lasts for this run.
   }
 }

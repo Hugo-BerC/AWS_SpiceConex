@@ -43,14 +43,20 @@ describe('theme storage', () => {
   });
 });
 describe('Settings theme selector', () => {
-  it('offers the three themes and writes only a known id', async () => {
+  it('offers every theme and writes only a known id', async () => {
     render(<Settings settings={makeSettings()} onSave={() => {}} />);
     const radios = screen.getAllByRole('radio');
     expect(radios.map((r) => (r as HTMLInputElement).value)).toEqual([
       'standard',
       'grid',
       'grid-glow',
+      'matrix',
+      'cyberpunk',
     ]);
+    await userEvent.click(screen.getByRole('radio', { name: /Matrix/ }));
+    expect(window.localStorage.getItem(THEME_KEY)).toBe('matrix');
+    await userEvent.click(screen.getByRole('radio', { name: /Cyberpunk/ }));
+    expect(document.documentElement.classList.contains('theme-cyberpunk')).toBe(true);
     await userEvent.click(screen.getByRole('radio', { name: /Grid Glow/ }));
     expect(window.localStorage.getItem(THEME_KEY)).toBe('grid-glow');
     expect(document.documentElement.classList.contains('theme-grid-glow')).toBe(true);

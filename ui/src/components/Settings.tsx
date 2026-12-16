@@ -1,7 +1,15 @@
 import { useState } from 'react';
 import type { SettingsDto } from '../generated/SettingsDto';
 import type { SettingsInput } from '../generated/SettingsInput';
-import { isThemeId, readTheme, saveTheme, THEMES, type ThemeId } from '../theme';
+import {
+  isThemeId,
+  readReduceMotion,
+  readTheme,
+  saveReduceMotion,
+  saveTheme,
+  THEMES,
+  type ThemeId,
+} from '../theme';
 
 function lines(text: string): string[] {
   return text
@@ -20,6 +28,7 @@ export function Settings({
   const [prod, setProd] = useState<string | null>(null);
   const [ro, setRo] = useState<string | null>(null);
   const [theme, setTheme] = useState<ThemeId>(readTheme);
+  const [reduce, setReduce] = useState(readReduceMotion);
   if (settings === null) return <p>Loading settings…</p>;
   const prodText = prod ?? settings.production_patterns.join('\n');
   const roText = ro ?? settings.read_only_patterns.join('\n');
@@ -50,6 +59,20 @@ export function Settings({
             </span>
           </label>
         ))}
+        <label className="choice">
+          <input
+            type="checkbox"
+            checked={reduce}
+            onChange={(e) => {
+              setReduce(e.target.checked);
+              saveReduceMotion(e.target.checked);
+            }}
+          />
+          <span>
+            Reduce motion
+            <span className="hint"> Stops the Matrix rain and the animations of the new skins</span>
+          </span>
+        </label>
       </fieldset>
       <p>Patterns match the profile name or the account ID. * is the only wildcard.</p>
       <div className="stack">

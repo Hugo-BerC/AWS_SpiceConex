@@ -1,0 +1,370 @@
+/* Cyberpunk skin: pure black, a fine silver grid with a brighter line every fifth, grey text,
+ * chamfered panels with corner brackets, uppercase headings and an ice-blue glow like Grid Glow.
+ * Selected by `html.theme-cyberpunk` (src/theme.ts). CSS and generated content only: the heading
+ * face is the bundled Chakra Petch (OFL), everything else is a system font. No remote resource, no
+ * image, no url(). Layout is the same as the other skins: only colour, borders, glow and motion
+ * change. Every animation sits in the no-preference block and is off with `html.reduce-motion`.
+ * Magenta marks only the active item and the selected row. */
+html.theme-cyberpunk {
+  color-scheme: dark;
+  --font-ui: 'SF Mono', Menlo, 'Cascadia Mono', Consolas, ui-monospace, monospace;
+  --font-mono: 'SF Mono', Menlo, 'Cascadia Mono', Consolas, ui-monospace, monospace;
+  --font-head: 'Chakra Petch', 'Rajdhani', var(--font-ui);
+  --bg: #000000;
+  --surface: #05070a;
+  --surface-2: #0b0f14;
+  --border: #38414d;
+  --border-strong: #8b95a1;
+  --text: #c9d1d9;
+  --muted: #8b95a1;
+  --faint: #5b6572;
+  --accent: #7fe7ff;
+  --accent-fg: #00141a;
+  --accent-soft: #0a2a33;
+  --mag: #ff2bd6;
+  --mag-fg: #1a0014;
+  --ok: #8fe3b4;
+  --ok-soft: #0c2418;
+  --warn: #ffc857;
+  --warn-soft: #2b2108;
+  --bad: #ff7a70;
+  --bad-soft: #3a1512;
+  --neutral: #8b95a1;
+  --neutral-soft: #11161d;
+  --prod: #b3202e;
+  --prod-fg: #ffffff;
+  --demo: #1f5a8c;
+  --demo-fg: #ffffff;
+  --ro: #3d4652;
+  --ro-fg: #ffffff;
+  --term-bg: #000000;
+  --term-fg: #c9d1d9;
+  --ng: 127 231 255;
+  --shadow: 0 12px 32px rgb(0 0 0 / 0.8);
+  --backdrop: rgb(0 0 0 / 0.75);
+  --edge: inset 0 0 0 1px rgb(var(--ng) / 0.1), inset 0 0 14px rgb(var(--ng) / 0.05);
+  --focus-glow: 0 0 12px rgb(var(--ng) / 0.55), 0 0 20px rgb(220 235 255 / 0.18);
+  --navglow: 0 0 12px rgb(var(--ng) / 0.35), inset 0 0 10px rgb(var(--ng) / 0.12);
+  --btn-glow: 0 0 12px rgb(var(--ng) / 0.5);
+  --btn-glow-2: 0 0 7px rgb(var(--ng) / 0.22);
+  --red-glow: 0 0 12px rgb(255 40 40 / 0.55);
+  --chip-glow: 0 0 6px rgb(var(--ng) / 0.3);
+  --pri: var(--accent);
+  --pri-fg: var(--accent-fg);
+  --btn-line: #9fb4c4;
+  --cut: 10px;
+}
+html.theme-cyberpunk .app.is-production {
+  --edge: none;
+  --focus-glow: none;
+  --navglow: none;
+  --btn-glow: none;
+  --btn-glow-2: none;
+}
+/* The grid: 24px cells, every fifth line brighter. Drawn on the body, under everything. */
+html.theme-cyberpunk body {
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(rgb(192 200 210 / 0.2) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(192 200 210 / 0.2) 1px, transparent 1px),
+    linear-gradient(rgb(192 200 210 / 0.1) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(192 200 210 / 0.1) 1px, transparent 1px);
+  background-size:
+    120px 120px,
+    120px 120px,
+    24px 24px,
+    24px 24px;
+  background-attachment: fixed;
+}
+html.theme-cyberpunk .app,
+html.theme-cyberpunk main {
+  background: transparent;
+}
+/* Perspective vignette: the edges fall into black. Never interactive. */
+html.theme-cyberpunk body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 80% 70% at 50% 45%, transparent 62%, rgb(0 0 0 / 0.45) 100%),
+    linear-gradient(180deg, rgb(0 0 0 / 0.2), transparent 8%, transparent 92%, rgb(0 0 0 / 0.2));
+}
+/* Headings: uppercase, spaced, grey to white. Colour is solid again in forced-colors mode. */
+html.theme-cyberpunk h2,
+html.theme-cyberpunk h3,
+html.theme-cyberpunk h4,
+html.theme-cyberpunk legend,
+html.theme-cyberpunk th,
+html.theme-cyberpunk .rail button,
+html.theme-cyberpunk button {
+  font-family: var(--font-head);
+}
+html.theme-cyberpunk h2,
+html.theme-cyberpunk h3,
+html.theme-cyberpunk h4,
+html.theme-cyberpunk legend {
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  background: linear-gradient(90deg, #8b95a1, #ffffff);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  width: fit-content;
+}
+html.theme-cyberpunk th {
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  border-bottom: 1px solid var(--border-strong);
+}
+html.theme-cyberpunk label,
+html.theme-cyberpunk .rail button {
+  letter-spacing: 0.04em;
+}
+/* Panels: thin silver border, chamfered corners, a faint inner glow. */
+html.theme-cyberpunk .table-wrap,
+html.theme-cyberpunk .card,
+html.theme-cyberpunk .disks-panel,
+html.theme-cyberpunk .sessions-list,
+html.theme-cyberpunk .fav-list,
+html.theme-cyberpunk .rows,
+html.theme-cyberpunk .inspector,
+html.theme-cyberpunk .appearance,
+html.theme-cyberpunk .auto-docs,
+html.theme-cyberpunk .diagnosis {
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  border: 1px solid var(--border-strong);
+  border-radius: 0;
+  box-shadow: var(--edge);
+  clip-path: polygon(
+    0 0,
+    calc(100% - var(--cut)) 0,
+    100% var(--cut),
+    100% 100%,
+    var(--cut) 100%,
+    0 calc(100% - var(--cut))
+  );
+}
+html.theme-cyberpunk .dialog {
+  border: 1px solid var(--border-strong);
+  border-radius: 0;
+  box-shadow:
+    0 0 0 100vmax var(--backdrop),
+    0 0 20px rgb(var(--ng) / 0.18),
+    var(--shadow);
+}
+html.theme-cyberpunk .context-bar,
+html.theme-cyberpunk .rail {
+  border-color: var(--border);
+  background-color: color-mix(in srgb, var(--surface) 92%, transparent);
+}
+/* Corner brackets on the screen, silver. */
+html.theme-cyberpunk main > section {
+  position: relative;
+}
+html.theme-cyberpunk main > section::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  pointer-events: none;
+  --b: linear-gradient(#9fb4c4, #9fb4c4);
+  background:
+    var(--b) top left / 14px 1px no-repeat,
+    var(--b) top left / 1px 14px no-repeat,
+    var(--b) top right / 14px 1px no-repeat,
+    var(--b) top right / 1px 14px no-repeat,
+    var(--b) bottom left / 14px 1px no-repeat,
+    var(--b) bottom left / 1px 14px no-repeat,
+    var(--b) bottom right / 14px 1px no-repeat,
+    var(--b) bottom right / 1px 14px no-repeat;
+}
+html.theme-cyberpunk .app.is-production main > section::after {
+  opacity: 0.35;
+}
+/* Controls: square, silver line, ice-blue glow on hover, focus and active. */
+html.theme-cyberpunk button,
+html.theme-cyberpunk input:not([type='checkbox']):not([type='radio']),
+html.theme-cyberpunk select,
+html.theme-cyberpunk textarea {
+  border-radius: 0;
+}
+html.theme-cyberpunk label > input,
+html.theme-cyberpunk label > select,
+html.theme-cyberpunk label > textarea {
+  font-family: var(--font-ui);
+}
+html.theme-cyberpunk button:not(.link):not(.primary):not(.danger):not(:disabled) {
+  border-color: var(--btn-line);
+  box-shadow: var(--btn-glow-2);
+}
+html.theme-cyberpunk button:not(.link):not(:disabled):hover {
+  box-shadow: var(--btn-glow);
+  border-color: var(--accent);
+}
+html.theme-cyberpunk button.primary {
+  border-color: var(--accent);
+  box-shadow: var(--btn-glow);
+}
+html.theme-cyberpunk button:not(.link):disabled {
+  border: 1px dashed var(--border-strong);
+  background: var(--surface-2);
+  color: var(--muted);
+  box-shadow: none;
+}
+html.theme-cyberpunk :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  box-shadow: var(--focus-glow);
+}
+html.theme-cyberpunk input:not([type='checkbox']):not([type='radio']):hover,
+html.theme-cyberpunk select:hover,
+html.theme-cyberpunk textarea:hover {
+  border-color: var(--accent);
+  box-shadow: var(--btn-glow-2);
+}
+/* The active item: a magenta marker, nothing else is magenta. */
+html.theme-cyberpunk .rail button {
+  border-radius: 0;
+  border-left-width: 3px;
+  text-transform: uppercase;
+}
+html.theme-cyberpunk .rail button[aria-current='page'] {
+  border-left-color: var(--mag);
+  box-shadow: var(--navglow);
+  color: #ffffff;
+}
+html.theme-cyberpunk tbody tr.selected td:first-child,
+html.theme-cyberpunk tbody tr[aria-selected='true'] td:first-child {
+  box-shadow: inset 3px 0 0 var(--mag);
+}
+html.theme-cyberpunk tbody tr:hover td {
+  background: rgb(var(--ng) / 0.06);
+}
+html.theme-cyberpunk .toolbar .count {
+  color: var(--mag);
+}
+html.theme-cyberpunk .toolbar {
+  border-bottom: 1px dashed var(--border);
+  padding-bottom: var(--sp-2);
+}
+html.theme-cyberpunk .chip {
+  border-radius: 0;
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+  padding: 0 12px;
+}
+html.theme-cyberpunk .chip[data-state='not-ready'],
+html.theme-cyberpunk .chip[data-state='failed'] {
+  box-shadow: var(--red-glow);
+}
+html.theme-cyberpunk .banner.production {
+  box-shadow: 0 6px 12px -4px rgb(255 40 40 / 0.6);
+}
+html.theme-cyberpunk .banner.demo,
+html.theme-cyberpunk .banner.read-only {
+  box-shadow: none;
+}
+html.theme-cyberpunk .drill-head {
+  position: relative;
+  overflow: hidden;
+  border-bottom-color: var(--border-strong);
+}
+html.theme-cyberpunk .drill-crumbs [aria-current='page'] {
+  color: #ffffff;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes cyber-pulse {
+    50% {
+      box-shadow:
+        0 0 6px rgb(var(--ng) / 0.18),
+        inset 0 0 6px rgb(var(--ng) / 0.08);
+    }
+  }
+  @keyframes cyber-focus {
+    50% {
+      box-shadow: 0 0 8px rgb(var(--ng) / 0.3);
+    }
+  }
+  @keyframes cyber-scan {
+    from {
+      transform: translateX(-120%);
+    }
+    to {
+      transform: translateX(520%);
+    }
+  }
+  @keyframes cyber-glitch {
+    0%,
+    100% {
+      transform: none;
+      text-shadow: none;
+    }
+    50% {
+      transform: translateX(-2px);
+      text-shadow:
+        2px 0 rgb(255 43 214 / 0.8),
+        -2px 0 rgb(127 231 255 / 0.8);
+    }
+  }
+  html.theme-cyberpunk:not(.reduce-motion) .rail button[aria-current='page'] {
+    animation: cyber-pulse 4.4s ease-in-out infinite;
+  }
+  html.theme-cyberpunk:not(.reduce-motion) button:focus-visible:not(.link),
+  html.theme-cyberpunk:not(.reduce-motion) input:focus-visible,
+  html.theme-cyberpunk:not(.reduce-motion) select:focus-visible,
+  html.theme-cyberpunk:not(.reduce-motion) textarea:focus-visible {
+    animation: cyber-focus 3.4s ease-in-out infinite;
+  }
+  /* A thin light bar sweeps slowly across the header row of a panel. */
+  html.theme-cyberpunk:not(.reduce-motion) .drill-head::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 18%;
+    height: 1px;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent, rgb(var(--ng) / 0.95), transparent);
+    animation: cyber-scan 9s linear infinite;
+  }
+  /* One frame of glitch when an area title appears, which is when you navigate. */
+  html.theme-cyberpunk:not(.reduce-motion) .drill-crumbs [aria-current='page'],
+  html.theme-cyberpunk:not(.reduce-motion) .rail button[aria-current='page'] {
+    animation-name: cyber-glitch;
+    animation-duration: 160ms;
+    animation-timing-function: steps(1);
+    animation-iteration-count: 1;
+  }
+  html.theme-cyberpunk:not(.reduce-motion) .rail button[aria-current='page'] {
+    animation:
+      cyber-glitch 160ms steps(1) 1,
+      cyber-pulse 4.4s ease-in-out 160ms infinite;
+  }
+  html.theme-cyberpunk:not(.reduce-motion) .app.is-production .rail button[aria-current='page'],
+  html.theme-cyberpunk:not(.reduce-motion) .app.is-production :focus-visible {
+    animation: none;
+  }
+}
+/* High contrast: system colours, no glow, no texture, solid heading colour. */
+@media (forced-colors: active) {
+  html.theme-cyberpunk * {
+    box-shadow: none !important;
+    background-image: none !important;
+    animation: none !important;
+    clip-path: none !important;
+  }
+  html.theme-cyberpunk h2,
+  html.theme-cyberpunk h3,
+  html.theme-cyberpunk h4,
+  html.theme-cyberpunk legend {
+    color: CanvasText;
+    -webkit-background-clip: border-box;
+    background-clip: border-box;
+  }
+  html.theme-cyberpunk body::after,
+  html.theme-cyberpunk main > section::after {
+    display: none;
+  }
+}
