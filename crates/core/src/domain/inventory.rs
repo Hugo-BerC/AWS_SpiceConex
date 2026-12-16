@@ -544,6 +544,7 @@ mod tests {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod search_tests {
     use super::*;
 

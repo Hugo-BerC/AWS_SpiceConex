@@ -474,9 +474,9 @@ export function Inventory({ profiles, api, loadRegion }: Props) {
     );
   };
 
-  const lastGlobal = useRef<string | undefined>(undefined);
+  const [lastGlobal, setLastGlobal] = useState<string | undefined>(undefined);
   const runQuery = (globalText?: string) => {
-    lastGlobal.current = globalText;
+    setLastGlobal(globalText);
     const e = ++epoch.current;
     setTypeFilter('');
     setListBusy(true);
@@ -821,8 +821,8 @@ export function Inventory({ profiles, api, loadRegion }: Props) {
         )}
       </div>
       <ErrorText error={listError} />
-      {listing !== null && lastGlobal.current !== undefined && (
-        <p className="inv-hint">Global search results for "{lastGlobal.current}".</p>
+      {listing !== null && lastGlobal !== undefined && (
+        <p className="inv-hint">Global search results for "{lastGlobal}".</p>
       )}
       {listing === null && !listBusy && rtype !== '' && listError === null && (
         <p className="empty">
@@ -846,7 +846,7 @@ export function Inventory({ profiles, api, loadRegion }: Props) {
             rootLabel="Resources"
             drill={invDrill}
             onRefresh={(depth) => {
-              if (depth === 0) runQuery(lastGlobal.current);
+              if (depth === 0) runQuery(lastGlobal);
               else if (selected !== null) openItem(selected);
             }}
             levels={[
