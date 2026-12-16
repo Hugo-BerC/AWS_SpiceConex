@@ -4,11 +4,15 @@ import '@fontsource/chakra-petch/latin-400.css';
 import '@fontsource/chakra-petch/latin-500.css';
 import '@fontsource/chakra-petch/latin-600.css';
 import App from './App';
-import { applyTheme, readTheme } from './theme';
+import { MatrixRain } from './components/MatrixRain';
+import { applyReduceMotion, applyTheme, readReduceMotion, readTheme } from './theme';
 import './tokens.css';
 import './styles.css';
 import './themes.css';
+import './theme-matrix.css';
+import './theme-cyberpunk.css';
 applyTheme(readTheme());
+applyReduceMotion(readReduceMotion());
 const container = document.getElementById('root');
 if (container === null) {
   throw new Error('root element missing');
@@ -16,5 +20,6 @@ if (container === null) {
 createRoot(container).render(
   <StrictMode>
     <App />
+    <MatrixRain />
   </StrictMode>,
 );

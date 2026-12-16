@@ -57,7 +57,9 @@ async function openOneSession(env, id) {
   await page.getByRole('button', { name: 'Open 1 session' }).click();
 }
 
-const THEME_LABELS = ['Standard', 'Grid', 'Grid Glow'];
+const THEME_LABELS = ['Standard', 'Grid', 'Grid Glow', 'Matrix', 'Cyberpunk'];
+/** Themes that animate when the user has no reduced-motion preference, and that glow red on the production banner. */
+const ANIMATED_THEMES = ['Grid Glow', 'Matrix', 'Cyberpunk'];
 async function chooseTheme(page, label) {
   await nav(page, 'Settings');
   await page.locator(`input[name=theme][value="${label.toLowerCase().replace(' ', '-')}"]`).check();
@@ -223,7 +225,7 @@ export const scenarios = {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await poll(async () => (await page.evaluate(() => document.getAnimations().length)) === 0, `${theme}: no animation under reduced motion`);
       await page.emulateMedia({ reducedMotion: 'no-preference' });
-      if (theme === 'Grid Glow') assert((await page.evaluate(() => document.getAnimations().length)) > 0, 'Grid Glow animates without a reduced-motion preference');
+      if (ANIMATED_THEMES.includes(theme)) assert((await page.evaluate(() => document.getAnimations().length)) > 0, `${theme} animates without a reduced-motion preference`);
       else assert((await page.evaluate(() => document.getAnimations().length)) === 0, `${theme}: no motion`);
       await page.setViewportSize({ width: 1280, height: 900 });
     }
@@ -423,6 +425,57 @@ export const scenarios = {
     await chooseTheme(page, "Standard");
     await page.setViewportSize({ width: 1280, height: 900 });
     await nav(page, "Fleet");
+  },
+  // Drill-down (PR drilldown-skins): ECS shows one level at a time. Entering a cluster replaces the
+  // cluster list by its services, a service by its detail; Back, Esc and the breadcrumb return, and the
+  // list keeps its search text.
+  async e2e_ecs_drilldown_shows_one_level_and_back_restores_the_list(env) {
+    const { page } = env;
+    await nav(page, 'ECS');
+    const visible = () => page.locator('section[aria-label="ECS"] .drill-level:not([hidden])');
+    await page.getByRole('button', { name: 'prod-apps' }).waitFor({ timeout: SHORT });
+    await page.getByLabel('Search clusters').fill('prod');
+    assert((await visible().count()) === 1, 'one level on screen at the list');
+    await page.getByRole('button', { name: 'prod-apps' }).click();
+    await page.getByRole('button', { name: 'payments' }).waitFor({ timeout: SHORT });
+    assert((await visible().count()) === 1, 'one level on screen at the services');
+    assert((await page.getByRole('button', { name: 'prod-apps' }).count()) === 0, 'the cluster list is not on screen below the services');
+    await page.getByRole('button', { name: 'payments' }).click();
+    await page.getByRole('heading', { name: 'payments' }).waitFor({ timeout: SHORT });
+    const crumbs = await page.getByRole('navigation', { name: 'Breadcrumb' }).innerText();
+    assert(/Clusters\s+prod-apps\s+payments/.test(crumbs.replace(/\n/g, ' ')), `breadcrumb shows the path (got ${crumbs})`);
+    assert((await visible().count()) === 1, 'one level on screen at the detail');
+    const box = await visible().evaluate((el) => ({ scrolls: getComputedStyle(el).overflowY, w: el.getBoundingClientRect().width, main: el.closest('main').getBoundingClientRect().width }));
+    assert(box.scrolls === 'auto' && box.w > box.main * 0.8, `the level scrolls on its own and uses the width (${JSON.stringify(box)})`);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'payments' }).waitFor({ timeout: SHORT });
+    await page.getByRole('button', { name: 'Back' }).click();
+    await page.getByRole('button', { name: 'prod-apps' }).waitFor({ timeout: SHORT });
+    assert((await page.getByLabel('Search clusters').inputValue()) === 'prod', 'the list keeps its search text');
+    await nav(page, 'Fleet');
+  },
+  // History (PR drilldown-skins): Commands has a History tab that lists the commands of the account,
+  // including the demo patch baseline run (3 nodes: success, failed, in progress), opens one with its
+  // nodes and shows a node output with the patch summary. Reads only.
+  async e2e_commands_history_lists_patch_baseline_runs_and_opens_node_output(env) {
+    const { page } = env;
+    await nav(page, 'Commands');
+    await page.getByRole('tab', { name: 'History' }).click();
+    const table = page.getByRole('table', { name: 'Command history' });
+    await table.waitFor({ timeout: SHORT });
+    await table.getByRole('button', { name: 'AWS-RunPatchBaseline' }).first().click();
+    const nodes = page.getByRole('table', { name: 'Nodes of the command' });
+    await nodes.waitFor({ timeout: SHORT });
+    assert((await nodes.locator('tbody tr').count()) === 3, 'the patch baseline run shows its three nodes');
+    for (const status of ['Success', 'Failed', 'InProgress']) assert((await nodes.getByText(status, { exact: false }).count()) > 0, `a node is ${status}`);
+    await nodes.getByRole('button', { name: 'Show output' }).nth(1).click();
+    await page.getByLabel('Patch summary').waitFor({ timeout: SHORT });
+    assert(/failed/i.test(await page.getByLabel('Patch summary').innerText()), 'the patch summary lists the failed count');
+    await page.getByRole('button', { name: 'Back' }).click();
+    await page.getByRole('button', { name: 'Back' }).click();
+    await table.waitFor({ timeout: SHORT });
+    await page.getByRole('tab', { name: 'Run' }).click();
+    await nav(page, 'Fleet');
   },
   async e2e_more_than_3_nodes_requires_confirmation_with_count(env) {
     const { page } = env;
@@ -653,6 +706,8 @@ export const scenarios = {
       if (theme === 'Grid Glow') {
         assert(/255, 40, 40/.test(info.shadow) && /255, 40, 40/.test(info.barShadow), 'Grid Glow: red edge glow on the banner and the context bar');
         assert(!info.shadow.includes('inset') && !/255, 111, 208/.test(info.shadow), 'Grid Glow: banner glow is red and outside the box');
+      } else if (theme === 'Matrix' || theme === 'Cyberpunk') {
+        assert(!info.shadow.includes('inset') && !/255, 111, 208|255, 43, 214/.test(info.shadow), `${theme}: banner glow is red and outside the box`);
       } else assert(!/255, 40, 40/.test(info.shadow), `${theme}: no neon on the banner`);
       const id = env.ready[1];
       await page.getByLabel(`Select ${id}`).check();

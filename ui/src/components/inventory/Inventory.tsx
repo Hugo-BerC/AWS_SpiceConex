@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { DrillView, type DrillPath } from '../DrillView';
 import { toAppError, type api as realApi } from '../../api';
 import type { AppErrorDto } from '../../generated/AppErrorDto';
 import type { ContextDto } from '../../generated/ContextDto';
@@ -530,6 +531,27 @@ export function Inventory({ profiles, api, loadRegion }: Props) {
     [listing, cols, search, sort],
   );
   const selectedRow = listing?.rows.find((r) => r.index === selected) ?? null;
+  // The open configuration item is one level below the list of resources.
+  const invDrill = useMemo<DrillPath>(
+    () => ({
+      path:
+        selectedRow === null
+          ? []
+          : [
+              {
+                key: String(selectedRow.index),
+                label: selectedRow.resource_name ?? selectedRow.resource_id,
+              },
+            ],
+      enter: () => undefined,
+      back: () => setSelected(null),
+      goTo: (depth: number) => {
+        if (depth === 0) setSelected(null);
+      },
+      reset: () => setSelected(null),
+    }),
+    [selectedRow],
+  );
 
   const aggOptions: ComboOption[] = (aggs ?? []).map((a) => ({
     value: a.name,
@@ -743,98 +765,115 @@ export function Inventory({ profiles, api, loadRegion }: Props) {
               {listing.query}
             </pre>
           </details>
-          <div className="toolbar inv-toolbar">
-            <label>
-              Search
-              <input
-                type="search"
-                value={search}
-                placeholder="in loaded rows"
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </label>
-            <span className="count" role="status" data-testid="inv-count">
-              {search.trim() === ''
-                ? `${fmt(listing.rows.length)} loaded`
-                : `${fmt(shown.length)} of ${fmt(listing.rows.length)} loaded`}
-              {expected !== null && ` (${fmt(expected)} discovered)`}
-              {listing.capped && `, row limit ${fmt(listing.limit)} reached`}
-              {listing.skipped > 0 && `, ${listing.skipped} unreadable results skipped`}
-            </span>
-            <span className="json-tools-gap" />
-            <div className="inv-picker-wrap">
-              <button type="button" aria-expanded={picker} onClick={() => setPicker(!picker)}>
-                Columns{fields.length > 0 && <span className="badge">{fields.length}</span>}
-              </button>
-              {picker && (
-                <ColumnPicker
-                  keys={listing.field_keys}
-                  chosen={fields}
-                  onChange={changeFields}
-                  onClose={() => setPicker(false)}
-                />
-              )}
-            </div>
-            <button
-              type="button"
-              disabled={shown.length === 0}
-              onClick={() => {
-                void copyText(csv()).then((ok) => flash(ok ? 'CSV copied' : 'Copy failed'));
-              }}
-            >
-              Copy CSV
-            </button>
-            <button
-              type="button"
-              disabled={shown.length === 0}
-              onClick={() => downloadText(`inventory-${safeName(rtype)}.csv`, csv(), 'text/csv')}
-            >
-              Download CSV
-            </button>
-            {listing.more && (
-              <button type="button" disabled={listBusy} onClick={loadMore}>
-                {listBusy ? 'Loading...' : 'Load more'}
-              </button>
-            )}
-            <span className="sr-only" role="status">
-              {notice}
-            </span>
-            {notice !== '' && <span className="inv-notice">{notice}</span>}
-          </div>
-          {listing.rows.length === 0 ? (
-            <p className="empty">The query returned no resources.</p>
-          ) : (
-            <div className="inv-body">
-              {shown.length === 0 ? (
-                <p className="empty">No loaded row matches the search.</p>
-              ) : (
-                <ResultTable
-                  rows={shown}
-                  cols={cols}
-                  sort={sort}
-                  onSort={(c) =>
-                    setSort((s) =>
-                      s?.col !== c
-                        ? { col: c, dir: 'asc' }
-                        : s.dir === 'asc'
-                          ? { col: c, dir: 'desc' }
-                          : null,
-                    )
-                  }
-                  selected={selected}
-                  onSelect={openItem}
-                />
-              )}
-              {selectedRow !== null && (
-                <DetailPanel
-                  row={selectedRow}
-                  item={item}
-                  error={itemError}
-                  onClose={() => setSelected(null)}
-                />
-              )}
-            </div>
-          )}
+          <DrillView
+            rootLabel="Resources"
+            drill={invDrill}
+            onRefresh={(depth) => {
+              if (depth === 0) runQuery();
+              else if (selected !== null) openItem(selected);
+            }}
+            levels={[
+              <>
+                <div className="toolbar inv-toolbar">
+                  <label>
+                    Search
+                    <input
+                      type="search"
+                      value={search}
+                      placeholder="in loaded rows"
+                      onChange={(e) => setSearch(e.target.value)}
+                    />
+                  </label>
+                  <span className="count" role="status" data-testid="inv-count">
+                    {search.trim() === ''
+                      ? `${fmt(listing.rows.length)} loaded`
+                      : `${fmt(shown.length)} of ${fmt(listing.rows.length)} loaded`}
+                    {expected !== null && ` (${fmt(expected)} discovered)`}
+                    {listing.capped && `, row limit ${fmt(listing.limit)} reached`}
+                    {listing.skipped > 0 && `, ${listing.skipped} unreadable results skipped`}
+                  </span>
+                  <span className="json-tools-gap" />
+                  <div className="inv-picker-wrap">
+                    <button type="button" aria-expanded={picker} onClick={() => setPicker(!picker)}>
+                      Columns{fields.length > 0 && <span className="badge">{fields.length}</span>}
+                    </button>
+                    {picker && (
+                      <ColumnPicker
+                        keys={listing.field_keys}
+                        chosen={fields}
+                        onChange={changeFields}
+                        onClose={() => setPicker(false)}
+                      />
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={shown.length === 0}
+                    onClick={() => {
+                      void copyText(csv()).then((ok) => flash(ok ? 'CSV copied' : 'Copy failed'));
+                    }}
+                  >
+                    Copy CSV
+                  </button>
+                  <button
+                    type="button"
+                    disabled={shown.length === 0}
+                    onClick={() =>
+                      downloadText(`inventory-${safeName(rtype)}.csv`, csv(), 'text/csv')
+                    }
+                  >
+                    Download CSV
+                  </button>
+                  {listing.more && (
+                    <button type="button" disabled={listBusy} onClick={loadMore}>
+                      {listBusy ? 'Loading...' : 'Load more'}
+                    </button>
+                  )}
+                  <span className="sr-only" role="status">
+                    {notice}
+                  </span>
+                  {notice !== '' && <span className="inv-notice">{notice}</span>}
+                </div>
+                {listing.rows.length === 0 ? (
+                  <p className="empty">The query returned no resources.</p>
+                ) : (
+                  <div className="inv-body">
+                    {shown.length === 0 ? (
+                      <p className="empty">No loaded row matches the search.</p>
+                    ) : (
+                      <ResultTable
+                        rows={shown}
+                        cols={cols}
+                        sort={sort}
+                        onSort={(c) =>
+                          setSort((s) =>
+                            s?.col !== c
+                              ? { col: c, dir: 'asc' }
+                              : s.dir === 'asc'
+                                ? { col: c, dir: 'desc' }
+                                : null,
+                          )
+                        }
+                        selected={selected}
+                        onSelect={openItem}
+                      />
+                    )}
+                  </div>
+                )}
+              </>,
+              ...(selectedRow === null
+                ? []
+                : [
+                    <DetailPanel
+                      key={selectedRow.index}
+                      row={selectedRow}
+                      item={item}
+                      error={itemError}
+                      onClose={() => setSelected(null)}
+                    />,
+                  ]),
+            ]}
+          />
         </>
       )}
     </section>

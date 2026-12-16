@@ -53,6 +53,8 @@ pub const ACTIONS_USED: &[&str] = &[
 const SSM_PAGE_SIZE: i32 = 50;
 const EC2_MAX_IDS: usize = 100;
 const MAX_ATTEMPTS: u32 = 3;
+/// Attempts of the document list and describe reads, which AWS throttles at a low rate.
+pub(crate) const THROTTLE_ATTEMPTS: u32 = 5;
 /// `StartSession` and `TerminateSession` are never retried (docs/aws/m3-start-terminate-session.md s5).
 const SESSION_ATTEMPTS: u32 = 1;
 const MAX_SESSION_ID_LEN: usize = 96;
@@ -86,6 +88,15 @@ impl SdkAws {
     }
     /// Same as `sdk_config` with an explicit attempt budget. Session calls use one attempt.
     pub(crate) fn sdk_config_with_attempts(&self, scope: &Scope<'_>, attempts: u32) -> SdkConfig {
+        self.sdk_config_with(scope, attempts, 20)
+    }
+    /// Read calls on rate-limited list APIs (`ListDocuments`): up to `THROTTLE_ATTEMPTS` tries
+    /// with the standard exponential backoff and jitter, and an operation timeout long enough to
+    /// hold the waits.
+    pub(crate) fn sdk_config_throttle_aware(&self, scope: &Scope<'_>) -> SdkConfig {
+        self.sdk_config_with(scope, THROTTLE_ATTEMPTS, 60)
+    }
+    fn sdk_config_with(&self, scope: &Scope<'_>, attempts: u32, op_timeout_secs: u64) -> SdkConfig {
         let c = scope.credentials;
         let expiry = c.expiration.map(SystemTime::from);
         let creds = SdkCredentials::new(
@@ -100,7 +111,7 @@ impl SdkAws {
             retry = retry.with_initial_backoff(Duration::from_millis(1));
         }
         let timeouts = TimeoutConfig::builder()
-            .operation_timeout(Duration::from_secs(20))
+            .operation_timeout(Duration::from_secs(op_timeout_secs))
             .operation_attempt_timeout(Duration::from_secs(10))
             .connect_timeout(Duration::from_secs(5))
             .build();

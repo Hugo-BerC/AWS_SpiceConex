@@ -12,6 +12,7 @@ use core::ports::{
     ListCommandsRequest, Scope, SendCommandRequest,
 };
 use std::collections::HashMap;
+use time::OffsetDateTime;
 
 /// IAM actions the Run Command calls need. The policy test compares them with
 /// `policies/run-command-least-privilege.json`.
@@ -25,6 +26,16 @@ pub const RUN_COMMAND_ACTIONS: &[&str] = &[
 ];
 
 const PAGE_SIZE: i32 = 50;
+/// Values the `ListCommands` `Status` filter accepts.
+const COMMAND_STATUSES: &[&str] = &[
+    "Pending",
+    "InProgress",
+    "Success",
+    "Cancelled",
+    "Failed",
+    "TimedOut",
+    "Cancelling",
+];
 const MAX_INSTANCE_IDS: usize = 50;
 const COMMAND_ID_LEN: usize = 36;
 const MAX_COMMENT_LEN: usize = 100;
@@ -94,6 +105,14 @@ fn command_info(c: &aws_sdk_ssm::types::Command) -> CommandInfo {
         completed_count: count(Some(c.completed_count())),
         error_count: count(Some(c.error_count())),
         delivery_timed_out_count: count(Some(c.delivery_timed_out_count())),
+        document_name: text(c.document_name()),
+        requested_at: c
+            .requested_date_time()
+            .and_then(|t| OffsetDateTime::from_unix_timestamp(t.secs()).ok()),
+        parameters: c
+            .parameters()
+            .map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
+            .unwrap_or_default(),
     }
 }
 
@@ -236,6 +255,18 @@ impl SdkAws {
                 .fmt(Format::DateTime)
                 .map_err(|_| invalid("Invalid time"))?;
             filters.push(filter(CommandFilterKey::InvokedAfter, stamp)?);
+        }
+        if let Some(t) = r.invoked_before {
+            let stamp = DateTime::from_secs(t.unix_timestamp())
+                .fmt(Format::DateTime)
+                .map_err(|_| invalid("Invalid time"))?;
+            filters.push(filter(CommandFilterKey::InvokedBefore, stamp)?);
+        }
+        if let Some(s) = &r.status {
+            if !COMMAND_STATUSES.contains(&s.as_str()) {
+                return Err(invalid("Invalid command status"));
+            }
+            filters.push(filter(CommandFilterKey::Status, s.clone())?);
         }
         if let Some(name) = &r.document_name {
             if !valid_document_name(name) {

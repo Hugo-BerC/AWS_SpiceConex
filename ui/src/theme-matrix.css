@@ -1,0 +1,233 @@
+/* Matrix skin: phosphor green on near-black, soft glow, scanlines and slow digital rain.
+ * Selected by `html.theme-matrix` (src/theme.ts). CSS and generated content only: no remote font,
+ * no image, no url(). The rain is a canvas (src/components/MatrixRain.tsx) behind the content.
+ * Every animation sits in the no-preference block and is off with `html.reduce-motion`. Status
+ * colours keep their own hues: red and amber are never green. */
+html.theme-matrix {
+  color-scheme: dark;
+  --font-ui: 'JetBrains Mono', 'Fira Code', Menlo, 'SF Mono', Consolas, monospace;
+  --font-mono: 'JetBrains Mono', 'Fira Code', Menlo, 'SF Mono', Consolas, monospace;
+  --font-head: var(--font-ui);
+  --bg: #000a02;
+  --surface: #020f06;
+  --surface-2: #04180a;
+  --border: #0a7a35;
+  --border-strong: #14a64a;
+  --text: #00ff66;
+  --muted: #7dffa8;
+  --accent: #00ff66;
+  --accent-fg: #00140a;
+  --accent-soft: #053a1c;
+  --focus: #b6ffcc;
+  --ok: #5dffa0;
+  --ok-soft: #06301a;
+  --warn: #ffcc33;
+  --warn-soft: #302505;
+  --bad: #ff4d4d;
+  --bad-soft: #3a0d0d;
+  --neutral: #7dffa8;
+  --neutral-soft: #04180a;
+  --prod: #b3202e;
+  --prod-fg: #ffffff;
+  --demo: #0b6b30;
+  --demo-fg: #ffffff;
+  --ro: #1f4a31;
+  --ro-fg: #ffffff;
+  --term-bg: #000a02;
+  --term-fg: #00ff66;
+  --ng: 0 255 102;
+  --shadow: 0 12px 32px rgb(0 0 0 / 0.75);
+  --backdrop: rgb(0 8 2 / 0.72);
+  --edge: 0 0 0 1px rgb(var(--ng) / 0.3), 0 0 10px rgb(var(--ng) / 0.14);
+  --focus-glow: 0 0 10px rgb(182 255 204 / 0.65);
+  --navglow: 0 0 10px rgb(var(--ng) / 0.3), inset 0 0 10px rgb(var(--ng) / 0.12);
+  --btn-glow: 0 0 10px rgb(var(--ng) / 0.5);
+  --btn-glow-2: 0 0 6px rgb(var(--ng) / 0.22);
+  --red-glow: 0 0 10px rgb(255 77 77 / 0.55);
+  --chip-glow: 0 0 6px rgb(var(--ng) / 0.3);
+  --pri: var(--accent);
+  --pri-fg: var(--accent-fg);
+  --btn-line: var(--border-strong);
+  caret-color: var(--focus);
+}
+/* Production keeps the red cues: the green glow is removed there. */
+html.theme-matrix .app.is-production {
+  --edge: none;
+  --focus-glow: none;
+  --navglow: none;
+  --btn-glow: none;
+  --btn-glow-2: none;
+}
+html.theme-matrix body {
+  background: var(--bg);
+  color: var(--text);
+}
+html.theme-matrix .app {
+  position: relative;
+  z-index: 1;
+}
+/* The rain sits behind everything and takes no input. */
+.matrix-rain {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 0;
+  opacity: 0.16;
+  pointer-events: none;
+}
+html.theme-matrix main {
+  background: transparent;
+}
+/* Scanlines: static, very faint, above the content, never interactive. */
+html.theme-matrix body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgb(0 255 102 / 0.03) 0 1px, transparent 1px 3px);
+}
+html.theme-matrix h2,
+html.theme-matrix h3,
+html.theme-matrix h4,
+html.theme-matrix th,
+html.theme-matrix legend {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+html.theme-matrix h3 {
+  text-shadow: 0 0 6px rgb(var(--ng) / 0.45);
+}
+html.theme-matrix h3::before {
+  content: '> ';
+  content: '> ' / '';
+  color: var(--focus);
+}
+/* Panels: translucent so the rain shows at the edges, thin green frame and glow. */
+html.theme-matrix .table-wrap,
+html.theme-matrix .card,
+html.theme-matrix .disks-panel,
+html.theme-matrix .sessions-list,
+html.theme-matrix .fav-list,
+html.theme-matrix .rows,
+html.theme-matrix .inspector,
+html.theme-matrix .appearance,
+html.theme-matrix .auto-docs,
+html.theme-matrix .diagnosis {
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  border-color: var(--border);
+  border-radius: 2px;
+  box-shadow: var(--edge);
+}
+html.theme-matrix .dialog {
+  border-radius: 2px;
+  border: 1px solid var(--border-strong);
+  box-shadow:
+    0 0 0 100vmax var(--backdrop),
+    0 0 18px rgb(var(--ng) / 0.25),
+    var(--shadow);
+}
+html.theme-matrix .context-bar,
+html.theme-matrix .rail {
+  border-color: var(--border);
+  background-color: color-mix(in srgb, var(--surface) 92%, transparent);
+}
+html.theme-matrix button,
+html.theme-matrix input:not([type='checkbox']):not([type='radio']),
+html.theme-matrix select,
+html.theme-matrix textarea {
+  font-family: var(--font-ui);
+  border-radius: 2px;
+}
+html.theme-matrix input:not([type='checkbox']):not([type='radio']),
+html.theme-matrix textarea {
+  caret-color: var(--focus);
+  caret-shape: block;
+}
+html.theme-matrix button:not(.link):not(.primary):not(.danger):not(:disabled) {
+  border-color: var(--btn-line);
+  box-shadow: var(--btn-glow-2);
+}
+html.theme-matrix button.primary {
+  box-shadow: var(--btn-glow);
+}
+html.theme-matrix button:not(.link):disabled {
+  border: 1px dashed var(--border-strong);
+  background: var(--surface-2);
+  color: var(--muted);
+  box-shadow: none;
+}
+html.theme-matrix :focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  box-shadow: var(--focus-glow);
+}
+html.theme-matrix .rail button[aria-current='page'] {
+  box-shadow: var(--navglow);
+  border-left-color: var(--focus);
+}
+html.theme-matrix th {
+  border-bottom: 2px solid var(--border-strong);
+}
+html.theme-matrix tbody tr.selected td:first-child,
+html.theme-matrix tbody tr[aria-selected='true'] td:first-child {
+  box-shadow: inset 3px 0 0 var(--focus);
+}
+html.theme-matrix tbody tr:hover td {
+  background: rgb(var(--ng) / 0.06);
+}
+html.theme-matrix .toolbar {
+  border-bottom: 1px dashed var(--border);
+  padding-bottom: var(--sp-2);
+}
+html.theme-matrix .chip {
+  border-radius: 2px;
+}
+html.theme-matrix .chip[data-state='not-ready'],
+html.theme-matrix .chip[data-state='failed'] {
+  box-shadow: var(--red-glow);
+}
+html.theme-matrix .banner.production {
+  box-shadow: 0 6px 12px -4px rgb(255 40 40 / 0.6);
+}
+html.theme-matrix .banner.demo,
+html.theme-matrix .banner.read-only {
+  box-shadow: none;
+}
+html.theme-matrix .drill-head {
+  border-bottom-color: var(--border-strong);
+}
+html.theme-matrix .drill-crumbs [aria-current='page'] {
+  color: var(--focus);
+  text-shadow: 0 0 6px rgb(var(--ng) / 0.5);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes matrix-pulse {
+    50% {
+      box-shadow:
+        0 0 4px rgb(var(--ng) / 0.18),
+        inset 0 0 4px rgb(var(--ng) / 0.08);
+    }
+  }
+  html.theme-matrix:not(.reduce-motion) .rail button[aria-current='page'] {
+    animation: matrix-pulse 4s ease-in-out infinite;
+  }
+  html.theme-matrix:not(.reduce-motion) .app.is-production .rail button[aria-current='page'] {
+    animation: none;
+  }
+}
+/* High contrast: system colours, no glow, no texture, no rain. */
+@media (forced-colors: active) {
+  html.theme-matrix * {
+    box-shadow: none !important;
+    text-shadow: none !important;
+    background-image: none !important;
+    animation: none !important;
+  }
+  html.theme-matrix body::after,
+  .matrix-rain {
+    display: none;
+  }
+}

@@ -108,6 +108,22 @@ struct ExecState {
     cancelled: BTreeSet<String>,
     /// Demo mode: the command text of each command, to script connectivity output.
     cmd_text: BTreeMap<String, String>,
+    /// Past commands of the account (history). Served by `list_commands` with the sent ones.
+    history: Vec<HistoryRun>,
+}
+/// A past command with the output of each of its nodes, for the history tests and the demo.
+#[derive(Debug, Clone)]
+pub struct HistoryRun {
+    pub info: CommandInfo,
+    /// `(instance id, status, details, stdout, stderr)`.
+    pub nodes: Vec<(String, String, String, String, String)>,
+}
+impl ExecState {
+    fn history_run(&self, command_id: &str) -> Option<&HistoryRun> {
+        self.history
+            .iter()
+            .find(|h| h.info.command_id == command_id)
+    }
 }
 
 impl ExecState {
@@ -161,6 +177,131 @@ impl ExecState {
     }
 }
 
+/// Demo history (read-only): a patch baseline run on three nodes (success, failed, in progress),
+/// an older scan, a connectivity check and a command another tool sent.
+fn demo_history(ids: &[String]) -> Vec<HistoryRun> {
+    if ids.len() < 3 {
+        return Vec::new();
+    }
+    let now = time::OffsetDateTime::now_utc();
+    let cmd = |n: u32| format!("5a0c0de0-0000-4000-8000-{n:012}");
+    let node = |i: usize, status: &str, out: &str, err: &str| {
+        (
+            ids[i].clone(),
+            status.to_owned(),
+            status.to_owned(),
+            out.to_owned(),
+            err.to_owned(),
+        )
+    };
+    let params = |pairs: &[(&str, &str)]| {
+        pairs
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), vec![(*v).to_owned()]))
+            .collect::<BTreeMap<_, _>>()
+    };
+    let mk = |n: u32, doc: &str, status: &str, ago: i64, comment: &str, p, done, err| CommandInfo {
+        command_id: cmd(n),
+        status: status.to_owned(),
+        status_details: status.to_owned(),
+        comment: comment.to_owned(),
+        target_count: 3,
+        completed_count: done,
+        error_count: err,
+        delivery_timed_out_count: 0,
+        document_name: doc.to_owned(),
+        requested_at: Some(now - time::Duration::minutes(ago)),
+        parameters: p,
+    };
+    vec![
+        HistoryRun {
+            info: mk(
+                1,
+                "AWS-RunPatchBaseline",
+                "InProgress",
+                4,
+                "spiceconex:9f3a1c2b",
+                params(&[("Operation", "Install"), ("RebootOption", "RebootIfNeeded")]),
+                2,
+                1,
+            ),
+            nodes: vec![
+                node(
+                    0,
+                    "Success",
+                    "Operation: Install\nInstalledCount: 9\nMissingCount: 0\nFailedCount: 0\nRebootOption: RebootIfNeeded\n",
+                    "",
+                ),
+                node(
+                    1,
+                    "Failed",
+                    "Operation: Install\nInstalledCount: 4\nMissingCount: 2\nFailedCount: 3\nRebootOption: RebootIfNeeded\n",
+                    "Patch KB5031356 failed with code 0x80070643\n",
+                ),
+                node(
+                    2,
+                    "InProgress",
+                    "Operation: Install\nScanning for applicable patches...\n",
+                    "",
+                ),
+            ],
+        },
+        HistoryRun {
+            info: mk(
+                2,
+                "AWS-RunPatchBaseline",
+                "Success",
+                26 * 60,
+                "spiceconex:77d0be11",
+                params(&[("Operation", "Scan"), ("RebootOption", "NoReboot")]),
+                3,
+                0,
+            ),
+            nodes: (0..3)
+                .map(|i| {
+                    node(
+                        i,
+                        "Success",
+                        "Operation: Scan\nInstalledCount: 120\nMissingCount: 5\nFailedCount: 0\nRebootOption: NoReboot\n",
+                        "",
+                    )
+                })
+                .collect(),
+        },
+        HistoryRun {
+            info: mk(
+                3,
+                "AWS-RunShellScript",
+                "Success",
+                90,
+                "spiceconex:c01d5eed",
+                params(&[("commands", "echo connectivity")]),
+                3,
+                0,
+            ),
+            nodes: (0..3)
+                .map(|i| node(i, "Success", "SCX1|TOOL|nc\nSCX1|0|OK\n", ""))
+                .collect(),
+        },
+        HistoryRun {
+            info: mk(
+                4,
+                "AWS-UpdateSSMAgent",
+                "Failed",
+                3 * 24 * 60,
+                "nightly agent update",
+                BTreeMap::new(),
+                3,
+                2,
+            ),
+            nodes: vec![
+                node(0, "Success", "Updated to 3.3.808.0\n", ""),
+                node(1, "Failed", "", "Agent update failed\n"),
+                node(2, "Failed", "", "Agent update failed\n"),
+            ],
+        },
+    ]
+}
 fn doc(name: &str, platform: &str) -> DocumentInfo {
     DocumentInfo {
         name: name.to_owned(),
@@ -863,6 +1004,14 @@ impl FakeAws {
             g.demo_script = true;
             g.stdout = "nginx.service: active (running)\n".to_owned();
         }
+        {
+            let ids: Vec<String> = aws
+                .ssm_pages
+                .first()
+                .map(|p| p.iter().take(3).map(|s| s.id.clone()).collect())
+                .unwrap_or_default();
+            lock(&aws.exec).history = demo_history(&ids);
+        }
         aws
     }
     /// Demo mode only (B3): replace the last eight nodes of the fleet with the eight diagnosis
@@ -1229,6 +1378,10 @@ impl FakeAws {
         );
     }
 
+    /// Past commands, served by `list_commands` (history) with their per-node output.
+    pub fn set_history(&self, runs: Vec<HistoryRun>) {
+        lock(&self.exec).history = runs;
+    }
     pub fn set_find_pages(&self, pages: Vec<Vec<CommandInfo>>) {
         lock(&self.exec).find_pages = pages;
     }
@@ -1339,6 +1492,36 @@ impl FakeAws {
     }
     pub fn set_automation_page_size(&self, n: usize) {
         lock(&self.automation).page_size = n.max(1);
+    }
+    /// Every Nth `ListDocuments` call answers `Throttled`. 0 stops it.
+    pub fn set_document_throttle(&self, every: usize) {
+        lock(&self.automation).throttle_every = every;
+    }
+    /// Replace the Run Command documents with `n` generated ones (owner Amazon).
+    pub fn use_many_command_docs(&self, n: usize) {
+        let mut g = lock(&self.automation);
+        let template = g.command_docs.first().cloned();
+        g.command_docs = (0..n)
+            .map(|i| {
+                let mut d = template
+                    .clone()
+                    .unwrap_or(super::automation::FakeCommandDoc {
+                        name: String::new(),
+                        owner: "Amazon".to_owned(),
+                        platforms: vec!["Linux".to_owned()],
+                        description: String::new(),
+                        content: serde_json::json!({}),
+                    });
+                d.name = format!("AWS-Generated{i:05}");
+                d.owner = "Amazon".to_owned();
+                d
+            })
+            .collect();
+    }
+    /// `(ListDocuments calls, DescribeDocument calls)` of the documents fake.
+    pub fn document_calls(&self) -> (usize, usize) {
+        let g = lock(&self.automation);
+        (g.list_calls.get(), g.describe_calls.get())
     }
     pub fn add_automation_document(&self, doc: super::automation::FakeDoc) {
         lock(&self.automation).docs.push(doc);
@@ -1490,10 +1673,10 @@ impl AwsApi for FakeAws {
             status: "Pending".to_owned(),
             status_details: "Pending".to_owned(),
             comment: request.comment.clone(),
-            target_count: 0,
-            completed_count: 0,
-            error_count: 0,
-            delivery_timed_out_count: 0,
+            document_name: request.document_name.clone(),
+            requested_at: None,
+            parameters: request.parameters.clone(),
+            ..CommandInfo::default()
         };
         g.commands.push(CommandInfo {
             target_count: u32::try_from(request.instance_ids.len()).unwrap_or(u32::MAX),
@@ -1525,6 +1708,12 @@ impl AwsApi for FakeAws {
         if let Some(id) = &request.command_id {
             if g.demo_script {
                 *g.polls.entry(id.clone()).or_insert(0) += 1;
+            }
+            if let Some(h) = g.history_run(id) {
+                return Ok(CommandsPage {
+                    items: vec![h.info.clone()],
+                    next_token: None,
+                });
             }
             let Some(c) = g.commands.iter().find(|c| &c.command_id == id) else {
                 return Err(AppError::new(
@@ -1560,6 +1749,41 @@ impl AwsApi for FakeAws {
                 next_token: Some((idx + 1).to_string()),
             });
         }
+        if !g.history.is_empty() {
+            // Newest first, like AWS. Commands sent in this session have no timestamp: newest.
+            let mut all: Vec<CommandInfo> = g
+                .commands
+                .iter()
+                .cloned()
+                .chain(g.history.iter().map(|h| h.info.clone()))
+                .filter(|c| {
+                    request
+                        .document_name
+                        .as_ref()
+                        .is_none_or(|d| &c.document_name == d)
+                        && request.status.as_ref().is_none_or(|s| &c.status == s)
+                        && request
+                            .invoked_after
+                            .is_none_or(|t| c.requested_at.is_none_or(|r| r >= t))
+                        && request
+                            .invoked_before
+                            .is_none_or(|t| c.requested_at.is_none_or(|r| r <= t))
+                })
+                .collect();
+            all.sort_by(|a, b| {
+                b.requested_at
+                    .unwrap_or(time::OffsetDateTime::UNIX_EPOCH + time::Duration::days(100_000))
+                    .cmp(&a.requested_at.unwrap_or(
+                        time::OffsetDateTime::UNIX_EPOCH + time::Duration::days(100_000),
+                    ))
+            });
+            let page = 50;
+            let end = (idx + page).min(all.len());
+            return Ok(CommandsPage {
+                items: all[idx.min(end)..end].to_vec(),
+                next_token: (end < all.len()).then(|| end.to_string()),
+            });
+        }
         Ok(CommandsPage {
             items: g.commands.clone(),
             next_token: None,
@@ -1579,6 +1803,20 @@ impl AwsApi for FakeAws {
         }
         let g = lock(&self.exec);
         let idx: usize = page_token.map_or(Ok(0), str::parse).unwrap_or(0);
+        if let Some(h) = g.history_run(command_id) {
+            return Ok(InvocationsPage {
+                items: h
+                    .nodes
+                    .iter()
+                    .map(|(id, status, details, _, _)| InvocationInfo {
+                        instance_id: id.clone(),
+                        status: status.clone(),
+                        status_details: details.clone(),
+                    })
+                    .collect(),
+                next_token: None,
+            });
+        }
         let items = if idx == 0 {
             g.cmd_instances
                 .get(command_id)
@@ -1618,6 +1856,24 @@ impl AwsApi for FakeAws {
             return Err(e);
         }
         let g = lock(&self.exec);
+        if let Some(h) = g.history_run(command_id) {
+            let (_, status, details, stdout, stderr) =
+                h.nodes.iter().find(|n| n.0 == instance_id).ok_or_else(|| {
+                    AppError::new(
+                        ErrorKind::NotFound,
+                        "InvocationDoesNotExist",
+                        "InvocationDoesNotExist",
+                        true,
+                    )
+                })?;
+            return Ok(InvocationOutput {
+                status: status.clone(),
+                status_details: details.clone(),
+                stdout: stdout.clone(),
+                stderr: stderr.clone(),
+                response_code: Some(i32::from(status != "Success")),
+            });
+        }
         let (status, details) = g
             .node_status
             .get(instance_id)

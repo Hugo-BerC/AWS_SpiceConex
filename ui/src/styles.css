@@ -2677,3 +2677,84 @@ td.wrap,
   flex: none;
   max-height: 32rem;
 }
+
+/* Drill-down areas: one level at a time, a header with Back, Refresh and the breadcrumb, and one
+   scroll container per level. */
+.drill-view {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.drill-head {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  padding-bottom: var(--sp-2);
+  margin-bottom: var(--sp-2);
+  border-bottom: 1px solid var(--border);
+}
+.drill-crumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.drill-crumbs li + li::before {
+  content: '\203A';
+  margin-right: var(--sp-1);
+  color: var(--muted);
+}
+.drill-crumbs [aria-current='page'] {
+  font-weight: 600;
+}
+.drill-level {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  outline: none;
+}
+.drill-level[hidden] {
+  display: none;
+}
+.drill-level .table-wrap {
+  flex: none;
+  overflow: visible;
+}
+.drill-level .inv-detail {
+  width: 100%;
+  overflow: visible;
+}
+/* Commands tabs: the wrappers add no box of their own. */
+.commands-tab:not([hidden]) {
+  display: contents;
+}
+.history-filters {
+  align-items: flex-end;
+}
+.history-detail pre,
+.history-output pre {
+  max-height: none;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.patch-summary {
+  display: grid;
+  grid-template-columns: max-content max-content;
+  gap: var(--sp-1) var(--sp-3);
+}
+.patch-summary dd {
+  margin: 0;
+  font-weight: 600;
+}
+.throttled-note {
+  margin: var(--sp-2) 0;
+}

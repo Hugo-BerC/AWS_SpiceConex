@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
+import { clearDocumentCache } from './components/automation/documentCache';
 
 // The backend is never reached in component tests: `invoke` and `listen` are mocks, and the
 // tests push events through `emitBackendEvent` (src/test-utils.ts).
@@ -44,6 +45,7 @@ vi.mock('@xterm/addon-fit', () => ({
 
 afterEach(() => {
   cleanup();
+  clearDocumentCache();
   registry.clear();
   window.localStorage.clear();
 });

@@ -7,6 +7,7 @@ import type { EcsServiceListDto } from '../generated/EcsServiceListDto';
 import type { EcsTaskListDto } from '../generated/EcsTaskListDto';
 import type { EksClusterDto } from '../generated/EksClusterDto';
 import type { EksClusterListDto } from '../generated/EksClusterListDto';
+import { DrillView, useDrillPath, useDrillRefresh, type Crumb } from './DrillView';
 import { WithMetrics } from './MetricsPanel';
 import type { EksDetailDto } from '../generated/EksDetailDto';
 
@@ -98,6 +99,7 @@ function ServiceDetail({
   onEcsTasks: Props['onEcsTasks'];
 }) {
   const tasks = useLoad(() => onEcsTasks(cluster, service.name), `${cluster}/${service.name}`);
+  useDrillRefresh(tasks.reload);
   const t = tasks.data;
   return (
     <section className="disks-panel" aria-label={`Details of ${service.name}`}>
@@ -232,17 +234,17 @@ function ServiceDetail({
 function Services({
   cluster,
   onEcsServices,
-  onEcsTasks,
+  onSelect,
 }: {
   cluster: string;
   onEcsServices: Props['onEcsServices'];
-  onEcsTasks: Props['onEcsTasks'];
+  onSelect: (s: EcsServiceDto) => void;
 }) {
   const list = useLoad(() => onEcsServices(cluster), cluster);
+  useDrillRefresh(list.reload);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
   const [problemsOnly, setProblemsOnly] = useState(false);
-  const [selected, setSelected] = useState<string | null>(null);
   const items = useMemo(() => list.data?.items ?? [], [list.data]);
   const statuses = useMemo(() => [...new Set(items.map((s) => s.status))].sort(), [items]);
   const rows = useMemo(() => {
@@ -255,7 +257,6 @@ function Services({
           [s.name, s.launch, s.task_definition ?? ''].join(' ').toLowerCase().includes(q)),
     );
   }, [items, query, status, problemsOnly]);
-  const chosen = items.find((s) => s.name === selected) ?? null;
   return (
     <section aria-label={`Services of ${cluster}`}>
       <h3>Services of {cluster}</h3>
@@ -283,9 +284,6 @@ function Services({
           />
           Problems only
         </label>
-        <button type="button" onClick={list.reload}>
-          Refresh
-        </button>
       </div>
       <Notice error={list.error} denied={list.data?.denied} />
       {list.data === null && list.error === null && <p>Loading services...</p>}
@@ -307,13 +305,9 @@ function Services({
             </thead>
             <tbody>
               {rows.map((s) => (
-                <tr
-                  key={s.name}
-                  aria-selected={selected === s.name}
-                  className={s.problems.length > 0 ? 'problem' : undefined}
-                >
+                <tr key={s.name} className={s.problems.length > 0 ? 'problem' : undefined}>
                   <td>
-                    <button type="button" onClick={() => setSelected(s.name)}>
+                    <button type="button" onClick={() => onSelect(s)}>
                       {s.name}
                     </button>
                   </td>
@@ -330,24 +324,15 @@ function Services({
           </table>
         </div>
       )}
-      {chosen !== null && (
-        <WithMetrics
-          key={`${cluster}/${chosen.name}`}
-          name={chosen.name}
-          target={{ kind: 'ecs_service', id: cluster, id2: chosen.name, region: null }}
-        >
-          <ServiceDetail cluster={cluster} service={chosen} onEcsTasks={onEcsTasks} />
-        </WithMetrics>
-      )}
     </section>
   );
 }
 
-function Ecs({ props }: { props: Props }) {
+function EcsClusters({ props, onSelect }: { props: Props; onSelect: (name: string) => void }) {
   const list = useLoad(props.onEcsClusters, 'ecs');
+  useDrillRefresh(list.reload);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
-  const [selected, setSelected] = useState<string | null>(null);
   const items = useMemo(() => list.data?.items ?? [], [list.data]);
   const statuses = useMemo(() => [...new Set(items.map((c) => c.status))].sort(), [items]);
   const rows = useMemo(() => {
@@ -377,9 +362,6 @@ function Ecs({ props }: { props: Props }) {
             ))}
           </select>
         </label>
-        <button type="button" onClick={list.reload}>
-          Refresh
-        </button>
       </div>
       <Notice error={list.error} denied={list.data?.denied} />
       {list.data === null && list.error === null && <p>Loading ECS clusters...</p>}
@@ -402,13 +384,9 @@ function Ecs({ props }: { props: Props }) {
             </thead>
             <tbody>
               {rows.map((c) => (
-                <tr
-                  key={c.name}
-                  aria-selected={selected === c.name}
-                  className={c.status !== 'ACTIVE' ? 'problem' : undefined}
-                >
+                <tr key={c.name} className={c.status !== 'ACTIVE' ? 'problem' : undefined}>
                   <td>
-                    <button type="button" onClick={() => setSelected(c.name)}>
+                    <button type="button" onClick={() => onSelect(c.name)}>
                       {c.name}
                     </button>
                   </td>
@@ -426,15 +404,50 @@ function Ecs({ props }: { props: Props }) {
           </table>
         </div>
       )}
-      {selected !== null && (
-        <Services
-          key={selected}
-          cluster={selected}
-          onEcsServices={props.onEcsServices}
-          onEcsTasks={props.onEcsTasks}
-        />
-      )}
     </>
+  );
+}
+function Ecs({ props }: { props: Props }) {
+  const drill = useDrillPath();
+  const cluster = drill.path[0]?.key ?? null;
+  const service = (drill.path[1] as Crumb<EcsServiceDto> | undefined) ?? null;
+  return (
+    <DrillView
+      rootLabel="Clusters"
+      drill={drill}
+      levels={[
+        <EcsClusters
+          key="clusters"
+          props={props}
+          onSelect={(name) => drill.enter({ key: name, label: name })}
+        />,
+        ...(cluster === null
+          ? []
+          : [
+              <Services
+                key={`services-${cluster}`}
+                cluster={cluster}
+                onEcsServices={props.onEcsServices}
+                onSelect={(s) => drill.enter({ key: s.name, label: s.name, data: s })}
+              />,
+            ]),
+        ...(cluster === null || service?.data === undefined
+          ? []
+          : [
+              <WithMetrics
+                key={`${cluster}/${service.key}`}
+                name={service.key}
+                target={{ kind: 'ecs_service', id: cluster, id2: service.key, region: null }}
+              >
+                <ServiceDetail
+                  cluster={cluster}
+                  service={service.data}
+                  onEcsTasks={props.onEcsTasks}
+                />
+              </WithMetrics>,
+            ]),
+      ]}
+    />
   );
 }
 
@@ -446,6 +459,7 @@ function EksDetail({
   onEksDetail: Props['onEksDetail'];
 }) {
   const d = useLoad(() => onEksDetail(cluster.name), cluster.name);
+  useDrillRefresh(d.reload);
   const data = d.data;
   return (
     <section className="disks-panel" aria-label={`Details of ${cluster.name}`}>
@@ -587,12 +601,12 @@ function EksDetail({
   );
 }
 
-function Eks({ props }: { props: Props }) {
+function EksClusters({ props, onSelect }: { props: Props; onSelect: (c: EksClusterDto) => void }) {
   const list = useLoad(props.onEksClusters, 'eks');
+  useDrillRefresh(list.reload);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
   const [problemsOnly, setProblemsOnly] = useState(false);
-  const [selected, setSelected] = useState<string | null>(null);
   const items = useMemo(() => list.data?.items ?? [], [list.data]);
   const statuses = useMemo(() => [...new Set(items.map((c) => c.status))].sort(), [items]);
   const rows = useMemo(() => {
@@ -604,7 +618,6 @@ function Eks({ props }: { props: Props }) {
         (q === '' || [c.name, c.version ?? '', ...c.tags].join(' ').toLowerCase().includes(q)),
     );
   }, [items, query, status, problemsOnly]);
-  const chosen = items.find((c) => c.name === selected) ?? null;
   return (
     <>
       <div className="toolbar">
@@ -631,9 +644,6 @@ function Eks({ props }: { props: Props }) {
           />
           Problems only
         </label>
-        <button type="button" onClick={list.reload}>
-          Refresh
-        </button>
       </div>
       <Notice error={list.error} denied={list.data?.denied} />
       {list.data === null && list.error === null && <p>Loading EKS clusters...</p>}
@@ -657,13 +667,12 @@ function Eks({ props }: { props: Props }) {
               {rows.map((c) => (
                 <tr
                   key={c.name}
-                  aria-selected={selected === c.name}
                   className={
                     c.status !== 'ACTIVE' || c.health_issues.length > 0 ? 'problem' : undefined
                   }
                 >
                   <td>
-                    <button type="button" onClick={() => setSelected(c.name)}>
+                    <button type="button" onClick={() => onSelect(c)}>
                       {c.name}
                     </button>
                   </td>
@@ -680,10 +689,27 @@ function Eks({ props }: { props: Props }) {
           </table>
         </div>
       )}
-      {chosen !== null && (
-        <EksDetail key={chosen.name} cluster={chosen} onEksDetail={props.onEksDetail} />
-      )}
     </>
+  );
+}
+function Eks({ props }: { props: Props }) {
+  const drill = useDrillPath();
+  const chosen = (drill.path[0] as Crumb<EksClusterDto> | undefined) ?? null;
+  return (
+    <DrillView
+      rootLabel="Clusters"
+      drill={drill}
+      levels={[
+        <EksClusters
+          key="clusters"
+          props={props}
+          onSelect={(c) => drill.enter({ key: c.name, label: c.name, data: c })}
+        />,
+        ...(chosen?.data === undefined
+          ? []
+          : [<EksDetail key={chosen.key} cluster={chosen.data} onEksDetail={props.onEksDetail} />]),
+      ]}
+    />
   );
 }
 

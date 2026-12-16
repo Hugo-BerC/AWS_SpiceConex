@@ -1040,6 +1040,7 @@ fn found(comment: &str) -> CommandInfo {
         completed_count: 0,
         error_count: 0,
         delivery_timed_out_count: 0,
+        ..CommandInfo::default()
     }
 }
 
@@ -1929,4 +1930,136 @@ async fn a_document_plan_is_refused_in_a_read_only_context_and_for_other_documen
         .plan_document(&doc_input("a b", &[0], &[]))
         .await
         .is_err());
+}
+
+// ---------------------------------------------------------------- history and document list
+fn history_run(
+    n: u32,
+    doc: &str,
+    comment: &str,
+    status: &str,
+    ago: i64,
+) -> crate::fakes::HistoryRun {
+    crate::fakes::HistoryRun {
+        info: CommandInfo {
+            command_id: format!("5a0c0de0-0000-4000-8000-{n:012}"),
+            status: status.to_owned(),
+            status_details: status.to_owned(),
+            comment: comment.to_owned(),
+            target_count: 1,
+            document_name: doc.to_owned(),
+            requested_at: Some(
+                OffsetDateTime::UNIX_EPOCH + Duration::days(1) - Duration::minutes(ago),
+            ),
+            ..CommandInfo::default()
+        },
+        nodes: vec![(
+            id(1),
+            status.to_owned(),
+            status.to_owned(),
+            format!(
+                "InstalledCount: 7\nMissingCount: 1\nFailedCount: 0\naws_secret_access_key = {CANARY_SECRET_KEY}\nid {CANARY_ACCESS_KEY_ID}\n"
+            ),
+            String::new(),
+        )],
+    }
+}
+#[tokio::test]
+async fn history_lists_newest_first_filters_and_redacts_output() {
+    use super::remote_exec::HistoryFilter;
+    let r = ready_on().await;
+    r.aws.set_history(vec![
+        history_run(1, "AWS-RunShellScript", "someone else", "Success", 50),
+        history_run(
+            2,
+            "AWS-RunPatchBaseline",
+            "spiceconex:ab12cd34",
+            "Failed",
+            5,
+        ),
+    ]);
+    let all = r
+        .svc
+        .list_command_history(&HistoryFilter::default())
+        .await
+        .unwrap();
+    assert_eq!(all.items.len(), 2);
+    assert_eq!(all.items[0].document_name, "AWS-RunPatchBaseline");
+    assert_eq!(all.items[0].preset, "patch");
+    assert_eq!(all.items[0].origin, "spiceconex");
+    assert_eq!(all.items[1].origin, "other");
+    let mine = r
+        .svc
+        .list_command_history(&HistoryFilter {
+            spiceconex_only: true,
+            ..HistoryFilter::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!((mine.items.len(), mine.hidden), (1, 1));
+    let failed = r
+        .svc
+        .list_command_history(&HistoryFilter {
+            status: Some("Failed".to_owned()),
+            ..HistoryFilter::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(failed.items.len(), 1);
+    assert!(r
+        .svc
+        .list_command_history(&HistoryFilter {
+            status: Some("Bogus".to_owned()),
+            ..HistoryFilter::default()
+        })
+        .await
+        .is_err());
+    let cid = all.items[0].command_id.clone();
+    let d = r.svc.get_command_history(&cid).await.unwrap();
+    assert_eq!(d.nodes.len(), 1);
+    let out = r
+        .svc
+        .get_command_history_output(&cid, &id(1))
+        .await
+        .unwrap();
+    assert_eq!(out.patch.as_ref().and_then(|p| p.installed), Some(7));
+    assert!(!out.stdout.contains(CANARY_SECRET_KEY));
+    assert!(!out.stdout.contains(CANARY_ACCESS_KEY_ID));
+    assert!(r.svc.get_command_history("not-an-id").await.is_err());
+}
+#[tokio::test]
+async fn document_list_is_one_call_per_page_and_survives_throttling_with_retry() {
+    let r = ready_on().await;
+    r.aws.use_demo_automation();
+    r.aws.use_many_command_docs(5_000);
+    r.aws.set_document_throttle(7);
+    let mut token: Option<String> = None;
+    let (mut docs, mut throttled, mut pages) = (0usize, 0usize, 0usize);
+    loop {
+        match r
+            .svc
+            .list_command_documents("amazon", "", token.as_deref())
+            .await
+        {
+            Ok(p) => {
+                pages += 1;
+                docs += p.items.len();
+                token = p.next_token;
+                if token.is_none() {
+                    break;
+                }
+            }
+            Err(e) => {
+                assert_eq!(e.kind, ErrorKind::Throttled);
+                throttled += 1;
+            }
+        }
+        assert!(pages + throttled < 400, "no endless loop");
+    }
+    assert_eq!(docs, 5_000);
+    assert_eq!(pages, 100);
+    assert!(throttled >= 10);
+    let (list_calls, describe_calls) = r.aws.document_calls();
+    assert_eq!(list_calls, pages + throttled, "one ListDocuments per call");
+    assert_eq!(describe_calls, 0, "listing never describes a document");
 }

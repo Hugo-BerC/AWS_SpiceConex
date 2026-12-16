@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { DrillView, useDrillPath, useDrillRefresh } from './DrillView';
 import { toAppError } from '../api';
 import type { ContextDto } from '../generated/ContextDto';
 import type { StorageDetailDto } from '../generated/StorageDetailDto';
@@ -37,6 +38,12 @@ function Row({ label, value }: { label: string; value: string | number | null | 
 function Detail({ fs, onDetail }: { fs: StorageFsDto; onDetail: Props['onDetail'] }) {
   const [detail, setDetail] = useState<StorageDetailDto | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [again, setAgain] = useState(0);
+  useDrillRefresh(() => {
+    setDetail(null);
+    setError(null);
+    setAgain((n) => n + 1);
+  });
   useEffect(() => {
     let alive = true;
     onDetail(fs.service, fs.id, fs.fs_type).then(
@@ -50,7 +57,7 @@ function Detail({ fs, onDetail }: { fs: StorageFsDto; onDetail: Props['onDetail'
     return () => {
       alive = false;
     };
-  }, [fs.service, fs.id, fs.fs_type, onDetail]);
+  }, [fs.service, fs.id, fs.fs_type, onDetail, again]);
   const copy = (text: string) => void navigator.clipboard?.writeText(text);
   return (
     <section className="disks-panel" aria-label={`Details of ${fs.id}`}>
@@ -143,7 +150,7 @@ export function Storage({
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [fsType, setFsType] = useState('');
-  const [selected, setSelected] = useState<string | null>(null);
+  const drill = useDrillPath();
   const [tick, setTick] = useState(0);
   useEffect(() => {
     if (context === null) return;
@@ -181,7 +188,7 @@ export function Storage({
             .includes(q)),
     );
   }, [data, query, service, fsType]);
-  const chosen = data?.items.find((f) => f.id === selected) ?? null;
+  const chosen = data?.items.find((f) => f.id === drill.path[0]?.key) ?? null;
 
   if (context === null) {
     return (
@@ -198,87 +205,98 @@ export function Storage({
       <div className="screen-head">
         <h2>{service}</h2>
       </div>
-      <div className="toolbar">
-        <label>
-          Search
-          <input value={query} onChange={(e) => setQuery(e.target.value)} />
-        </label>
-        <label>
-          Type
-          <select value={fsType} onChange={(e) => setFsType(e.target.value)}>
-            <option value="">All types</option>
-            {types.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button type="button" onClick={load}>
-          Refresh
-        </button>
-      </div>
-      {error !== null && <p role="alert">{error}</p>}
-      {data?.efs_denied != null && <p role="alert">{data.efs_denied}</p>}
-      {data?.fsx_denied != null && <p role="alert">{data.fsx_denied}</p>}
-      {data === null && error === null && <p>Loading file systems...</p>}
-      {data !== null && rows.length === 0 && <p className="empty">No file systems found.</p>}
-      {rows.length > 0 && (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">ID</th>
-                <th scope="col">Name</th>
-                <th scope="col">Service</th>
-                <th scope="col">Type</th>
-                <th scope="col">Lifecycle</th>
-                <th scope="col">Size</th>
-                <th scope="col">Throughput</th>
-                <th scope="col">Encrypted</th>
-                <th scope="col">Created</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((f) => (
-                <tr key={`${f.service}-${f.id}`} aria-selected={selected === f.id}>
-                  <td className="id">
-                    <button type="button" onClick={() => setSelected(f.id)}>
-                      {f.id}
-                    </button>
-                  </td>
-                  <td>{f.name ?? ''}</td>
-                  <td>{f.service}</td>
-                  <td>{f.fs_type}</td>
-                  <td>{f.lifecycle}</td>
-                  <td>{size(f)}</td>
-                  <td>
-                    {f.throughput_capacity_mibps !== null
-                      ? `${f.throughput_capacity_mibps} MiB/s`
-                      : (f.throughput_mode ?? '')}
-                  </td>
-                  <td>{yn(f.encrypted)}</td>
-                  <td>{f.created ?? ''}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {chosen !== null && (
-        <WithMetrics
-          key={chosen.id}
-          name={chosen.id}
-          target={{
-            kind: chosen.service === 'FSx' ? 'fsx' : 'efs',
-            id: chosen.id,
-            id2: null,
-            region: context.region,
-          }}
-        >
-          <Detail fs={chosen} onDetail={onDetail} />
-        </WithMetrics>
-      )}
+      <DrillView
+        rootLabel={service}
+        drill={drill}
+        onRefresh={load}
+        levels={[
+          <>
+            <div className="toolbar">
+              <label>
+                Search
+                <input value={query} onChange={(e) => setQuery(e.target.value)} />
+              </label>
+              <label>
+                Type
+                <select value={fsType} onChange={(e) => setFsType(e.target.value)}>
+                  <option value="">All types</option>
+                  {types.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            {error !== null && <p role="alert">{error}</p>}
+            {data?.efs_denied != null && <p role="alert">{data.efs_denied}</p>}
+            {data?.fsx_denied != null && <p role="alert">{data.fsx_denied}</p>}
+            {data === null && error === null && <p>Loading file systems...</p>}
+            {data !== null && rows.length === 0 && <p className="empty">No file systems found.</p>}
+            {rows.length > 0 && (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">ID</th>
+                      <th scope="col">Name</th>
+                      <th scope="col">Service</th>
+                      <th scope="col">Type</th>
+                      <th scope="col">Lifecycle</th>
+                      <th scope="col">Size</th>
+                      <th scope="col">Throughput</th>
+                      <th scope="col">Encrypted</th>
+                      <th scope="col">Created</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((f) => (
+                      <tr key={`${f.service}-${f.id}`}>
+                        <td className="id">
+                          <button
+                            type="button"
+                            onClick={() => drill.enter({ key: f.id, label: f.id })}
+                          >
+                            {f.id}
+                          </button>
+                        </td>
+                        <td>{f.name ?? ''}</td>
+                        <td>{f.service}</td>
+                        <td>{f.fs_type}</td>
+                        <td>{f.lifecycle}</td>
+                        <td>{size(f)}</td>
+                        <td>
+                          {f.throughput_capacity_mibps !== null
+                            ? `${f.throughput_capacity_mibps} MiB/s`
+                            : (f.throughput_mode ?? '')}
+                        </td>
+                        <td>{yn(f.encrypted)}</td>
+                        <td>{f.created ?? ''}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>,
+          ...(chosen === null
+            ? []
+            : [
+                <WithMetrics
+                  key={chosen.id}
+                  name={chosen.id}
+                  target={{
+                    kind: chosen.service === 'FSx' ? 'fsx' : 'efs',
+                    id: chosen.id,
+                    id2: null,
+                    region: context.region,
+                  }}
+                >
+                  <Detail fs={chosen} onDetail={onDetail} />
+                </WithMetrics>,
+              ]),
+        ]}
+      />
     </section>
   );
 }

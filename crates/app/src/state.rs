@@ -29,6 +29,7 @@ use crate::exec_dto::{
     CommandRunDto, DocumentPlanRequest, ExecModeDto, OutputDto, PatchPlanRequest, PlanDto,
     PlanRequest,
 };
+use crate::history_dto::{HistoryDetailDto, HistoryOutputDto, HistoryPageDto, HistoryRequest};
 use crate::instance_dto::{DashboardPreviewDto, InstanceDetailDto, RecommendationsDto};
 use crate::inventory_dto::{
     InventoryAggregatorListDto, InventoryCountListDto, InventoryItemDto, InventoryListingDto,
@@ -474,6 +475,19 @@ impl AppState {
         each!(self, a => a.get_connectivity_result(run_id, node_id).await)
     }
 
+    pub async fn list_command_history(&self, req: HistoryRequest) -> ApiResult<HistoryPageDto> {
+        each!(self, a => a.list_command_history(req).await)
+    }
+    pub async fn get_command_history(&self, command_id: &str) -> ApiResult<HistoryDetailDto> {
+        each!(self, a => a.get_command_history(command_id).await)
+    }
+    pub async fn get_command_history_output(
+        &self,
+        command_id: &str,
+        node_id: &str,
+    ) -> ApiResult<HistoryOutputDto> {
+        each!(self, a => a.get_command_history_output(command_id, node_id).await)
+    }
     pub async fn automation_list_documents(
         &self,
         owner: &str,

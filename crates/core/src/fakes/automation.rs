@@ -82,7 +82,22 @@ pub(super) struct AutomationState {
     pub started: Vec<StartAutomationRequest>,
     pub stopped: Vec<String>,
     pub page_size: usize,
+    /// Every Nth `ListDocuments` call (Command or Automation) answers `Throttled`. 0 is never.
+    pub throttle_every: usize,
+    /// Calls to `list_docs` and `list_command_docs`.
+    pub list_calls: std::cell::Cell<usize>,
+    /// Calls to `describe_command` and `describe`.
+    pub describe_calls: std::cell::Cell<usize>,
     counter: u32,
+}
+impl AutomationState {
+    /// Counts one list call and says whether the fake throttles it.
+    fn throttled(&self) -> Option<AppError> {
+        let n = self.list_calls.get() + 1;
+        self.list_calls.set(n);
+        (self.throttle_every > 0 && n.is_multiple_of(self.throttle_every))
+            .then(|| AppError::throttled("ThrottlingException"))
+    }
 }
 
 impl Default for AutomationState {
@@ -96,6 +111,9 @@ impl Default for AutomationState {
             started: Vec::new(),
             stopped: Vec::new(),
             page_size: 50,
+            throttle_every: 0,
+            list_calls: std::cell::Cell::new(0),
+            describe_calls: std::cell::Cell::new(0),
             counter: 0,
         }
     }
@@ -405,7 +423,7 @@ impl AutomationState {
         owner: DocOwner,
         token: Option<&str>,
     ) -> Result<AutomationDocsPage, AppError> {
-        if let Some(e) = self.fail("ssm:ListDocuments") {
+        if let Some(e) = self.fail("ssm:ListDocuments").or_else(|| self.throttled()) {
             return Err(e);
         }
         let all: Vec<&FakeDoc> = self
@@ -442,7 +460,7 @@ impl AutomationState {
         owner: DocOwner,
         token: Option<&str>,
     ) -> Result<AutomationDocsPage, AppError> {
-        if let Some(e) = self.fail("ssm:ListDocuments") {
+        if let Some(e) = self.fail("ssm:ListDocuments").or_else(|| self.throttled()) {
             return Err(e);
         }
         let all: Vec<&FakeCommandDoc> = self
@@ -476,6 +494,7 @@ impl AutomationState {
         name: &str,
         version: &str,
     ) -> Result<AutomationDocument, AppError> {
+        self.describe_calls.set(self.describe_calls.get() + 1);
         if let Some(e) = self.fail("ssm:DescribeDocument") {
             return Err(e);
         }

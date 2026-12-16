@@ -211,7 +211,8 @@ impl SdkAws {
         owner: DocOwner,
         next_token: Option<&str>,
     ) -> Result<AutomationDocsPage, AppError> {
-        let client = aws_sdk_ssm::Client::new(&self.sdk_config(scope));
+        let client = aws_sdk_ssm::Client::new(&self.sdk_config_throttle_aware(scope));
+        let started = std::time::Instant::now();
         let mut req = client
             .list_documents()
             .filters(
@@ -253,6 +254,15 @@ impl SdkAws {
             );
             map_automation_error("ssm:ListDocuments", &e)
         })?;
+        core::applog::debug(
+            "automation",
+            &format!(
+                "ListDocuments ok: items={} more={} ms={}",
+                out.document_identifiers().len(),
+                out.next_token().is_some(),
+                started.elapsed().as_millis()
+            ),
+        );
         Ok(AutomationDocsPage {
             items: out
                 .document_identifiers()
@@ -280,7 +290,7 @@ impl SdkAws {
     ) -> Result<AutomationDocument, AppError> {
         validate_document_name(name)?;
         validate_version_choice(version)?;
-        let client = aws_sdk_ssm::Client::new(&self.sdk_config(scope));
+        let client = aws_sdk_ssm::Client::new(&self.sdk_config_throttle_aware(scope));
         let out = client
             .describe_document()
             .name(name)

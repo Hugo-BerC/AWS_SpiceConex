@@ -238,3 +238,20 @@ fn executions_steps_and_stop_are_read_and_sent_as_designed() {
     assert!(run(aws.stop_automation_execution(&scope, "bad")).is_err());
     assert_eq!(AUTOMATION_ACTIONS.len(), 8);
 }
+#[test]
+fn list_documents_retries_throttling_up_to_five_attempts() {
+    let throttled = r#"{"__type":"ThrottlingException","message":"Rate exceeded"}"#;
+    let page = r#"{"DocumentIdentifiers":[{"Name":"AWS-RunPatchBaseline","Owner":"Amazon","DocumentVersion":"1"}]}"#;
+    let mut events: Vec<ReplayEvent> = (0..4).map(|_| event(400, throttled)).collect();
+    events.push(event(200, page));
+    let (aws, replay) = adapter(events);
+    scope!(c, r, scope);
+    let p = run(aws.list_command_documents(&scope, DocOwner::Amazon, None)).unwrap();
+    assert_eq!(p.items[0].name, "AWS-RunPatchBaseline");
+    assert_eq!(replay.actual_requests().count(), 5);
+    let events: Vec<ReplayEvent> = (0..6).map(|_| event(400, throttled)).collect();
+    let (aws, replay) = adapter(events);
+    let e = run(aws.list_command_documents(&scope, DocOwner::Amazon, None)).unwrap_err();
+    assert_eq!(e.kind, ErrorKind::Throttled);
+    assert_eq!(replay.actual_requests().count(), 5, "at most five attempts");
+}
