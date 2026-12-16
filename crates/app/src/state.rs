@@ -23,6 +23,7 @@ use crate::dns_dto::{DnsRegionalDto, DnsZoneDetailDto, DnsZoneListDto};
 use crate::dto::{
     AuditVerifyDto, ContextDto, DiagnosisDto, DiagnosticsDto, FavouriteDto, FleetDto, LogDto,
     OpenResultDto, PreflightDto, ProfileListDto, RunDto, SettingsDto, SettingsInput, TunnelRequest,
+    TunnelTestDto,
 };
 use crate::edge_dto::{CertificateDto, CertificateListDto, DistributionListDto};
 use crate::exec_dto::{
@@ -401,6 +402,9 @@ impl AppState {
     }
     pub async fn set_settings(&self, input: SettingsInput) -> ApiResult<SettingsDto> {
         each!(self, a => a.set_settings(input).await)
+    }
+    pub async fn test_tunnel(&self, run_id: &str, http: bool) -> ApiResult<TunnelTestDto> {
+        each!(self, a => a.test_tunnel(run_id, http).await)
     }
     pub async fn verify_audit(&self) -> ApiResult<AuditVerifyDto> {
         each!(self, a => a.verify_audit().await)

@@ -22,6 +22,7 @@ use crate::dto::{
     base64, AppErrorDto, AuditVerifyDto, ConfirmationPromptDto, ConfirmationRequiredDto,
     ContextDto, DiagnosisDto, DiagnosticsDto, FavouriteDto, FleetDto, OpenResultDto, PreflightDto,
     ProfileListDto, RunDto, SettingsDto, SettingsInput, TerminalDataEvent, TunnelRequest,
+    TunnelTestDto,
 };
 use crate::edge_dto::{CertificateDto, CertificateListDto, DistributionListDto};
 use crate::exec_dto::{
@@ -834,6 +835,23 @@ where
         }
     }
 
+    /// Connect to the local end of a Ready tunnel. Never starts or changes anything.
+    pub async fn test_tunnel(&self, run_id: &str, http: bool) -> ApiResult<TunnelTestDto> {
+        let Target::Tunnel(id) = parse_run(run_id)? else {
+            return Err(bad("Only tunnels can be tested"));
+        };
+        let port = self
+            .rt
+            .tunnels
+            .list()
+            .into_iter()
+            .find(|v| v.record.run_id == id)
+            .map(|v| v.record.local_port)
+            .ok_or_else(|| bad("Unknown run"))?;
+        tokio::task::spawn_blocking(move || crate::tunnel_test::test_local(port, http))
+            .await
+            .map_err(|_| bad("The test did not finish"))
+    }
     pub async fn stop_all(&self) -> ApiResult<()> {
         let sessions = self.rt.sessions.stop_all().await;
         let tunnels = self.rt.tunnels.stop_all().await;

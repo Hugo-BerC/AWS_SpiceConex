@@ -4,7 +4,17 @@ import type { FleetDto } from '../generated/FleetDto';
 import type { RunDto } from '../generated/RunDto';
 import type { TunnelRequest } from '../generated/TunnelRequest';
 import { runState, StateChip } from './StateChip';
-import { mstscCommand, rdpAddress, RDP_PORT, sshCommand, SSH_PORT } from './tunnelCommands';
+import { api } from '../api';
+import type { TunnelTestDto } from '../generated/TunnelTestDto';
+import {
+  curlCommand,
+  mstscCommand,
+  ncCommand,
+  rdpAddress,
+  RDP_PORT,
+  sshCommand,
+  SSH_PORT,
+} from './tunnelCommands';
 
 interface Props {
   /** Remote host and port from the Databases screen. The user still picks the node. */
@@ -18,6 +28,8 @@ interface Props {
   onStop: (runId: string) => void;
   onSaveFavourite: (name: string, r: TunnelRequest) => void;
   onDeleteFavourite: (name: string) => void;
+  /** Test hook. The default calls the backend. */
+  testTunnel?: (runId: string, http: boolean) => Promise<TunnelTestDto>;
 }
 
 function CopyText({ label, text }: { label: string; text: string }) {
@@ -32,16 +44,66 @@ function CopyText({ label, text }: { label: string; text: string }) {
 }
 
 /** Ready-made client text for a Ready node-port tunnel on 22 or 3389. Display and copy only. */
+function TestBox({
+  run,
+  test,
+}: {
+  run: RunDto;
+  test: (runId: string, http: boolean) => Promise<TunnelTestDto>;
+}) {
+  const [result, setResult] = useState<TunnelTestDto | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const go = (http: boolean) => {
+    setBusy(true);
+    setError(null);
+    test(run.run_id, http)
+      .then(setResult, () => setError('The test could not run'))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <div className="tunnel-test">
+      <button type="button" disabled={busy} onClick={() => go(false)}>
+        Test connection
+      </button>{' '}
+      <button type="button" disabled={busy} onClick={() => go(true)}>
+        Test HTTP
+      </button>
+      {error !== null && <p role="alert">{error}</p>}
+      {result !== null && (
+        <p role="status">
+          {result.ok ? 'OK' : 'Failed'} {result.address} in {result.millis} ms.{' '}
+          {result.http_status !== null && <code className="mono">{result.http_status} </code>}
+          {result.message}
+        </p>
+      )}
+    </div>
+  );
+}
 function ClientHelp({
   run,
   user,
   setUser,
+  test,
 }: {
   run: RunDto;
   user: string;
   setUser: (u: string) => void;
+  test: (runId: string, http: boolean) => Promise<TunnelTestDto>;
 }) {
-  if (run.state !== 'Ready' || run.local_port === null || run.remote_host !== null) return null;
+  if (run.state !== 'Ready' || run.local_port === null) return null;
+  const generic = (
+    <>
+      <TestBox run={run} test={test} />
+      <CopyText label="nc test" text={ncCommand(run.local_port)} />
+      <CopyText label="curl test" text={curlCommand(run.local_port)} />
+      <p className="hint">
+        Use host localhost and port as separate arguments for nc (nc localhost {run.local_port}).
+        Connection refused means nothing listens on the remote port of the node.
+      </p>
+    </>
+  );
+  if (run.remote_host !== null) return generic;
   if (run.remote_port === SSH_PORT) {
     const cmd = sshCommand(run.local_port, user);
     return (
@@ -55,6 +117,7 @@ function ClientHelp({
         ) : (
           <p role="note">Type a user name (letters, digits, dot, dash, underscore, 1 to 32).</p>
         )}
+        {generic}
       </div>
     );
   }
@@ -63,10 +126,11 @@ function ClientHelp({
       <div>
         <CopyText label="rdp address" text={rdpAddress(run.local_port)} />
         <CopyText label="mstsc command" text={mstscCommand(run.local_port)} />
+        {generic}
       </div>
     );
   }
-  return null;
+  return generic;
 }
 
 function num(text: string): number | null {
@@ -107,15 +171,21 @@ export function Tunnels(p: Props) {
     remote_port: rPort ?? 0,
     local_port: lPort,
   });
-  const tunnels = p.runs.filter((r) => r.kind === 'tunnel');
+  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
+  const nodeLabel = (id: string) => p.fleet?.rows.find((n) => n.id === id)?.name ?? '';
+  const test = p.testTunnel ?? api.testTunnel;
+  // A stopped tunnel (Ended) leaves the table. A failed one stays until the user removes it.
+  const tunnels = p.runs.filter(
+    (r) => r.kind === 'tunnel' && r.state !== 'Ended' && !removed.has(r.run_id),
+  );
   return (
     <section aria-label="Tunnels">
       <div className="screen-head">
         <h2>Tunnels</h2>
       </div>
-      <div className="tunnels-layout">
+      <div className="tunnels-page">
         <form
-          className="card"
+          className="card tunnels-form"
           onSubmit={(e) => {
             e.preventDefault();
             if (valid && p.blockedReason === null) p.onOpen(request());
@@ -182,7 +252,7 @@ export function Tunnels(p: Props) {
             Save favourite
           </button>
         </form>
-        <div className="tunnels-side">
+        <div className="tunnels-list">
           <h3>Favourites</h3>
           {p.favourites.length === 0 && <p className="empty">No favourites saved.</p>}
           <ul className="fav-list">
@@ -207,43 +277,63 @@ export function Tunnels(p: Props) {
           </ul>
           <h3>Running tunnels</h3>
           {tunnels.length === 0 && <p className="empty">No tunnels running.</p>}
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Node</th>
-                  <th scope="col">State</th>
-                  <th scope="col">Local port</th>
-                  <th scope="col">Account</th>
-                  <th scope="col">Detail</th>
-                  <th scope="col">Stop</th>
-                </tr>
-              </thead>
-              <tbody>
-                {tunnels.map((r) => (
-                  <tr key={r.run_id}>
-                    <td className="id">{r.node_id}</td>
-                    <td>
-                      <StateChip state={runState(r.state)}>{r.state}</StateChip>
-                    </td>
-                    <td className="mono">{r.local_port}</td>
-                    <td>
-                      {r.account_id} {r.region}
-                    </td>
-                    <td>
-                      {r.detail ?? ''}
-                      <ClientHelp run={r} user={user} setUser={setUser} />
-                    </td>
-                    <td>
-                      <button type="button" onClick={() => p.onStop(r.run_id)}>
-                        Stop tunnel {r.run_id}
-                      </button>
-                    </td>
+          {tunnels.length > 0 && (
+            <div className="table-wrap">
+              <table className="tunnel-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Node</th>
+                    <th scope="col">State</th>
+                    <th scope="col">Local</th>
+                    <th scope="col">Remote</th>
+                    <th scope="col">Account / region</th>
+                    <th scope="col">Detail</th>
+                    <th scope="col">Actions</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {tunnels.map((r) => (
+                    <tr key={r.run_id}>
+                      <td className="wrap">
+                        <span>{nodeLabel(r.node_id)}</span>
+                        <span className="id"> {r.node_id}</span>
+                      </td>
+                      <td>
+                        <StateChip state={runState(r.state)}>{r.state}</StateChip>
+                      </td>
+                      <td className="mono">{r.local_port}</td>
+                      <td className="mono wrap">
+                        {r.remote_host !== null ? `${r.remote_host}:` : 'node:'}
+                        {r.remote_port}
+                      </td>
+                      <td className="wrap">
+                        {r.account_id} {r.region}
+                      </td>
+                      <td className="wrap">
+                        {r.detail ?? ''}
+                        <ClientHelp run={r} user={user} setUser={setUser} test={test} />
+                      </td>
+                      <td className="wrap">
+                        {r.state.startsWith('Failed') ? (
+                          <button
+                            type="button"
+                            aria-label={`Remove tunnel ${r.run_id}`}
+                            onClick={() => setRemoved((s) => new Set([...s, r.run_id]))}
+                          >
+                            ✕
+                          </button>
+                        ) : (
+                          <button type="button" onClick={() => p.onStop(r.run_id)}>
+                            Stop tunnel {r.run_id}
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </div>
     </section>

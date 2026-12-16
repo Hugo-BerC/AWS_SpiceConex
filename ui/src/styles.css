@@ -2758,3 +2758,44 @@ td.wrap,
 .throttled-note {
   margin: var(--sp-2) 0;
 }
+
+/* Tunnels page: form on top, table on the full width, wrapped cells, no horizontal clipping. */
+.tunnels-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+.tunnels-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--sp-3);
+  align-items: end;
+}
+.tunnels-form hr {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+.tunnels-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.tunnels-list .table-wrap {
+  flex: none;
+  overflow-x: visible;
+}
+.tunnel-table {
+  width: 100%;
+  table-layout: auto;
+}
+.tunnel-table td,
+.tunnel-table th {
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+.tunnel-test p,
+.tunnels-list .hint {
+  margin: var(--sp-1) 0;
+  overflow-wrap: anywhere;
+}

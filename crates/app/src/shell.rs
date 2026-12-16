@@ -57,6 +57,7 @@ pub fn run(state: AppState) -> Result<(), tauri::Error> {
             commands::confirm,
             commands::stop,
             commands::stop_all,
+            commands::test_tunnel,
             commands::terminal_input,
             commands::terminal_resize,
             commands::list_favourites,

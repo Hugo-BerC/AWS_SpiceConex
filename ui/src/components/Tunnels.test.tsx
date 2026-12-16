@@ -79,3 +79,43 @@ describe('Tunnels presets', () => {
     expect(screen.queryByText(/mstsc/)).toBeNull();
   });
 });
+
+describe('Tunnels running table', () => {
+  it('hides an Ended tunnel and lets the user remove a Failed one', async () => {
+    render(
+      <Tunnels
+        {...base}
+        runs={[
+          run({ run_id: 't-run-1', state: 'Ended' }),
+          run({ run_id: 't-run-2', state: 'Failed(Launch)', detail: 'boom' }),
+        ]}
+      />,
+    );
+    expect(screen.queryByText('Stop tunnel t-run-1')).toBeNull();
+    expect(screen.getByText('boom')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Remove tunnel t-run-2' }));
+    expect(screen.queryByText('boom')).toBeNull();
+  });
+  it('tests the connection and shows nc and curl text with the hint', async () => {
+    const testTunnel = vi.fn().mockResolvedValue({
+      ok: true,
+      millis: 3,
+      address: '127.0.0.1:8081',
+      http_status: null,
+      message: 'TCP connect succeeded.',
+    });
+    render(
+      <Tunnels
+        {...base}
+        testTunnel={testTunnel}
+        runs={[run({ local_port: 8081, remote_port: 8080 })]}
+      />,
+    );
+    expect(screen.getByText('nc -vz localhost 8081')).toBeInTheDocument();
+    expect(screen.getByText('curl -v http://localhost:8081/')).toBeInTheDocument();
+    expect(screen.getByText(/separate arguments for nc/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+    expect(testTunnel).toHaveBeenCalledWith('r1', false);
+    expect(await screen.findByRole('status')).toHaveTextContent('OK 127.0.0.1:8081 in 3 ms');
+  });
+});

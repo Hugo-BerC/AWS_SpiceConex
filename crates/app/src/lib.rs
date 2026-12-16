@@ -29,6 +29,7 @@ pub mod shell;
 pub mod startup;
 pub mod state;
 pub mod storage_dto;
+pub mod tunnel_test;
 fn crate_of<T>() -> &'static str {
     std::any::type_name::<T>()
         .split("::")

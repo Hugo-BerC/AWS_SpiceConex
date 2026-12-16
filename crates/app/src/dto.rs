@@ -553,6 +553,16 @@ impl From<&Favourite> for FavouriteDto {
     }
 }
 
+/// Result of a local connection test of a running tunnel.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct TunnelTestDto {
+    pub ok: bool,
+    pub millis: u32,
+    pub address: String,
+    pub http_status: Option<String>,
+    pub message: String,
+}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
 pub struct AuditVerifyDto {

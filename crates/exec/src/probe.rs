@@ -2,13 +2,16 @@
 //! check (S4 fallback).
 use core::error::{AppError, ErrorKind};
 use core::ports::PortProbe;
-use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};
 use std::time::Duration;
 const CONNECT_TIMEOUT: Duration = Duration::from_millis(500);
 #[must_use]
 pub fn probe_connect(port: u16, timeout: Duration) -> bool {
-    let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
-    TcpStream::connect_timeout(&addr, timeout).is_ok()
+    // The plugin may bind only one address family for "localhost".
+    let v4 = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+    let v6 = SocketAddr::from((Ipv6Addr::LOCALHOST, port));
+    TcpStream::connect_timeout(&v4, timeout).is_ok()
+        || TcpStream::connect_timeout(&v6, timeout).is_ok()
 }
 fn no_port(e: &std::io::Error) -> AppError {
     AppError::new(
