@@ -445,6 +445,7 @@ fn list_commands_sends_filters_page_size_and_token() {
             invoked_after: Some(when),
             document_name: Some("AWS-RunShellScript".to_owned()),
             next_token: Some("tok-1".to_owned()),
+            ..ListCommandsRequest::default()
         },
     ))
     .unwrap();
@@ -466,6 +467,40 @@ fn list_commands_sends_filters_page_size_and_token() {
     let _ = (&c, &r);
 }
 
+#[test]
+fn list_commands_history_filters_and_fields() {
+    let body = r#"{"Commands":[{"CommandId":"11111111-1111-4111-8111-111111111111","DocumentName":"AWS-RunPatchBaseline","Status":"Failed","RequestedDateTime":1720310400,"Parameters":{"Operation":["Install"]},"TargetCount":3,"CompletedCount":3,"ErrorCount":1}]}"#;
+    let (aws, replay) = adapter(vec![ok(body)]);
+    scope!(c, r, scope);
+    let when = OffsetDateTime::from_unix_timestamp(1_720_310_400).unwrap();
+    let page = run(aws.list_commands(
+        &scope,
+        &ListCommandsRequest {
+            invoked_before: Some(when),
+            status: Some("Failed".to_owned()),
+            ..ListCommandsRequest::default()
+        },
+    ))
+    .unwrap();
+    let c0 = &page.items[0];
+    assert_eq!(c0.document_name, "AWS-RunPatchBaseline");
+    assert_eq!(c0.requested_at, Some(when));
+    assert_eq!(c0.parameters["Operation"], vec!["Install".to_owned()]);
+    let v: serde_json::Value = serde_json::from_str(&bodies(&replay)[0]).unwrap();
+    let filters = v["Filters"].as_array().unwrap();
+    assert!(filters
+        .iter()
+        .any(|f| f["key"] == "InvokedBefore" && f["value"] == "2024-07-07T00:00:00Z"));
+    assert!(filters
+        .iter()
+        .any(|f| f["key"] == "Status" && f["value"] == "Failed"));
+    let bad = ListCommandsRequest {
+        status: Some("Bogus".to_owned()),
+        ..ListCommandsRequest::default()
+    };
+    assert!(run(aws.list_commands(&scope, &bad)).is_err());
+    let _ = (&c, &r);
+}
 #[test]
 fn list_commands_by_id_validates_the_id() {
     let (aws, replay) = adapter(vec![ok(r#"{"Commands":[]}"#)]);

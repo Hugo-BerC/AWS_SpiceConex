@@ -220,7 +220,7 @@ pub struct SendCommandRequest {
 }
 
 /// One command as returned by `SendCommand` or `ListCommands`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CommandInfo {
     pub command_id: String,
     pub status: String,
@@ -230,6 +230,11 @@ pub struct CommandInfo {
     pub completed_count: u32,
     pub error_count: u32,
     pub delivery_timed_out_count: u32,
+    /// Document of the command, as `ListCommands` returns it. Empty after `SendCommand`.
+    pub document_name: String,
+    pub requested_at: Option<OffsetDateTime>,
+    /// Parameters as `ListCommands` returns them (AWS masks secure values).
+    pub parameters: BTreeMap<String, Vec<String>>,
 }
 
 /// Input of `ListCommands`. The adapter sends `MaxResults` 50 and the `InvokedAfter` and
@@ -239,6 +244,9 @@ pub struct ListCommandsRequest {
     pub command_id: Option<String>,
     pub invoked_after: Option<OffsetDateTime>,
     pub document_name: Option<String>,
+    pub invoked_before: Option<OffsetDateTime>,
+    /// `Pending`, `InProgress`, `Success`, `Cancelled`, `Failed`, `TimedOut` or `Cancelling`.
+    pub status: Option<String>,
     pub next_token: Option<String>,
 }
 

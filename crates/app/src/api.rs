@@ -28,6 +28,7 @@ use crate::exec_dto::{
     CommandRunDto, DocumentPlanRequest, ExecModeDto, OutputDto, PatchPlanRequest, PlanDto,
     PlanRequest,
 };
+use crate::history_dto::{HistoryDetailDto, HistoryOutputDto, HistoryPageDto, HistoryRequest};
 use crate::instance_dto::{DashboardPreviewDto, InstanceDetailDto, RecommendationsDto};
 use crate::inventory_dto::{
     InventoryAggregatorDto, InventoryAggregatorListDto, InventoryCountListDto, InventoryItemDto,
@@ -68,7 +69,8 @@ use spice_core::ports::{
 use spice_core::services::audit::AuditRequest;
 use spice_core::services::automation::AutomationPlanInput;
 use spice_core::services::remote_exec::{
-    ConnectivityPlanInput, DocumentPlanInput, PatchPlanInput, PlanInput,
+    validate_command_id, ConnectivityPlanInput, DocumentPlanInput, HistoryFilter, PatchPlanInput,
+    PlanInput,
 };
 use spice_core::services::session::{OpenSessions, MAX_INPUT_BYTES, MAX_TERMINAL_DIMENSION};
 use spice_core::services::tunnel::OpenTunnel;
@@ -1154,6 +1156,48 @@ where
         ))
     }
 
+    /// Inspect: one page of `ListCommands` (history of Run Command, newest first). One call.
+    pub async fn list_command_history(&self, req: HistoryRequest) -> ApiResult<HistoryPageDto> {
+        let at = |s: Option<u32>| {
+            s.map(|s| time::OffsetDateTime::from_unix_timestamp(i64::from(s)))
+                .transpose()
+                .map_err(|_| AppError::validation("Invalid date"))
+        };
+        let filter = HistoryFilter {
+            document: req.document,
+            status: req.status,
+            from: at(req.from_secs)?,
+            to: at(req.to_secs)?,
+            spiceconex_only: req.spiceconex_only,
+            next_token: req.next_token,
+        };
+        Ok(HistoryPageDto::from(
+            &self.rt.remote_exec.list_command_history(&filter).await?,
+        ))
+    }
+    /// Inspect: one command with its nodes (`ListCommands` by ID, `ListCommandInvocations`).
+    pub async fn get_command_history(&self, command_id: &str) -> ApiResult<HistoryDetailDto> {
+        validate_command_id(command_id)?;
+        Ok(HistoryDetailDto::from(
+            &self.rt.remote_exec.get_command_history(command_id).await?,
+        ))
+    }
+    /// Inspect: output of one node of a past command. One `GetCommandInvocation` call.
+    pub async fn get_command_history_output(
+        &self,
+        command_id: &str,
+        node_id: &str,
+    ) -> ApiResult<HistoryOutputDto> {
+        validate_command_id(command_id)?;
+        validate_node_id(node_id)?;
+        Ok(HistoryOutputDto::from(
+            &self
+                .rt
+                .remote_exec
+                .get_command_history_output(command_id, node_id)
+                .await?,
+        ))
+    }
     /// Run a stored plan once. The plan id is the only input: there is no confirmation token and
     /// no typed text for this class (ADR-0014).
     pub async fn execute_plan(&self, plan_id: &str) -> ApiResult<CommandRunDto> {

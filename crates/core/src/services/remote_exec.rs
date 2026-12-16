@@ -13,7 +13,7 @@ use crate::domain::automation::{
     api_document_name, build_parameters, is_numeric_version as is_numeric_doc_version,
     parse_document_content, validate_document_name, validate_page_token, validate_search,
     validate_version_choice, DocListView, DocOwner, DocSummaryView, DocView, ParamSpec,
-    ParamSpecView, MAX_DOC_PAGES_PER_CALL,
+    ParamSpecView, SEARCH_PAGES_PER_CALL,
 };
 use crate::domain::connectivity::{
     parse_connectivity_output, rows_from_command, script_sha256, strip_display_controls,
@@ -43,6 +43,11 @@ use time::OffsetDateTime;
 /// Shown when "find command" finds nothing.
 pub const NOT_FOUND_TEXT: &str = "Not found, which does not prove it was not sent.";
 const CANCEL_NOT_CONFIRMED: &str = "Cancel not confirmed";
+mod history;
+pub use history::{
+    parse_patch_summary, validate_command_id, HistoryDetail, HistoryFilter, HistoryNode,
+    HistoryOutput, HistoryPage, HistoryRow, PatchSummary, HISTORY_STATUSES,
+};
 
 /// What the UI asks for. Validated here and again in the domain constructors.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1001,6 +1006,7 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> RemoteExecService<A
                         invoked_after: Some(sent_at - FIND_SKEW),
                         document_name: Some(document.clone()),
                         next_token: token.clone(),
+                        ..ListCommandsRequest::default()
                     },
                 )
                 .await;
@@ -1376,13 +1382,20 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> RemoteExecService<A
         let ctx = self.sync().await.ok_or_else(no_context)?;
         let session = self.ctx.session().await?;
         let needle = search.trim().to_lowercase();
+        let started = std::time::Instant::now();
+        let mut calls = 0u32;
         let mut items = Vec::new();
         let mut token = next_token.map(str::to_owned);
-        for _ in 0..MAX_DOC_PAGES_PER_CALL {
+        for _ in 0..if needle.is_empty() {
+            1
+        } else {
+            SEARCH_PAGES_PER_CALL
+        } {
             let page = self
                 .aws
                 .list_command_documents(&session.scope(), owner, token.as_deref())
                 .await?;
+            calls += 1;
             token = page.next_token;
             items.extend(
                 page.items
@@ -1413,10 +1426,11 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> RemoteExecService<A
         crate::applog::info(
             "commands",
             &format!(
-                "command documents listed: owner={owner:?} search_len={} matches={} more={}",
+                "command documents listed: owner={owner:?} search_len={} matches={} more={} list_calls={calls} ms={}",
                 needle.len(),
                 items.len(),
-                token.is_some()
+                token.is_some(),
+                started.elapsed().as_millis()
             ),
         );
         if !session.is_current() {
@@ -1437,10 +1451,18 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> RemoteExecService<A
         validate_version_choice(version)?;
         self.sync().await.ok_or_else(no_context)?;
         let session = self.ctx.session().await?;
+        let started = std::time::Instant::now();
         let doc = self
             .aws
             .describe_command_document(&session.scope(), name, version)
             .await?;
+        crate::applog::info(
+            "commands",
+            &format!(
+                "command document described: describe_calls=1 ms={}",
+                started.elapsed().as_millis()
+            ),
+        );
         if !session.is_current() {
             return Err(AppError::cancelled());
         }

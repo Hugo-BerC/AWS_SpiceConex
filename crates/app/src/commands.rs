@@ -26,6 +26,7 @@ use crate::exec_dto::{
     CommandRunDto, DocumentPlanRequest, ExecModeDto, OutputDto, PatchPlanRequest, PlanDto,
     PlanRequest,
 };
+use crate::history_dto::{HistoryDetailDto, HistoryOutputDto, HistoryPageDto, HistoryRequest};
 use crate::instance_dto::{DashboardPreviewDto, InstanceDetailDto, RecommendationsDto};
 use crate::inventory_dto::{
     InventoryAggregatorListDto, InventoryCountListDto, InventoryItemDto, InventoryListingDto,
@@ -332,6 +333,27 @@ pub async fn get_connectivity_result(
     state.get_connectivity_result(&run_id, &node_id).await
 }
 
+/// Inspect class: one page of `ListCommands` (Commands history).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn list_command_history(state: S<'_>, request: HistoryRequest) -> R<HistoryPageDto> {
+    state.list_command_history(request).await
+}
+/// Inspect class: one past command and its nodes.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn get_command_history(state: S<'_>, command_id: String) -> R<HistoryDetailDto> {
+    state.get_command_history(&command_id).await
+}
+/// Inspect class: output of one node of a past command (`GetCommandInvocation`).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn get_command_history_output(
+    state: S<'_>,
+    command_id: String,
+    node_id: String,
+) -> R<HistoryOutputDto> {
+    state
+        .get_command_history_output(&command_id, &node_id)
+        .await
+}
 /// Inspect class: Route 53 `ListHostedZones` (global service).
 #[tauri::command(rename_all = "snake_case")]
 pub async fn list_dns_zones(state: S<'_>) -> R<DnsZoneListDto> {

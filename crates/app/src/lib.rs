@@ -19,6 +19,7 @@ pub mod dns_dto;
 pub mod dto;
 pub mod edge_dto;
 pub mod exec_dto;
+pub mod history_dto;
 pub mod instance_dto;
 pub mod inventory_dto;
 pub mod metrics_dto;

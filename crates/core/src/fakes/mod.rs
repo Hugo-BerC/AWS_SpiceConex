@@ -19,7 +19,7 @@ pub use automation::{
     DEMO_EXEC_RUNNING, DEMO_EXEC_SUCCESS,
 };
 pub use aws::{
-    CallCounts, ExecCallCounts, ExecOp, FakeAws, CANARY_START_SESSION_TOKEN,
+    CallCounts, ExecCallCounts, ExecOp, FakeAws, HistoryRun, CANARY_START_SESSION_TOKEN,
     DIAGNOSTIC_SCENARIO_NAMES,
 };
 pub use clock::FakeClock;

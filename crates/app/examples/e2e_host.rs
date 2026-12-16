@@ -162,6 +162,22 @@ async fn dispatch(state: &AppState, cmd: &str, args: &Value) -> Reply {
                 )
                 .await?,
         ),
+        "list_command_history" => {
+            to_value(state.list_command_history(arg(args, "request")?).await?)
+        }
+        "get_command_history" => to_value(
+            state
+                .get_command_history(&arg::<String>(args, "command_id")?)
+                .await?,
+        ),
+        "get_command_history_output" => to_value(
+            state
+                .get_command_history_output(
+                    &arg::<String>(args, "command_id")?,
+                    &arg::<String>(args, "node_id")?,
+                )
+                .await?,
+        ),
         "list_volumes" => to_value(
             state
                 .list_volumes(&arg::<String>(args, "instance_id")?)

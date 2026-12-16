@@ -8,7 +8,7 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-const EXPECTED: [&str; 85] = [
+const EXPECTED: [&str; 88] = [
     "list_profiles",
     "select_context",
     "sign_in",
@@ -37,6 +37,9 @@ const EXPECTED: [&str; 85] = [
     "find_command",
     "plan_connectivity_check",
     "get_connectivity_result",
+    "list_command_history",
+    "get_command_history",
+    "get_command_history_output",
     "diagnose_node",
     "list_volumes",
     "create_dashboard",

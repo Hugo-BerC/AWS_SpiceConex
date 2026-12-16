@@ -17,6 +17,10 @@ import type { ConfigPreviewDto } from './generated/ConfigPreviewDto';
 import type { ConfigSetupInput } from './generated/ConfigSetupInput';
 import type { ConfigWriteDto } from './generated/ConfigWriteDto';
 import type { ConnectivityPlanRequest } from './generated/ConnectivityPlanRequest';
+import type { HistoryDetailDto } from './generated/HistoryDetailDto';
+import type { HistoryOutputDto } from './generated/HistoryOutputDto';
+import type { HistoryPageDto } from './generated/HistoryPageDto';
+import type { HistoryRequest } from './generated/HistoryRequest';
 import type { DocumentPlanRequest } from './generated/DocumentPlanRequest';
 import type { ConnectivityResultDto } from './generated/ConnectivityResultDto';
 import type { ContextDto } from './generated/ContextDto';
@@ -187,6 +191,16 @@ export const api = {
   // Connectivity check preset (ADR-0015). The request has rows of host and port, no script.
   planConnectivityCheck: (request: ConnectivityPlanRequest) =>
     invoke<PlanDto>('plan_connectivity_check', { request }),
+  // Commands history (read-only): one ListCommands page, one command, one node's output.
+  listCommandHistory: (request: HistoryRequest) =>
+    invoke<HistoryPageDto>('list_command_history', { request }),
+  getCommandHistory: (commandId: string) =>
+    invoke<HistoryDetailDto>('get_command_history', { command_id: commandId }),
+  getCommandHistoryOutput: (commandId: string, nodeId: string) =>
+    invoke<HistoryOutputDto>('get_command_history_output', {
+      command_id: commandId,
+      node_id: nodeId,
+    }),
   getConnectivityResult: (runId: string, nodeId: string) =>
     invoke<ConnectivityResultDto>('get_connectivity_result', { run_id: runId, node_id: nodeId }),
   // Automation runbooks (M20, ADR-0018). Execute takes the plan id only; values go as typed text
