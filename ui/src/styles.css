@@ -2219,3 +2219,20 @@ main > section.automation {
 .metric-stats {
   font-size: 0.85em;
 }
+/* A collapsed group that holds the open screen keeps the active marker and the screen name. */
+.rail .rail-area-toggle[data-active='true'] {
+  border-left-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.rail .rail-area-toggle .rail-active-label {
+  min-width: 0;
+  margin-left: auto;
+  padding: 0 var(--sp-2);
+  overflow: hidden;
+  font-size: var(--fs-xs);
+  text-overflow: ellipsis;
+  text-transform: none;
+  white-space: nowrap;
+}

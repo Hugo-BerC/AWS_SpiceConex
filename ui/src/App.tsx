@@ -220,8 +220,19 @@ export default function App() {
   // the click immediate. A failed save is reported like any other error.
   const [collapsedLocal, setCollapsedLocal] = useState<string[] | null>(null);
   const collapsed = collapsedLocal ?? s.settings?.collapsed_groups ?? [];
+  // Opening a screen from code (not by a click in the rail) opens its group again, so the screen
+  // is never hidden. The user can collapse any group at any time, including the active one.
+  const [autoOpen, setAutoOpen] = useState<string | null>(null);
+  const [seenTab, setSeenTab] = useState(s.tab);
+  if (seenTab !== s.tab) {
+    setSeenTab(s.tab);
+    setAutoOpen(AREAS.find((g) => g.tabs.some((t) => t.id === s.tab))?.area ?? null);
+  }
   const toggleGroup = (area: string, open: boolean) => {
-    const next = open ? [...collapsed, area] : collapsed.filter((a) => a !== area);
+    const next = open
+      ? [...collapsed.filter((a) => a !== area), area]
+      : collapsed.filter((a) => a !== area);
+    setAutoOpen(null);
     setCollapsedLocal(next);
     api.setCollapsedGroups(next).catch(fail);
   };
@@ -318,20 +329,29 @@ export default function App() {
       <div className="body">
         <nav aria-label="Screens" className="rail">
           {AREAS.map((g) => {
-            // The group of the open screen stays open, whatever was saved.
-            const open = !collapsed.includes(g.area) || g.tabs.some((t) => t.id === s.tab);
+            const open = !collapsed.includes(g.area) || autoOpen === g.area;
+            const activeTab = g.tabs.find((t) => t.id === s.tab);
             const bodyId = `rail-group-${g.area.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
             return (
               <div key={g.area} role="group" aria-label={g.area} className="rail-group">
                 <button
                   type="button"
                   className="rail-area-toggle"
+                  data-active={!open && activeTab !== undefined ? 'true' : undefined}
                   aria-label={`${g.area} group`}
+                  aria-description={
+                    !open && activeTab !== undefined ? `${activeTab.label} is open` : undefined
+                  }
                   aria-expanded={open}
                   aria-controls={bodyId}
                   onClick={() => toggleGroup(g.area, open)}
                 >
                   <span aria-hidden="true">{g.area}</span>
+                  {!open && activeTab !== undefined && (
+                    <span className="rail-active-label" aria-hidden="true">
+                      {activeTab.label}
+                    </span>
+                  )}
                   <span className="chevron" aria-hidden="true">
                     ▾
                   </span>
