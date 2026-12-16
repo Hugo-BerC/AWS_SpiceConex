@@ -34,8 +34,9 @@ const TABS = [
   ['security', 'Security'],
   ['network', 'Network'],
   ['monitoring', 'Monitoring'],
-  ['performance', 'Performance'],
   ['metrics', 'Metrics'],
+  ['performance', 'Performance'],
+  ['tags', 'Tags'],
 ] as const;
 type TabId = (typeof TABS)[number][0];
 
@@ -178,19 +179,65 @@ function Summary({ node, d }: { node: NodeDto; d: InstanceDetailDto }) {
         ]}
       />
       {s.tags.length > 0 && (
-        <>
-          <h4>Tags</h4>
-          <ul className="inspector-tags">
-            {s.tags.map((t) => (
-              <li key={t.key}>
-                {t.key}={t.value}
-              </li>
-            ))}
-          </ul>
-        </>
+        <p className="note">{s.tags.length} tags. See the Tags tab to search them.</p>
       )}
     </>
   );
+}
+/** Tags as a searchable key and value table. Long values wrap. Every string is a text child. */
+export function TagTable({ tags }: { tags: { key: string; value: string }[] }) {
+  const [q, setQ] = useState('');
+  const f = q.trim().toLowerCase();
+  const shown = tags.filter(
+    (t) => f === '' || t.key.toLowerCase().includes(f) || t.value.toLowerCase().includes(f),
+  );
+  return (
+    <div className="tag-table">
+      <div className="toolbar">
+        <label>
+          Search tags
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Key or value" />
+        </label>
+        <p className="count">
+          {shown.length} of {tags.length} tags
+        </p>
+      </div>
+      {tags.length === 0 ? (
+        <p className="empty">No tags.</p>
+      ) : (
+        <div className="table-wrap">
+          <table aria-label="Tags">
+            <thead>
+              <tr>
+                <th scope="col">Key</th>
+                <th scope="col">Value</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((t) => (
+                <tr key={t.key}>
+                  <td className="mono wrap">{t.key}</td>
+                  <td className="mono wrap">{t.value}</td>
+                </tr>
+              ))}
+              {shown.length === 0 && (
+                <tr>
+                  <td colSpan={2} className="empty">
+                    No tag matches.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+function Tags({ d }: { d: InstanceDetailDto }) {
+  const s = d.summary;
+  if (s === null) return null;
+  return <TagTable tags={s.tags} />;
 }
 
 function Ami({ d }: { d: InstanceDetailDto }) {
@@ -583,6 +630,12 @@ export function InstanceDetail({ node, context, api }: Props) {
     switch (id) {
       case 'summary':
         return s((d) => <Summary node={node} d={d} />);
+      case 'tags':
+        return (
+          <Section instanceId={node.id} section="summary" api={api}>
+            {(d) => <Tags d={d} />}
+          </Section>
+        );
       case 'ami':
         return s((d) => <Ami d={d} />);
       case 'storage':

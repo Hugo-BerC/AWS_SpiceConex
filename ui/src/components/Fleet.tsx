@@ -1,11 +1,19 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
 import type { DiagnosisDto } from '../generated/DiagnosisDto';
 import type { FleetDto } from '../generated/FleetDto';
 import type { NodeDto } from '../generated/NodeDto';
 import { toAppError } from '../api';
 import type { ContextDto } from '../generated/ContextDto';
 import { Diagnosis, type DiagState } from './Diagnosis';
-import { InstanceDetail, type InstanceDetailApi } from './InstanceDetail';
+import { InstanceDetail, TagTable, type InstanceDetailApi } from './InstanceDetail';
 import { readinessState, StateChip } from './StateChip';
 
 interface Props {
@@ -20,20 +28,39 @@ interface Props {
   detailApi: InstanceDetailApi;
 }
 
-/** The inspector is rendered only from 1500 px wide (docs/design/ui-themes.md section 1.2). */
-const WIDE = '(min-width: 1500px)';
-function useWide(): boolean {
-  const [wide, setWide] = useState(() => window.matchMedia?.(WIDE).matches === true);
-  useEffect(() => {
-    const mq = window.matchMedia?.(WIDE);
-    if (mq === undefined) return;
-    const on = () => setWide(mq.matches);
-    mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
-  }, []);
-  return wide;
+const DRAWER_KEY = 'spiceconex.fleet.drawer';
+const DRAWER_MIN = 360;
+const DRAWER_DEFAULT = 640;
+const clampWidth = (w: number) =>
+  Math.min(Math.max(w, DRAWER_MIN), Math.max(DRAWER_MIN, Math.floor(window.innerWidth * 0.8)));
+/** The drawer width the user chose, kept in this window's storage only (a display preference). */
+function useDrawerWidth(): [number, (w: number) => void] {
+  const [width, setWidth] = useState(() => {
+    try {
+      const saved = Number(window.localStorage.getItem(DRAWER_KEY));
+      return Number.isFinite(saved) && saved >= DRAWER_MIN ? clampWidth(saved) : DRAWER_DEFAULT;
+    } catch {
+      return DRAWER_DEFAULT;
+    }
+  });
+  const set = (w: number) => {
+    const next = clampWidth(w);
+    setWidth(next);
+    try {
+      window.localStorage.setItem(DRAWER_KEY, String(next));
+    } catch {
+      // Storage may be unavailable. The width then lasts for this session only.
+    }
+  };
+  return [width, set];
 }
 const METER_SEGMENTS = 20;
+/** The tags of a row as `key=value` text, without the Name tag that the Name column shows. */
+const tagLine = (r: NodeDto) =>
+  Object.entries(r.tags)
+    .filter(([k, v]) => !(k === 'Name' && v === r.name))
+    .map(([k, v]) => `${k}=${v}`)
+    .join(', ');
 /** Decorative HUD meter (shown by the Grid themes only): ready nodes out of all nodes, as numbers
  * and empty spans. It is aria-hidden and built from counts, never from AWS strings. */
 function Meter({ ready, total }: { ready: number; total: number }) {
@@ -51,17 +78,9 @@ function Meter({ ready, total }: { ready: number; total: number }) {
     </span>
   );
 }
-/** Details of the focused node, in reading order. Empty fields are left out. Every value is a text
- * child, so AWS-supplied strings never become markup. The panel repeats table data, so it is hidden
- * from assistive technology. */
-function Inspector({ node, diagnosis }: { node: NodeDto | null; diagnosis: DiagState | null }) {
-  if (node === null) {
-    return (
-      <aside className="inspector" aria-hidden="true">
-        <p className="empty">Select a node to see its details.</p>
-      </aside>
-    );
-  }
+/** Basic facts of a node that has no EC2 record (a hybrid node), in reading order. Empty fields
+ * are left out. Every value is a text child, so AWS-supplied strings never become markup. */
+function NodeBasics({ node }: { node: NodeDto }) {
   const fields: [string, string | null][] = [
     [
       'Readiness',
@@ -71,14 +90,13 @@ function Inspector({ node, diagnosis }: { node: NodeDto | null; diagnosis: DiagS
     ['Name', node.name],
     ['IP address', node.ip_address],
     ['Platform', node.platform],
-    ['EC2 state', node.ec2_state],
     ['Agent version', node.agent_version],
     ['Managed', node.managed ? 'Yes' : 'No'],
   ];
   const tags = Object.entries(node.tags);
   return (
-    <aside className="inspector" aria-hidden="true">
-      <h3>Details</h3>
+    <div className="node-basics">
+      <h3>{node.name ?? node.id}</h3>
       <dl className="defs">
         {fields
           .filter(([, v]) => v !== null && v !== '')
@@ -88,28 +106,16 @@ function Inspector({ node, diagnosis }: { node: NodeDto | null; diagnosis: DiagS
               <dd>{v}</dd>
             </Fragment>
           ))}
-        {tags.length > 0 && (
-          <>
-            <dt>Tags</dt>
-            <dd>
-              <ul className="inspector-tags">
-                {tags.map(([k, v]) => (
-                  <li key={k}>
-                    {k}={v}
-                  </li>
-                ))}
-              </ul>
-            </dd>
-          </>
-        )}
       </dl>
-      {node.readiness !== 'Ready' && (
-        <Diagnosis nodeId={node.id} state={diagnosis} interactive={false} />
+      {tags.length > 0 && (
+        <>
+          <h4>Tags</h4>
+          <TagTable tags={tags.map(([key, value]) => ({ key, value }))} />
+        </>
       )}
-    </aside>
+    </div>
   );
-}
-/** Every string here came from AWS. React renders it as text, never as markup. */
+} /** Every string here came from AWS. React renders it as text, never as markup. */
 export function Fleet({
   fleet,
   selection,
@@ -123,7 +129,7 @@ export function Fleet({
 }: Props) {
   const [query, setQuery] = useState('');
   const [focusId, setFocusId] = useState<string | null>(null);
-  const wide = useWide();
+  const [drawerWidth, setDrawerWidth] = useDrawerWidth();
   // One diagnosis at a time, fetched only when the user opens it. A fleet reload closes it and a
   // late answer for an older load is ignored (requirements 6.5 and 6.6).
   const [opened, setOpened] = useState<{
@@ -177,17 +183,9 @@ export function Fleet({
     () => (fleet?.rows ?? []).filter((r) => r.readiness === 'Ready' && r.managed).length,
     [fleet],
   );
-  const focused =
-    fleet?.rows.find(
-      (r) =>
-        r.id ===
-        (focusId !== null && selection.includes(focusId) ? focusId : (selection[0] ?? focusId)),
-    ) ?? null;
-  // The detail panel follows the one selected EC2 instance.
-  const diskNode =
-    selection.length === 1
-      ? (fleet?.rows.find((r) => r.id === selection[0] && r.kind === 'Ec2') ?? null)
-      : null;
+  // The drawer follows the row the user clicked, whatever the checkboxes say. It closes with its
+  // button, or when a reload no longer has the row.
+  const focused = fleet?.rows.find((r) => r.id === focusId) ?? null;
   const toggle = (id: string) =>
     onSelect(selection.includes(id) ? selection.filter((s) => s !== id) : [...selection, id]);
   return (
@@ -225,7 +223,7 @@ export function Fleet({
           Could not read {w.action}: {w.message}
         </p>
       ))}
-      <div className={wide ? 'fleet-body with-inspector' : 'fleet-body'}>
+      <div className={focused !== null ? 'fleet-body with-drawer' : 'fleet-body'}>
         <div className="table-wrap">
           <table>
             <thead>
@@ -278,14 +276,8 @@ export function Fleet({
                     </td>
                     <td>{r.platform ?? ''}</td>
                     <td className="mono">{r.ip_address ?? ''}</td>
-                    <td>
-                      {Object.entries(r.tags)
-                        .filter(([k, v]) => !(k === 'Name' && v === r.name))
-                        .map(([k, v]) => (
-                          <span key={k} className="tag">
-                            {k}={v}{' '}
-                          </span>
-                        ))}
+                    <td className="clip" title={tagLine(r)}>
+                      {tagLine(r)}
                     </td>
                   </tr>
                   {open?.id === r.id && (
@@ -307,21 +299,61 @@ export function Fleet({
             </tbody>
           </table>
         </div>
-        {wide && (
-          <Inspector
-            node={focused}
-            diagnosis={open !== null && open.id === focused?.id ? open.state : null}
-          />
+        {focused !== null && (
+          <aside
+            className="fleet-drawer"
+            aria-label="Node details"
+            style={{ '--drawer-w': `${drawerWidth}px` } as CSSProperties}
+          >
+            <div
+              className="drawer-resize"
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize the details panel"
+              aria-valuemin={DRAWER_MIN}
+              aria-valuenow={drawerWidth}
+              tabIndex={0}
+              onPointerDown={(e) => {
+                const startX = e.clientX;
+                const startW = drawerWidth;
+                const el = e.currentTarget;
+                el.setPointerCapture?.(e.pointerId);
+                const move = (m: PointerEvent) => setDrawerWidth(startW + (startX - m.clientX));
+                const up = () => {
+                  el.removeEventListener('pointermove', move);
+                  el.removeEventListener('pointerup', up);
+                };
+                el.addEventListener('pointermove', move);
+                el.addEventListener('pointerup', up);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowLeft') setDrawerWidth(drawerWidth + 32);
+                else if (e.key === 'ArrowRight') setDrawerWidth(drawerWidth - 32);
+                else return;
+                e.preventDefault();
+              }}
+            />
+            <div className="drawer-body">
+              <div className="drawer-head">
+                <button type="button" onClick={() => setFocusId(null)}>
+                  Close details
+                </button>
+              </div>
+
+              {context !== null && focused.kind === 'Ec2' ? (
+                <InstanceDetail
+                  key={`${context.generation}-${focused.id}`}
+                  node={focused}
+                  context={context}
+                  api={detailApi}
+                />
+              ) : (
+                <NodeBasics node={focused} />
+              )}
+            </div>
+          </aside>
         )}
       </div>
-      {context !== null && diskNode !== null && (
-        <InstanceDetail
-          key={`${context.generation}-${diskNode.id}`}
-          node={diskNode}
-          context={context}
-          api={detailApi}
-        />
-      )}
     </section>
   );
 }

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { InstanceDetailDto } from '../generated/InstanceDetailDto';
@@ -101,12 +101,19 @@ describe('InstanceDetail', () => {
       }),
     });
     expect(await screen.findByText('m5.large')).toBeInTheDocument();
-    expect(screen.getByText('Env=<b>dev</b>')).toBeInTheDocument();
+    expect(screen.getByText(/1 tags\. See the Tags tab/)).toBeInTheDocument();
     expect(api.detail).toHaveBeenCalledTimes(1);
     await userEvent.click(screen.getByRole('tab', { name: 'AMI' }));
     expect(await screen.findByText(/Deprecated: this AMI/)).toBeInTheDocument();
     expect(api.detail).toHaveBeenCalledWith(ID, 'ami');
     expect(api.detail).toHaveBeenCalledTimes(2);
+    // The Tags tab is a searchable table. Values are text, never markup.
+    await userEvent.click(screen.getByRole('tab', { name: 'Tags' }));
+    const tags = await screen.findByRole('table', { name: 'Tags' });
+    expect(within(tags).getByText('Env')).toBeInTheDocument();
+    expect(within(tags).getByText('<b>dev</b>')).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('Search tags'), 'nothing');
+    expect(within(tags).getByText('No tag matches.')).toBeInTheDocument();
   });
 
   it('shows a deregistered AMI and a refused section as messages', async () => {
