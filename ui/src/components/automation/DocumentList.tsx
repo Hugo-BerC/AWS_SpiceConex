@@ -14,12 +14,26 @@ interface Props {
   onSelect: (d: AutomationDocSummaryDto) => void;
   /** Opens Commands with the patch baseline form. */
   onOpenPatchInCommands?: () => void;
+  /** `document` lists Run Command documents (Commands, "Any SSM document"), `runbook` lists
+   * Automation runbooks. */
+  kind?: 'runbook' | 'document';
+  /** The owner shown first. */
+  initialOwner?: Owner;
 }
 
 /** Automation documents of one owner. "Search" asks AWS (pages are read until there are matches),
  * the filter box narrows the loaded list as you type. */
-export function DocumentList({ context, api, selected, onSelect, onOpenPatchInCommands }: Props) {
-  const [owner, setOwner] = useState<Owner>('self');
+export function DocumentList({
+  context,
+  api,
+  selected,
+  onSelect,
+  onOpenPatchInCommands,
+  kind = 'runbook',
+  initialOwner = 'self',
+}: Props) {
+  const noun = kind === 'document' ? 'documents' : 'runbooks';
+  const [owner, setOwner] = useState<Owner>(initialOwner);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('');
   const [docs, setDocs] = useState<AutomationDocSummaryDto[]>([]);
@@ -58,12 +72,12 @@ export function DocumentList({ context, api, selected, onSelect, onOpenPatchInCo
   };
 
   useEffect(() => {
-    if (context !== null) fetchPage('self', '', null);
-  }, [context, fetchPage]);
+    if (context !== null) fetchPage(initialOwner, '', null);
+  }, [context, fetchPage, initialOwner]);
 
   const shown = filterDocs(docs, filter);
   return (
-    <div className="auto-docs" aria-label="Runbooks">
+    <div className="auto-docs" aria-label={kind === 'document' ? 'Documents' : 'Runbooks'}>
       <div className="auto-doc-controls">
         <label>
           Owner
@@ -114,7 +128,7 @@ export function DocumentList({ context, api, selected, onSelect, onOpenPatchInCo
           />
         </label>
       </div>
-      {(mentionsPatch(search) || mentionsPatch(filter)) && (
+      {kind === 'runbook' && (mentionsPatch(search) || mentionsPatch(filter)) && (
         <div role="note" className="warnbox patch-hint">
           <strong>AWS-RunPatchBaseline is a Run Command document</strong>, not an Automation
           runbook: open it in Commands. Automation patch runbooks such as
@@ -134,7 +148,7 @@ export function DocumentList({ context, api, selected, onSelect, onOpenPatchInCo
           <p className="note">
             {busy
               ? 'Loading…'
-              : `${docs.length} runbooks loaded${next !== null ? ' (more available)' : ''}, ${shown.length} shown`}
+              : `${docs.length} ${noun} loaded${next !== null ? ' (more available)' : ''}, ${shown.length} shown`}
           </p>
           <ul className="auto-doc-list">
             {shown.map((d) => (

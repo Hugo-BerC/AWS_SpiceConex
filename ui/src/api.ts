@@ -17,6 +17,7 @@ import type { ConfigPreviewDto } from './generated/ConfigPreviewDto';
 import type { ConfigSetupInput } from './generated/ConfigSetupInput';
 import type { ConfigWriteDto } from './generated/ConfigWriteDto';
 import type { ConnectivityPlanRequest } from './generated/ConnectivityPlanRequest';
+import type { DocumentPlanRequest } from './generated/DocumentPlanRequest';
 import type { ConnectivityResultDto } from './generated/ConnectivityResultDto';
 import type { ContextDto } from './generated/ContextDto';
 import type { DiagnosticsDto } from './generated/DiagnosticsDto';
@@ -173,6 +174,16 @@ export const api = {
   // Patch baseline (ADR-0014 amendment): AWS-RunPatchBaseline with its four parameters.
   planPatchBaseline: (request: PatchPlanRequest) =>
     invoke<PlanDto>('plan_patch_baseline', { request }),
+  // Any Run Command document (ADR-0014 amendment 2): list, schema and plan. The send is executePlan.
+  commandListDocuments: (owner: string, search: string, nextToken: string | null) =>
+    invoke<AutomationDocListDto>('command_list_documents', {
+      owner,
+      search,
+      next_token: nextToken,
+    }),
+  commandDescribeDocument: (name: string, version: string) =>
+    invoke<AutomationDocDto>('command_describe_document', { name, version }),
+  planDocument: (request: DocumentPlanRequest) => invoke<PlanDto>('plan_document', { request }),
   // Connectivity check preset (ADR-0015). The request has rows of host and port, no script.
   planConnectivityCheck: (request: ConnectivityPlanRequest) =>
     invoke<PlanDto>('plan_connectivity_check', { request }),
@@ -216,8 +227,10 @@ export const api = {
   listS3Buckets: () => invoke<BucketListDto>('list_s3_buckets'),
   getS3Bucket: (name: string, region: string | null) =>
     invoke<BucketDetailDto>('get_s3_bucket', { name, region }),
-  createVolumeDashboard: (volumeIds: string[]) =>
-    invoke<DashboardDto>('create_volume_dashboard', { volume_ids: volumeIds }),
+  createVolumeDashboard: (volumeIds: string[], label: string | null, part: number | null) =>
+    invoke<DashboardDto>('create_volume_dashboard', { volume_ids: volumeIds, label, part }),
+  previewVolumeDashboard: (volumeIds: string[], label: string | null, part: number | null) =>
+    invoke<DashboardPreviewDto>('preview_volume_dashboard', { volume_ids: volumeIds, label, part }),
   profileRegion: (profile: string) => invoke<string | null>('profile_region', { profile }),
   // Create config file (ADR-0019). Discover signs in to the Organizations account and lists the
   // accounts, or takes the pasted list. Write backs up the config and runs aws configure set.

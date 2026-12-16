@@ -38,7 +38,7 @@ fn invalid(text: &str) -> AppError {
 }
 
 fn valid_document_name(name: &str) -> bool {
-    (3..=128).contains(&name.len())
+    (3..=256).contains(&name.len())
         && name
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | ':' | '/'))

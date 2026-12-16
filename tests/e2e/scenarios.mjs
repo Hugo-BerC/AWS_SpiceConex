@@ -188,7 +188,7 @@ export const scenarios = {
     await nav(page, 'Fleet');
   },
   // Themes (docs/design/ui-themes.md): per theme, the banner and context bar stay visible, tables do not
-  // wrap at 1200 and 900, rows are 32 px, the inspector shows from 1500 px, and with reduced motion
+  // wrap at 1200 and 900, rows are 32 px, a click on a row opens the details drawer, and with reduced motion
   // nothing animates (Grid Glow animates without it).
   async e2e_themes_hold_layout_banners_and_reduced_motion(env) {
     const { page } = env;
@@ -215,12 +215,11 @@ export const scenarios = {
       await nav(page, 'Fleet');
       const rowH = await page.locator('section[aria-label="Fleet"] tbody tr').first().evaluate((e) => Math.round(e.getBoundingClientRect().height));
       assert(rowH === 32, `${theme}: Fleet rows are 32 px (got ${rowH})`);
-      assert((await page.locator('.inspector').count()) === 0, `${theme}: no inspector at 1200 px`);
+      assert((await page.locator('.fleet-drawer').count()) === 0, `${theme}: no details drawer until a row is clicked`);
       await page.setViewportSize({ width: 1920, height: 1080 });
       await nav(page, 'Fleet');
       await page.locator('section[aria-label="Fleet"] tbody tr').first().locator('td.id').click();
-      await poll(async () => (await page.locator('.inspector dd').count()) > 0, `${theme}: inspector shows the node at 1920 px`);
-      assert((await page.locator('.inspector').getAttribute('aria-hidden')) === 'true', `${theme}: inspector is aria-hidden`);
+      await poll(async () => (await page.locator('.fleet-drawer [role=tab]').count()) === 9, `${theme}: the details drawer shows the node with its nine tabs at 1920 px`);
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await poll(async () => (await page.evaluate(() => document.getAnimations().length)) === 0, `${theme}: no animation under reduced motion`);
       await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -230,7 +229,202 @@ export const scenarios = {
     }
     await chooseTheme(page, 'Standard');
     await nav(page, 'Fleet');
-  },  async e2e_more_than_3_nodes_requires_confirmation_with_count(env) {
+  },
+  // Layout fix (PR layout-fixes): in every theme and at 900, 1280 and 1920 px, Commands, Automation and
+  // the Fleet drawer use the full width right of the rail, nothing overflows sideways, radio buttons and
+  // check boxes keep their size (a 100 percent wide radio pushed the labels to the right edge), the node
+  // table has room, and the Metrics tab cards are a grid whose stats stay inside the card.
+  async e2e_layout_commands_automation_fleet_and_metrics_fill_the_width_in_every_theme(
+    env,
+  ) {
+    const { page } = env;
+    const shots = process.env.LAYOUT_SHOTS;
+    const probe = (selector) =>
+      page.evaluate((sel) => {
+        const box = (el) => el.getBoundingClientRect();
+        const rail = box(document.querySelector("nav.rail"));
+        const main = document.querySelector("main");
+        const m = box(main);
+        const sec = document.querySelector(sel);
+        const s = box(sec);
+        const small = (type) =>
+          Math.max(
+            0,
+            ...[...sec.querySelectorAll(`input[type=${type}]`)].map(
+              (x) => box(x).width,
+            ),
+          );
+        return {
+          railRight: rail.right,
+          mainWidth: m.width,
+          mainRight: m.right,
+          secLeft: s.left,
+          secRight: s.right,
+          secWidth: s.width,
+          overflow: main.scrollWidth - main.clientWidth,
+          radio: small("radio"),
+          check: small("checkbox"),
+        };
+      }, selector);
+    const fits = (r, where) => {
+      assert(
+        r.secLeft >= r.railRight - 1,
+        `${where}: the section starts right of the rail (${r.secLeft} < ${r.railRight})`,
+      );
+      assert(
+        r.secRight <= r.mainRight + 1,
+        `${where}: the section ends inside the content column (${r.secRight} > ${r.mainRight})`,
+      );
+      assert(
+        r.secWidth >= r.mainWidth * 0.8,
+        `${where}: the section uses the width (${Math.round(r.secWidth)} of ${Math.round(r.mainWidth)})`,
+      );
+      assert(
+        r.overflow <= 1,
+        `${where}: no sideways scroll in the content column (${r.overflow})`,
+      );
+      assert(
+        r.radio < 40 && r.check < 40,
+        `${where}: radio buttons and check boxes keep their size (${r.radio}, ${r.check})`,
+      );
+    };
+    for (const theme of THEME_LABELS) {
+      await chooseTheme(page, theme);
+      for (const [width, height] of [
+        [900, 800],
+        [1280, 900],
+        [1920, 1080],
+      ]) {
+        await page.setViewportSize({ width, height });
+        const where = (area) => `${theme} ${area} at ${width}px`;
+        await nav(page, "Commands");
+        await page
+          .locator(
+            'section[aria-label="Commands"] table[aria-label="Nodes"] tbody tr',
+          )
+          .first()
+          .waitFor({ timeout: SHORT });
+        fits(await probe('section[aria-label="Commands"]'), where("Commands"));
+        const table = await page
+          .locator('table[aria-label="Nodes"]')
+          .evaluate((el) => ({
+            w: el.getBoundingClientRect().width,
+            section: el.closest("section").getBoundingClientRect().width,
+            row: el.querySelector("tbody tr").getBoundingClientRect().height,
+          }));
+        assert(
+          table.w >= table.section * 0.6,
+          `${where("Commands")}: the node table has room (${Math.round(table.w)} of ${Math.round(table.section)})`,
+        );
+        assert(
+          table.row <= 40,
+          `${where("Commands")}: node rows are one line (${table.row})`,
+        );
+        if (shots)
+          await page.screenshot({
+            path: join(
+              shots,
+              `commands-${theme.replace(" ", "")}-${width}.png`,
+            ),
+          });
+        await page.getByRole("radio", { name: "Any SSM document" }).check();
+        await page
+          .getByRole("button", { name: /AWS-RunPatchBaseline/ })
+          .click();
+        await page.getByLabel(/^Operation/).waitFor({ timeout: SHORT });
+        fits(
+          await probe('section[aria-label="Commands"]'),
+          where("Any SSM document"),
+        );
+        if (shots)
+          await page.screenshot({
+            path: join(
+              shots,
+              `document-${theme.replace(" ", "")}-${width}.png`,
+            ),
+          });
+        await page.getByRole("radio", { name: "Custom command" }).check();
+        await nav(page, "Automation");
+        await page
+          .locator('section[aria-label="Automation"]')
+          .waitFor({ timeout: SHORT });
+        await page.locator(".auto-doc-list button").first().click();
+        await page.locator(".params-grid").waitFor({ timeout: SHORT });
+        fits(
+          await probe('section[aria-label="Automation"]'),
+          where("Automation"),
+        );
+        if (shots)
+          await page.screenshot({
+            path: join(
+              shots,
+              `automation-${theme.replace(" ", "")}-${width}.png`,
+            ),
+          });
+        await nav(page, "Fleet");
+        await page
+          .locator('section[aria-label="Fleet"] tbody tr')
+          .first()
+          .locator("td.id")
+          .click();
+        await page
+          .locator(".fleet-drawer [role=tab]")
+          .first()
+          .waitFor({ timeout: SHORT });
+        const drawer = await page
+          .locator(".fleet-drawer")
+          .evaluate((el) => ({
+            right: el.getBoundingClientRect().right,
+            width: el.getBoundingClientRect().width,
+            mainRight: document.querySelector("main").getBoundingClientRect()
+              .right,
+            tabs: el.querySelectorAll("[role=tab]").length,
+            overflowX: el.scrollWidth - el.clientWidth,
+          }));
+        assert(
+          drawer.right <= drawer.mainRight + 1 &&
+            drawer.tabs === 9 &&
+            drawer.width >= 300,
+          `${where("Fleet drawer")}: the drawer is inside the column with nine tabs (${JSON.stringify(drawer)})`,
+        );
+        await page
+          .locator(".fleet-drawer")
+          .getByRole("tab", { name: "Metrics" })
+          .click();
+        await page
+          .locator(
+            ".fleet-drawer .metric-chart, .fleet-drawer .metrics-panel .empty",
+          )
+          .first()
+          .waitFor({ timeout: LONG });
+        const cards = await page.evaluate(() =>
+          [
+            ...document.querySelectorAll(
+              ".fleet-drawer .metric-chart:not(.metric-skeleton)",
+            ),
+          ].map((c) => ({
+            w: c.getBoundingClientRect().width,
+            over: c.scrollWidth - c.clientWidth,
+          })),
+        );
+        assert(
+          cards.every((c) => c.w >= 240 && c.over <= 1),
+          `${where("Metrics")}: chart cards keep their stats inside (${JSON.stringify(cards.slice(0, 3))})`,
+        );
+        if (shots)
+          await page.screenshot({
+            path: join(
+              shots,
+              `fleet-metrics-${theme.replace(" ", "")}-${width}.png`,
+            ),
+          });
+      }
+    }
+    await chooseTheme(page, "Standard");
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await nav(page, "Fleet");
+  },
+  async e2e_more_than_3_nodes_requires_confirmation_with_count(env) {
     const { page } = env;
     await nav(page, 'Fleet');
     await page.getByLabel(`Select ${env.firstSession}`).uncheck();

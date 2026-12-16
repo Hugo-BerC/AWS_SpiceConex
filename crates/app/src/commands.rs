@@ -23,7 +23,8 @@ use crate::dto::{
 };
 use crate::edge_dto::{CertificateDto, CertificateListDto, DistributionListDto};
 use crate::exec_dto::{
-    CommandRunDto, ExecModeDto, OutputDto, PatchPlanRequest, PlanDto, PlanRequest,
+    CommandRunDto, DocumentPlanRequest, ExecModeDto, OutputDto, PatchPlanRequest, PlanDto,
+    PlanRequest,
 };
 use crate::instance_dto::{DashboardPreviewDto, InstanceDetailDto, RecommendationsDto};
 use crate::inventory_dto::{
@@ -294,6 +295,33 @@ pub async fn plan_connectivity_check(state: S<'_>, request: ConnectivityPlanRequ
 pub async fn plan_patch_baseline(state: S<'_>, request: PatchPlanRequest) -> R<PlanDto> {
     state.plan_patch_baseline(request).await
 }
+/// Inspect class: SSM `ListDocuments` (Command, one owner) for the "Any document" chooser.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn command_list_documents(
+    state: S<'_>,
+    owner: String,
+    search: String,
+    next_token: Option<String>,
+) -> R<AutomationDocListDto> {
+    state
+        .command_list_documents(&owner, &search, next_token.as_deref())
+        .await
+}
+/// Inspect class: SSM `DescribeDocument` and `GetDocument` of one Command document.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn command_describe_document(
+    state: S<'_>,
+    name: String,
+    version: String,
+) -> R<AutomationDocDto> {
+    state.command_describe_document(&name, &version).await
+}
+/// Execute class (plan only): resolve and store a plan for any Command document. Execute mode
+/// must be on. The send is `execute_plan`.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn plan_document(state: S<'_>, request: DocumentPlanRequest) -> R<PlanDto> {
+    state.plan_document(request).await
+}
 /// Parsed results of one node of a connectivity run of this session.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn get_connectivity_result(
@@ -554,8 +582,27 @@ pub async fn list_ebs_volumes(state: S<'_>) -> R<EbsVolumeListDto> {
 }
 /// Change (ADR-0016): the performance dashboard of 1 to 20 selected volumes. Audited.
 #[tauri::command(rename_all = "snake_case")]
-pub async fn create_volume_dashboard(state: S<'_>, volume_ids: Vec<String>) -> R<DashboardDto> {
-    state.create_volume_dashboard(&volume_ids).await
+pub async fn create_volume_dashboard(
+    state: S<'_>,
+    volume_ids: Vec<String>,
+    label: Option<String>,
+    part: Option<u32>,
+) -> R<DashboardDto> {
+    state
+        .create_volume_dashboard(&volume_ids, label.as_deref(), part)
+        .await
+}
+/// Inspect class: the name and widgets of the dashboard of 1 to 20 volumes. Writes nothing.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn preview_volume_dashboard(
+    state: S<'_>,
+    volume_ids: Vec<String>,
+    label: Option<String>,
+    part: Option<u32>,
+) -> R<DashboardPreviewDto> {
+    state
+        .preview_volume_dashboard(&volume_ids, label.as_deref(), part)
+        .await
 }
 /// Inspect: CloudWatch metrics of one resource (one `GetMetricData` call).
 #[tauri::command(rename_all = "snake_case")]

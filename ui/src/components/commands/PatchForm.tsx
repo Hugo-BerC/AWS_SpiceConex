@@ -44,7 +44,7 @@ export function PatchForm(p: Props) {
         Runs the document <code>AWS-RunPatchBaseline</code> with the patch baseline of each node. It
         is a Run Command document, so it is not in Automation.
       </p>
-      <fieldset disabled={off}>
+      <fieldset disabled={off} className="half">
         <legend>Operation</legend>
         <label className="inline">
           <input
@@ -76,6 +76,36 @@ export function PatchForm(p: Props) {
             <option value="RebootIfNeeded">RebootIfNeeded</option>
           </select>
         </label>
+      </fieldset>
+      <fieldset disabled={off} className="limits half">
+        <legend>Limits</legend>
+        <label>
+          {`Concurrency (1 to ${p.production ? 10 : 50}${p.production ? ' in production' : ''})`}
+          <input
+            inputMode="numeric"
+            value={p.values.concurrency}
+            onChange={(e) => set({ concurrency: e.target.value })}
+          />
+        </label>
+        {show('concurrency') !== undefined && <p role="alert">{show('concurrency')}</p>}
+        <label>
+          Errors allowed before sending stops
+          <input
+            inputMode="numeric"
+            value={p.values.errors}
+            onChange={(e) => set({ errors: e.target.value })}
+          />
+        </label>
+        {show('errors') !== undefined && <p role="alert">{show('errors')}</p>}
+        <label>
+          Delivery timeout (seconds)
+          <input
+            inputMode="numeric"
+            value={p.values.timeout}
+            onChange={(e) => set({ timeout: e.target.value })}
+          />
+        </label>
+        {show('timeout') !== undefined && <p role="alert">{show('timeout')}</p>}
       </fieldset>
       <fieldset disabled={off}>
         <NodePicker
@@ -112,36 +142,6 @@ export function PatchForm(p: Props) {
           />
         </label>
         {show('baselineOverride') !== undefined && <p role="alert">{show('baselineOverride')}</p>}
-      </fieldset>
-      <fieldset disabled={off} className="limits">
-        <legend>Limits</legend>
-        <label>
-          {`Concurrency (1 to ${p.production ? 10 : 50}${p.production ? ' in production' : ''})`}
-          <input
-            inputMode="numeric"
-            value={p.values.concurrency}
-            onChange={(e) => set({ concurrency: e.target.value })}
-          />
-        </label>
-        {show('concurrency') !== undefined && <p role="alert">{show('concurrency')}</p>}
-        <label>
-          Errors allowed before sending stops
-          <input
-            inputMode="numeric"
-            value={p.values.errors}
-            onChange={(e) => set({ errors: e.target.value })}
-          />
-        </label>
-        {show('errors') !== undefined && <p role="alert">{show('errors')}</p>}
-        <label>
-          Delivery timeout (seconds)
-          <input
-            inputMode="numeric"
-            value={p.values.timeout}
-            onChange={(e) => set({ timeout: e.target.value })}
-          />
-        </label>
-        {show('timeout') !== undefined && <p role="alert">{show('timeout')}</p>}
       </fieldset>
       {p.error !== null && (
         <div className="error" role="alert">

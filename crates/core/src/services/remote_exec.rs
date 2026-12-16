@@ -9,6 +9,12 @@ use super::context::{ContextService, Session};
 use super::fleet::FleetService;
 use super::runs::new_token;
 use crate::domain::audit::{AuditAction, ExecAudit, OpClass, Outcome};
+use crate::domain::automation::{
+    api_document_name, build_parameters, is_numeric_version as is_numeric_doc_version,
+    parse_document_content, validate_document_name, validate_page_token, validate_search,
+    validate_version_choice, DocListView, DocOwner, DocSummaryView, DocView, ParamSpec,
+    ParamSpecView, MAX_DOC_PAGES_PER_CALL,
+};
 use crate::domain::connectivity::{
     parse_connectivity_output, rows_from_command, script_sha256, strip_display_controls,
     ConnectivityResult, ConnectivityRows, PresetPlan, PRESET_ID,
@@ -61,6 +67,20 @@ pub struct PatchPlanInput {
     pub reboot_option: String,
     pub install_override_list: Option<String>,
     pub baseline_override: Option<String>,
+    pub max_concurrency: Option<u32>,
+    pub max_errors: Option<u32>,
+    pub timeout_seconds: Option<u32>,
+}
+/// What the "Any document" form sends (ADR-0014 amendment 2): a Command document by name or ARN
+/// as the list gave it, a version choice, targets, `(name, text)` parameters and the limits.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DocumentPlanInput {
+    pub document: String,
+    /// `$DEFAULT`, `$LATEST` or a number.
+    pub version: String,
+    pub node_ids: Vec<String>,
+    /// `(name, text)`. A blank text uses the document default.
+    pub parameters: Vec<(String, String)>,
     pub max_concurrency: Option<u32>,
     pub max_errors: Option<u32>,
     pub timeout_seconds: Option<u32>,
@@ -1307,6 +1327,289 @@ fn base_audit(plan: &Plan) -> ExecAudit {
     }
 }
 
+/// Parameter schema of a Command document: from the content when `GetDocument` gave it, else what
+/// `DescribeDocument` lists. The flag is true in the second case.
+fn command_schema(doc: &crate::ports::AutomationDocument) -> (String, Vec<ParamSpec>, bool) {
+    match doc
+        .content
+        .as_deref()
+        .and_then(|c| parse_document_content(c).ok())
+    {
+        Some(s) => {
+            let description = if s.description.is_empty() {
+                doc.description.clone()
+            } else {
+                s.description
+            };
+            (description, s.parameters, false)
+        }
+        None => {
+            let mut params = doc.described_params.clone();
+            params.sort_by(|a, b| a.name.cmp(&b.name));
+            (doc.description.clone(), params, true)
+        }
+    }
+}
+/// Platforms a document runs on. A document that lists none is offered to every platform.
+fn document_platforms(doc: &crate::ports::AutomationDocument) -> Vec<String> {
+    if doc.platform_types.is_empty() {
+        ["Linux", "Windows", "MacOS"].map(str::to_owned).to_vec()
+    } else {
+        doc.platform_types.clone()
+    }
+}
+impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> RemoteExecService<A, C, S, K> {
+    // ------------------------------------------------------------ any Command document
+    /// Command documents of one owner (ADR-0014 amendment 2). Pages are read to the end (at most
+    /// `MAX_DOC_PAGES_PER_CALL` per call, the token continues), filtered by the search text.
+    pub async fn list_command_documents(
+        &self,
+        owner: &str,
+        search: &str,
+        next_token: Option<&str>,
+    ) -> Result<DocListView, AppError> {
+        let owner = DocOwner::parse(owner)?;
+        validate_search(search)?;
+        if let Some(t) = next_token {
+            validate_page_token(t)?;
+        }
+        let ctx = self.sync().await.ok_or_else(no_context)?;
+        let session = self.ctx.session().await?;
+        let needle = search.trim().to_lowercase();
+        let mut items = Vec::new();
+        let mut token = next_token.map(str::to_owned);
+        for _ in 0..MAX_DOC_PAGES_PER_CALL {
+            let page = self
+                .aws
+                .list_command_documents(&session.scope(), owner, token.as_deref())
+                .await?;
+            token = page.next_token;
+            items.extend(
+                page.items
+                    .into_iter()
+                    .filter(|d| owner.keeps(&d.owner, &ctx.account_id))
+                    .filter(|d| needle.is_empty() || d.name.to_lowercase().contains(&needle))
+                    .map(|d| DocSummaryView {
+                        api_name: api_document_name(
+                            &d.name,
+                            &d.owner,
+                            &ctx.account_id,
+                            ctx.region.as_str(),
+                        ),
+                        name: crate::redact::redact_name(&d.name),
+                        owner: crate::redact::redact_name(&d.owner),
+                        version: crate::redact::redact_name(&d.document_version),
+                        platform_types: d
+                            .platform_types
+                            .iter()
+                            .map(|p| crate::redact::redact_name(p))
+                            .collect(),
+                    }),
+            );
+            if token.is_none() {
+                break;
+            }
+        }
+        crate::applog::info(
+            "commands",
+            &format!(
+                "command documents listed: owner={owner:?} search_len={} matches={} more={}",
+                needle.len(),
+                items.len(),
+                token.is_some()
+            ),
+        );
+        if !session.is_current() {
+            return Err(AppError::cancelled());
+        }
+        Ok(DocListView {
+            items,
+            next_token: token,
+        })
+    }
+    /// Description and parameter schema of one Command document version.
+    pub async fn describe_command_document(
+        &self,
+        name: &str,
+        version: &str,
+    ) -> Result<DocView, AppError> {
+        validate_document_name(name)?;
+        validate_version_choice(version)?;
+        self.sync().await.ok_or_else(no_context)?;
+        let session = self.ctx.session().await?;
+        let doc = self
+            .aws
+            .describe_command_document(&session.scope(), name, version)
+            .await?;
+        if !session.is_current() {
+            return Err(AppError::cancelled());
+        }
+        if doc.document_type != "Command" {
+            return Err(AppError::unsupported("This is not a Run Command document"));
+        }
+        let (description, params, limited) = command_schema(&doc);
+        crate::applog::info(
+            "commands",
+            &format!(
+                "command document described: parameters={} schema_limited={limited}",
+                params.len()
+            ),
+        );
+        Ok(DocView {
+            name: crate::redact::redact_name(&doc.name),
+            owner: crate::redact::redact_name(&doc.owner),
+            version: crate::redact::redact_name(&doc.version),
+            status: crate::redact::redact_name(&doc.status),
+            description: crate::redact::redact_name(&description),
+            schema_version: String::new(),
+            platform_types: document_platforms(&doc)
+                .iter()
+                .map(|p| crate::redact::redact_name(p))
+                .collect(),
+            assume_role_declared: false,
+            parameters: params.iter().map(ParamSpecView::from).collect(),
+            schema_limited: limited,
+        })
+    }
+    /// Plan any Command document: the same checks, stored plan, review and audit records as
+    /// `plan_command`. The version is resolved to a number, parameters are checked against the
+    /// schema, targets are filtered by the document's platforms. The effect class is `Unknown`
+    /// unless the document is in the reviewed list.
+    pub async fn plan_document(&self, input: &DocumentPlanInput) -> Result<PlanView, AppError> {
+        validate_document_name(&input.document)?;
+        validate_version_choice(&input.version)?;
+        let ids = validate_exec_targets(&input.node_ids)?;
+        let ctx = self.sync().await.ok_or_else(no_context)?;
+        if ctx.read_only {
+            return Err(AppError::read_only_context());
+        }
+        self.require_mode(&ctx)?;
+        let (concurrency, errors, timeout) = (
+            input.max_concurrency.unwrap_or(DEFAULT_MAX_CONCURRENCY),
+            input.max_errors.unwrap_or(DEFAULT_MAX_ERRORS),
+            input.timeout_seconds.unwrap_or(DEFAULT_TIMEOUT_SECONDS),
+        );
+        ExecLimits::new(concurrency, errors, timeout, ctx.production, ids.len())?;
+        let snapshot = self
+            .fleet
+            .current(&self.ctx.gate())
+            .ok_or_else(|| AppError::validation("Load the fleet first"))?;
+        let nodes: Vec<_> = ids
+            .iter()
+            .map(|id| {
+                snapshot
+                    .rows
+                    .iter()
+                    .find(|n| &n.id == id)
+                    .ok_or_else(|| AppError::validation("A target is not in the loaded fleet"))
+            })
+            .collect::<Result<_, _>>()?;
+        let session = self.ctx.session().await?;
+        let scope = session.scope();
+        let identity = self.aws.caller_identity(&scope).await?;
+        if identity.account_id != ctx.account_id {
+            return Err(AppError::context_invalidated(
+                "The account differs from the selected context",
+            ));
+        }
+        let doc = self
+            .aws
+            .describe_command_document(&scope, &input.document, &input.version)
+            .await?;
+        if !session.is_current() {
+            return Err(AppError::context_invalidated("The context changed"));
+        }
+        if doc.status != "Active"
+            || doc.document_type != "Command"
+            || !is_numeric_doc_version(&doc.version)
+        {
+            return Err(AppError::unsupported(
+                "The document is not Active, not a Run Command document or has no numeric version",
+            ));
+        }
+        let (_, specs, _) = command_schema(&doc);
+        let built = build_parameters(&specs, &input.parameters)?;
+        let platform_types = document_platforms(&doc);
+        let mut targets = Vec::new();
+        let mut excluded = Vec::new();
+        for node in nodes {
+            match classify_target(node, &platform_types) {
+                Ok(t) => targets.push(t),
+                Err(reason) => excluded.push(ExcludedTarget {
+                    reason,
+                    id: node.id.clone(),
+                }),
+            }
+        }
+        if targets.is_empty() {
+            let why: Vec<String> = excluded
+                .iter()
+                .map(|e| format!("{}:{}", e.id, reason_code(e.reason)))
+                .collect();
+            return Err(AppError::new(
+                ErrorKind::Validation,
+                "No target can run this document",
+                &why.join(","),
+                true,
+            ));
+        }
+        let limits = ExecLimits::new(concurrency, errors, timeout, ctx.production, targets.len())?;
+        let now = self.clock.now();
+        let counter = {
+            let mut st = self.lock();
+            st.counter += 1;
+            st.counter
+        };
+        // Only the values the user gave are sent. A parameter left blank takes the document's
+        // default on the node, so a default the API may not accept as text is never sent.
+        let parameters = built.sent;
+        let plan = Plan {
+            id: PlanId::from_hex32(&new_token(counter))?,
+            created: now,
+            expires: now + PLAN_TTL,
+            generation: ctx.generation,
+            context: ctx.clone(),
+            document_key: DocumentKey::Custom,
+            // The name as it was asked for: an ARN stays an ARN, so a shared document resolves.
+            document_name: input.document.clone(),
+            class: class_of_document(doc.name.as_str()),
+            document_owner: doc.owner,
+            document_version: doc.version,
+            document_hash: doc.hash,
+            document_hash_type: doc.hash_type,
+            platform_types,
+            parameters,
+            targets,
+            excluded,
+            limits,
+            preset: None,
+        };
+        let mut req =
+            AuditRequest::new(AuditAction::PlanCreated, OpClass::Inspect).with_context(&ctx);
+        req.targets = plan.target_ids();
+        req.exec = Some(base_audit(&plan));
+        self.audit
+            .record_outcome(req, Outcome::Success, None)
+            .await?;
+        crate::applog::info(
+            "commands",
+            &format!(
+                "document plan created: parameters={} targets={} excluded={}",
+                plan.parameters.len(),
+                plan.targets.len(),
+                plan.excluded.len()
+            ),
+        );
+        let view = plan.view(now);
+        let mut st = self.lock();
+        st.plans.retain(|p| p.generation == ctx.generation);
+        st.plans.push(plan);
+        while st.plans.len() > MAX_PLANS {
+            st.plans.remove(0);
+        }
+        Ok(view)
+    }
+}
 /// The request is built from the stored plan alone. `Targets`, output locations and roles are never set.
 fn send_request(plan: &Plan) -> SendCommandRequest {
     let sha256 = plan.document_hash_type == "Sha256";

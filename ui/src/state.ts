@@ -13,6 +13,7 @@ import type { RunDto } from './generated/RunDto';
 import type { SettingsDto } from './generated/SettingsDto';
 import { initialForm, type FormValues } from './components/commands/formValues';
 import { initialConnForm, type ConnForm, type PresetChoice } from './components/commands/connModel';
+import { initialDocForm, type DocForm } from './components/commands/docModel';
 import type { ConnectivityRowDto } from './generated/ConnectivityRowDto';
 import { initialPatchForm, type PatchForm } from './components/commands/patchModel';
 
@@ -57,6 +58,8 @@ export interface ExecUi {
   conn: ConnForm;
   /** What the patch baseline form holds. */
   patch: PatchForm;
+  /** What the Any SSM document form holds. */
+  docForm: DocForm;
   /** The decoded rows of the connectivity plan or run, for the results table. */
   presetRows: ConnectivityRowDto[] | null;
   /** Why the plan can no longer be executed (expired, targets changed, account changed, ...). */
@@ -72,6 +75,7 @@ export const initialExec: ExecUi = {
   choice: 'custom',
   conn: initialConnForm,
   patch: initialPatchForm,
+  docForm: initialDocForm,
   presetRows: null,
   outdated: null,
 };
@@ -141,6 +145,7 @@ export type Action =
   | { type: 'exec_choice'; choice: PresetChoice }
   | { type: 'exec_conn_form'; conn: ConnForm }
   | { type: 'exec_patch_form'; patch: PatchForm }
+  | { type: 'exec_doc_form'; docForm: DocForm }
   | { type: 'exec_planned'; plan: PlanDto; at: number }
   | { type: 'exec_started'; run: CommandRunDto }
   | { type: 'exec_run'; run: CommandRunDto }
@@ -220,6 +225,8 @@ export function reducer(s: State, a: Action): State {
       return { ...s, exec: { ...s.exec, conn: a.conn } };
     case 'exec_patch_form':
       return { ...s, exec: { ...s.exec, patch: a.patch } };
+    case 'exec_doc_form':
+      return { ...s, exec: { ...s.exec, docForm: a.docForm } };
     case 'exec_planned':
       return {
         ...s,

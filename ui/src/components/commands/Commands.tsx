@@ -5,12 +5,14 @@ import type { ContextDto } from '../../generated/ContextDto';
 import type { ExecModeDto } from '../../generated/ExecModeDto';
 import type { FleetDto } from '../../generated/FleetDto';
 import type { ConnectivityPlanRequest } from '../../generated/ConnectivityPlanRequest';
+import type { DocumentPlanRequest } from '../../generated/DocumentPlanRequest';
 import type { PatchPlanRequest } from '../../generated/PatchPlanRequest';
 import type { PlanRequest } from '../../generated/PlanRequest';
 import type { Action, ExecUi } from '../../state';
 import { DeniedNotice } from '../DeniedNotice';
 import { outdatedText, shortId } from './format';
 import { ConnectivityForm } from './ConnectivityForm';
+import { DocumentForm } from './DocumentForm';
 import { ModeBar } from './ModeBar';
 import { Monitor } from './Monitor';
 import { PatchForm } from './PatchForm';
@@ -146,6 +148,27 @@ export function Commands({ context, fleet, exec, dispatch }: Props) {
     setBusy(true);
     setPlanError(null);
     api.planPatchBaseline(req).then(
+      (plan) => {
+        inflight.current = false;
+        setBusy(false);
+        dispatch({ type: 'exec_planned', plan, at: Date.now() });
+        announce('Plan ready. Review it before you execute.');
+      },
+      (e: unknown) => {
+        inflight.current = false;
+        setBusy(false);
+        const err = toAppError(e);
+        setPlanError(err);
+        if (err.kind === 'ExecuteModeOff') refreshMode();
+      },
+    );
+  };
+  const onPlanDocument = (req: DocumentPlanRequest) => {
+    if (inflight.current) return;
+    inflight.current = true;
+    setBusy(true);
+    setPlanError(null);
+    api.planDocument(req).then(
       (plan) => {
         inflight.current = false;
         setBusy(false);
@@ -336,9 +359,34 @@ export function Commands({ context, fleet, exec, dispatch }: Props) {
                 }}
               />
               Patch baseline
-            </label>{' '}
+            </label>
+            <label className="inline">
+              <input
+                type="radio"
+                name="preset"
+                checked={exec.choice === 'document'}
+                onChange={() => {
+                  setPlanError(null);
+                  dispatch({ type: 'exec_choice', choice: 'document' });
+                }}
+              />
+              Any SSM document
+            </label>
           </fieldset>
-          {exec.choice === 'patch' ? (
+          {exec.choice === 'document' ? (
+            <DocumentForm
+              context={context}
+              api={api}
+              values={exec.docForm}
+              onChange={(docForm) => dispatch({ type: 'exec_doc_form', docForm })}
+              fleet={context === null ? null : fleet}
+              production={production}
+              disabledReason={disabledReason}
+              busy={busy}
+              error={planError}
+              onPlan={onPlanDocument}
+            />
+          ) : exec.choice === 'patch' ? (
             <PatchForm
               values={exec.patch}
               onChange={(patch) => dispatch({ type: 'exec_patch_form', patch })}

@@ -86,7 +86,7 @@ function FleetPick({
   );
 }
 
-function Field({
+export function Field({
   p,
   value,
   fleet,
@@ -223,7 +223,7 @@ export function ParamForm(p: Props) {
           values and patterns are checked by AWS only.
         </p>
       )}
-      <fieldset disabled={p.disabledReason !== null || p.busy}>
+      <fieldset disabled={p.disabledReason !== null || p.busy} className="params-grid">
         <legend>Parameters ({p.doc.parameters.length})</legend>
         {role !== undefined && (
           <div className="auto-role">

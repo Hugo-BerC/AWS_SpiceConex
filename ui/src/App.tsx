@@ -462,6 +462,7 @@ export default function App() {
               context={s.context}
               fleet={s.fleet}
               onList={api.listEbsVolumes}
+              onPreviewDashboard={api.previewVolumeDashboard}
               onCreateDashboard={api.createVolumeDashboard}
             />
           )}

@@ -148,6 +148,23 @@ impl AwsApi for SdkAws {
     ) -> Result<AutomationDocument, AppError> {
         self.do_describe_automation_document(s, name, version).await
     }
+    async fn list_command_documents(
+        &self,
+        s: &Scope<'_>,
+        owner: DocOwner,
+        next_token: Option<&str>,
+    ) -> Result<AutomationDocsPage, AppError> {
+        self.do_list_documents(s, "Command", owner, next_token)
+            .await
+    }
+    async fn describe_command_document(
+        &self,
+        s: &Scope<'_>,
+        name: &str,
+        version: &str,
+    ) -> Result<AutomationDocument, AppError> {
+        self.do_describe_document_schema(s, name, version).await
+    }
     async fn start_automation_execution(
         &self,
         s: &Scope<'_>,

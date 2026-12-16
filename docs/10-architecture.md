@@ -93,6 +93,10 @@ The only backend entry points (MVP). Input validation is enforced in `app` befor
 | `config_cancel` | none | whether a sign-in or listing was cancelled | Local |
 | `automation_list_documents` | `owner` `amazon`, `self` or `shared`; `search` 0 to 128 chars, no control characters; `next_token` opaque, at most 4096 chars | runbook names, owner, version, the name to call with (ARN when shared) | Inspect |
 | `automation_describe_document` | `name` 3 to 256 chars of `[A-Za-z0-9_.:/-]`; `version` `$DEFAULT`, `$LATEST` or a number | description and the parameter schema (type, default, allowed values and pattern) | Inspect |
+| `command_list_documents` | as `automation_list_documents` | Run Command documents (`DocumentType` Command) of one owner, read to the last page (ADR-0014 amendment 2) | Inspect |
+| `command_describe_document` | as `automation_describe_document` | description, platforms and the parameter schema of one Command document | Inspect |
+| `plan_document` | `document` and `version` as above; `node_ids` as `plan_command`; at most 50 parameters of name 1 to 128 chars and text up to 16 KiB; the Run Command limits | the plan review model (version resolved to a number) | Inspect (plan only; the send is `execute_plan`) |
+| `preview_volume_dashboard` | `volume_ids` 1 to 20 EBS volume IDs; optional `label` (instance ID or `selection`, `all`, `attached`, `unattached`, `gp2`, `problems`) with `part` 1 to 99 | dashboard name, console link and widget titles; writes nothing | Inspect |
 | `automation_plan` | `document` and `version` as above; at most 50 `parameters` of name and text, each at most 16 KiB; values checked against the schema in the domain (ADR-0018). Execute mode on, context not read-only | the review model with the numeric version, every value, the assumed role and the client token | Execute (plan only) |
 | `automation_execute` | `plan_id` of a stored plan (UUID, single use, 5-minute expiry). No other input (ADR-0014) | execution ID, or outcome unknown | Execute |
 | `automation_poll` | `execution_id` (UUID) | status, steps and outputs as redacted text, on the backend's schedule | Inspect |

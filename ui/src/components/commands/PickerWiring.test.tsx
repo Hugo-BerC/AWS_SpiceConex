@@ -61,7 +61,7 @@ describe('node picker wiring', () => {
     expect(screen.getByText('not managed by SSM')).toBeInTheDocument();
     expect(screen.getByText('not Online (ConnectionLost)')).toBeInTheDocument();
     expect(screen.getByText('3 nodes, 1 selectable')).toBeInTheDocument();
-    const list = screen.getByRole('list', { name: 'Nodes' });
+    const list = screen.getByRole('table', { name: 'Nodes' });
     expect(within(list).getByText('web-01')).toBeInTheDocument();
     expect(within(list).getAllByText('Linux')).toHaveLength(2);
     expect(within(list).getByText('Online')).toBeInTheDocument();

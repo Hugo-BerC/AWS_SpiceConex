@@ -4,7 +4,8 @@ use super::audit::AuditService;
 use super::context::ContextService;
 use super::fleet::FleetService;
 use super::remote_exec::{
-    ConnectivityPlanInput, PatchPlanInput, PlanInput, RemoteExecService, NOT_FOUND_TEXT,
+    ConnectivityPlanInput, DocumentPlanInput, PatchPlanInput, PlanInput, RemoteExecService,
+    NOT_FOUND_TEXT,
 };
 use crate::domain::audit::{verify_chain, AuditAction, AuditRecord, Outcome};
 use crate::domain::connectivity::ConnectivityKind;
@@ -1746,4 +1747,186 @@ async fn patch_needs_execute_mode_and_valid_values_and_the_generic_plan_refuses_
     generic.document = "patch_baseline".to_owned();
     assert!(r.svc.plan_command(&generic).await.is_err());
     assert_eq!(r.aws.exec_calls().send_command, 0);
+}
+// ---------------------------------------------------------------- any Command document (ADR-0014 amendment 2)
+fn doc_input(document: &str, ids: &[usize], params: &[(&str, &str)]) -> DocumentPlanInput {
+    DocumentPlanInput {
+        document: document.to_owned(),
+        version: "$DEFAULT".to_owned(),
+        node_ids: ids.iter().map(|i| id(*i)).collect(),
+        parameters: params
+            .iter()
+            .map(|(n, v)| ((*n).to_owned(), (*v).to_owned()))
+            .collect(),
+        max_concurrency: None,
+        max_errors: None,
+        timeout_seconds: None,
+    }
+}
+#[tokio::test]
+async fn command_documents_are_listed_by_owner_and_described_with_their_schema() {
+    let r = ready_on().await;
+    r.aws.use_demo_automation();
+    let amazon = r
+        .svc
+        .list_command_documents("amazon", "", None)
+        .await
+        .unwrap();
+    let names: Vec<&str> = amazon.items.iter().map(|d| d.name.as_str()).collect();
+    for n in [
+        "AWS-RunPatchBaseline",
+        "AWS-RunShellScript",
+        "AWS-ConfigureAWSPackage",
+        "AWS-UpdateSSMAgent",
+    ] {
+        assert!(names.contains(&n), "{n} listed");
+    }
+    let mine = r
+        .svc
+        .list_command_documents("self", "", None)
+        .await
+        .unwrap();
+    assert_eq!(mine.items.len(), 1);
+    assert_eq!(mine.items[0].name, "SpiceConex-Demo-Maintenance");
+    let found = r
+        .svc
+        .list_command_documents("all", "patch", None)
+        .await
+        .unwrap();
+    assert_eq!(found.items.len(), 1);
+    assert!(r
+        .svc
+        .list_command_documents("mine", "", None)
+        .await
+        .is_err());
+    let d = r
+        .svc
+        .describe_command_document("SpiceConex-Demo-Maintenance", "$DEFAULT")
+        .await
+        .unwrap();
+    let task = d.parameters.iter().find(|p| p.name == "Task").unwrap();
+    assert_eq!(task.allowed_values.len(), 3);
+    assert!(task.required);
+    assert_eq!(d.platform_types, ["Linux"]);
+}
+#[tokio::test]
+async fn a_document_plan_resolves_the_version_filters_platforms_and_sends_only_given_values() {
+    let r = ready_on().await;
+    r.aws.use_demo_automation();
+    let v = r
+        .svc
+        .plan_document(&doc_input(
+            "SpiceConex-Demo-Maintenance",
+            &[0, WINDOWS],
+            &[("Task", "Clear cache"), ("Environments", "dev\nqa")],
+        ))
+        .await
+        .unwrap();
+    assert_eq!(v.document_name, "SpiceConex-Demo-Maintenance");
+    assert_eq!(v.document_version, "3");
+    assert_eq!(v.effect_class, DocumentClass::Unknown);
+    assert_eq!(v.targets.len(), 1);
+    assert_eq!(v.excluded.len(), 1);
+    assert_eq!(v.excluded[0].reason, ExcludeReason::PlatformMismatch);
+    let names: Vec<&str> = v.parameters.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names, ["Environments", "Task"]);
+    r.svc.execute_plan(&v.plan_id).await.unwrap();
+    let sent = r.aws.send_requests();
+    assert_eq!(sent[0].document_name, "SpiceConex-Demo-Maintenance");
+    assert_eq!(sent[0].document_version, "3");
+    assert_eq!(sent[0].parameters["Task"], ["Clear cache"]);
+    assert_eq!(sent[0].parameters["Environments"], ["dev", "qa"]);
+    assert!(!sent[0].parameters.contains_key("Service"));
+    // The audit records carry the parameter names and the digest, never a value.
+    let plan = &records(&r, AuditAction::PlanCreated)[0];
+    let all = format!("{:?}", r.sink.snapshot());
+    assert!(
+        !all.contains("Clear cache"),
+        "no parameter value in the audit"
+    );
+    assert!(plan
+        .entry
+        .exec
+        .as_ref()
+        .unwrap()
+        .parameters_sha256
+        .is_some());
+    assert_eq!(
+        plan.entry.exec.as_ref().unwrap().parameter_names,
+        ["Environments", "Task"]
+    );
+}
+#[tokio::test]
+async fn a_document_plan_checks_values_against_the_schema_and_needs_execute_mode() {
+    let r = ready(false, false).await;
+    r.aws.use_demo_automation();
+    let e = r
+        .svc
+        .plan_document(&doc_input(
+            "AWS-RunPatchBaseline",
+            &[0],
+            &[("Operation", "Scan")],
+        ))
+        .await
+        .unwrap_err();
+    assert_eq!(e.kind, ErrorKind::ExecuteModeOff);
+    r.svc.set_execute_mode(true).await.unwrap();
+    for (name, params) in [
+        ("AWS-RunPatchBaseline", vec![("Operation", "Remove")]),
+        ("AWS-RunPatchBaseline", vec![]),
+        (
+            "AWS-RunPatchBaseline",
+            vec![("Operation", "Scan"), ("Nope", "x")],
+        ),
+        (
+            "SpiceConex-Demo-Maintenance",
+            vec![("Task", "Clear cache"), ("Service", "Bad Name")],
+        ),
+    ] {
+        let e = r
+            .svc
+            .plan_document(&doc_input(name, &[0], &params))
+            .await
+            .unwrap_err();
+        assert_eq!(e.kind, ErrorKind::Validation, "{name} {params:?}");
+    }
+    let ok = r
+        .svc
+        .plan_document(&doc_input(
+            "AWS-RunPatchBaseline",
+            &[0, WINDOWS],
+            &[("Operation", "Scan")],
+        ))
+        .await
+        .unwrap();
+    assert_eq!(
+        ok.targets.len(),
+        2,
+        "a document for every platform keeps Windows"
+    );
+    assert_eq!(r.aws.exec_calls().send_command, 0);
+}
+#[tokio::test]
+async fn a_document_plan_is_refused_in_a_read_only_context_and_for_other_document_types() {
+    let r = ready(false, true).await;
+    r.aws.use_demo_automation();
+    let e = r
+        .svc
+        .plan_document(&doc_input("AWS-UpdateSSMAgent", &[0], &[]))
+        .await
+        .unwrap_err();
+    assert_eq!(e.kind, ErrorKind::ReadOnlyContext);
+    let r = ready_on().await;
+    r.aws.use_demo_automation();
+    let e = r
+        .svc
+        .plan_document(&doc_input("AWS-NoSuchDocument", &[0], &[]))
+        .await
+        .unwrap_err();
+    assert_ne!(e.kind, ErrorKind::ExecuteModeOff);
+    assert!(r
+        .svc
+        .plan_document(&doc_input("a b", &[0], &[]))
+        .await
+        .is_err());
 }

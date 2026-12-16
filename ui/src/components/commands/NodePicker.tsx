@@ -14,7 +14,7 @@ export function nodeName(fleet: FleetDto | null, id: string): string | null {
 }
 
 /** The screens that report their picker to the Log panel. */
-export type PickerScreen = 'commands' | 'patch' | 'connectivity' | 'automation';
+export type PickerScreen = 'commands' | 'patch' | 'connectivity' | 'automation' | 'document';
 /** Why a fleet row cannot be a target whatever the screen: not an SSM managed node, or its SSM
  * state is unknown because the listing was refused. Null when the screen's own rule applies. */
 export function baseReason(n: NodeDto): string | null {
@@ -70,9 +70,18 @@ interface Props {
   unavailable: (n: NodeDto) => string | null;
   legend: string;
 }
-/** Checkbox list of every node of the loaded fleet: name, ID, platform and ping status. A node
- * that cannot be chosen stays in the list, disabled, with the reason next to it. The filter finds
- * a node by name or ID. Names came from AWS and are rendered as text. */
+/** The tags of a node that add to its Name, as `key=value` text. */
+function tagText(n: NodeDto): string {
+  return Object.entries(n.tags)
+    .filter(([k, v]) => !(k === 'Name' && v === n.name))
+    .map(([k, v]) => `${k}=${v}`)
+    .join(', ');
+}
+/** Table of every node of the loaded fleet: name, ID, platform, SSM status and tags. A node that
+ * cannot be chosen stays in the list, disabled, with the reason in the status column. The filter
+ * finds a node by name, ID, platform or tag, the header checkbox selects every selectable node
+ * that the filter shows, and the count says how many are selected. Cells are one line with an
+ * ellipsis and the full text in the title. Names came from AWS and are rendered as text. */
 export function NodePicker({ screen, fleet, selected, onChange, unavailable, legend }: Props) {
   const [filter, setFilter] = useState('');
   useLogPicker(screen, fleet, unavailable);
@@ -80,10 +89,24 @@ export function NodePicker({ screen, fleet, selected, onChange, unavailable, leg
   const rows = useMemo(() => {
     const f = filter.trim().toLowerCase();
     return all.filter(
-      (r) => f === '' || r.id.toLowerCase().includes(f) || (r.name ?? '').toLowerCase().includes(f),
+      (r) =>
+        f === '' ||
+        r.id.toLowerCase().includes(f) ||
+        (r.name ?? '').toLowerCase().includes(f) ||
+        (r.platform ?? '').toLowerCase().includes(f) ||
+        tagText(r).toLowerCase().includes(f),
     );
   }, [all, filter]);
   const counts = pickerCounts(fleet, unavailable);
+  const pickable = rows.filter((r) => (baseReason(r) ?? unavailable(r)) === null);
+  const allShown = pickable.length > 0 && pickable.every((r) => selected.includes(r.id));
+  const someShown = pickable.some((r) => selected.includes(r.id));
+  const toggleAll = () =>
+    onChange(
+      allShown
+        ? selected.filter((id) => !pickable.some((r) => r.id === id))
+        : [...selected, ...pickable.map((r) => r.id).filter((id) => !selected.includes(id))],
+    );
   return (
     <>
       <legend>{legend}</legend>
@@ -91,13 +114,20 @@ export function NodePicker({ screen, fleet, selected, onChange, unavailable, leg
         <p className="empty">Loading the fleet of this context…</p>
       ) : (
         <>
-          <label>
-            Filter nodes
-            <input value={filter} onChange={(e) => setFilter(e.target.value)} />
-          </label>
-          <p className="note">
-            {counts.total} nodes, {counts.selectable} selectable
-          </p>
+          <div className="picker-bar">
+            <label>
+              Filter nodes
+              <input
+                value={filter}
+                placeholder="Name, ID, platform or tag"
+                onChange={(e) => setFilter(e.target.value)}
+              />
+            </label>
+            <p className="note">
+              {counts.total} nodes, {counts.selectable} selectable
+            </p>
+            <p className="count">{selected.length} selected</p>
+          </div>
           {all.length === 0 && (
             <p className="empty">The fleet of this context has no nodes. Refresh it in Fleet.</p>
           )}
@@ -108,38 +138,94 @@ export function NodePicker({ screen, fleet, selected, onChange, unavailable, leg
               ssm:DescribeInstanceInformation.
             </p>
           )}
-          <ul className="target-list" aria-label="Nodes">
-            {rows.map((r) => {
-              const why = baseReason(r) ?? unavailable(r);
-              return (
-                <li key={r.id}>
-                  <label className="inline">
-                    <input
-                      type="checkbox"
-                      aria-label={`Target ${r.id}`}
-                      checked={selected.includes(r.id)}
-                      disabled={why !== null}
-                      onChange={(e) =>
-                        onChange(
-                          e.target.checked
-                            ? [...selected, r.id]
-                            : selected.filter((x) => x !== r.id),
-                        )
-                      }
-                    />
-                    <span>{r.name ?? ''}</span>
-                    <span className="mono">{r.id}</span>
-                    <span>{r.platform ?? ''}</span>
-                    <span>{r.readiness === 'Ready' ? 'Online' : r.readiness}</span>
-                    {why !== null && <span className="note">{why}</span>}
-                  </label>
-                </li>
-              );
-            })}
-          </ul>
+          <div className="table-wrap node-table-wrap">
+            <table className="node-table" aria-label="Nodes">
+              <colgroup>
+                <col className="col-check" />
+                <col className="col-name" />
+                <col className="col-id" />
+                <col className="col-platform" />
+                <col className="col-status" />
+                <col className="col-tags" />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th scope="col" className="select-cell">
+                    <label className="cell-check">
+                      <input
+                        type="checkbox"
+                        aria-label={`Select all ${pickable.length} shown nodes`}
+                        checked={allShown}
+                        ref={(el) => {
+                          if (el !== null) el.indeterminate = someShown && !allShown;
+                        }}
+                        disabled={pickable.length === 0}
+                        onChange={toggleAll}
+                      />
+                    </label>
+                  </th>
+                  <th scope="col">Name</th>
+                  <th scope="col">ID</th>
+                  <th scope="col">Platform</th>
+                  <th scope="col">SSM status</th>
+                  <th scope="col">Tags</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => {
+                  const why = baseReason(r) ?? unavailable(r);
+                  const status = r.readiness === 'Ready' ? 'Online' : r.readiness;
+                  const tags = tagText(r);
+                  return (
+                    <tr key={r.id} className={selected.includes(r.id) ? 'selected' : undefined}>
+                      <td className="select-cell">
+                        <label className="cell-check">
+                          <input
+                            type="checkbox"
+                            aria-label={`Target ${r.id}`}
+                            checked={selected.includes(r.id)}
+                            disabled={why !== null}
+                            onChange={(e) =>
+                              onChange(
+                                e.target.checked
+                                  ? [...selected, r.id]
+                                  : selected.filter((x) => x !== r.id),
+                              )
+                            }
+                          />
+                        </label>
+                      </td>
+                      <td className="clip" title={r.name ?? ''}>
+                        <span>{r.name ?? ''}</span>
+                      </td>
+                      <td className="id clip" title={r.id}>
+                        {r.id}
+                      </td>
+                      <td className="clip" title={r.platform ?? ''}>
+                        <span>{r.platform ?? ''}</span>
+                      </td>
+                      <td className="clip" title={why ?? status}>
+                        <span>{status}</span>
+                        {why !== null && <span className="note"> {why}</span>}
+                      </td>
+                      <td className="clip" title={tags}>
+                        {tags}
+                      </td>
+                    </tr>
+                  );
+                })}
+                {rows.length === 0 && all.length > 0 && (
+                  <tr>
+                    <td colSpan={6} className="empty">
+                      No node matches the filter.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
         </>
       )}
-      <p className="count">{selected.length} selected</p>
     </>
   );
 }

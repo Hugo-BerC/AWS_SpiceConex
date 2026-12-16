@@ -84,7 +84,7 @@ export function PlanForm(p: Props) {
         if (request !== null && p.disabledReason === null) p.onPlan(request);
       }}
     >
-      <fieldset disabled={p.disabledReason !== null || p.busy}>
+      <fieldset disabled={p.disabledReason !== null || p.busy} className="half">
         <legend>Document</legend>
         <label className="inline">
           <input
@@ -105,41 +105,11 @@ export function PlanForm(p: Props) {
           PowerShell (AWS-RunPowerShellScript)
         </label>
         <p className="hint">
-          Run Command offers only these two documents by design (ADR-0014). Other documents are in
+          Other Run Command documents are under &quot;Any SSM document&quot;. Runbooks are in
           Automation.
         </p>
       </fieldset>
-      <fieldset disabled={p.disabledReason !== null || p.busy}>
-        <NodePicker
-          screen="commands"
-          fleet={p.fleet}
-          selected={p.values.selected}
-          onChange={(selected) => set({ selected })}
-          legend="Targets (1 to 50, Online nodes only)"
-          unavailable={(r) =>
-            r.readiness === 'Ready' ? null : `not Online (${r.not_ready_cause ?? r.readiness})`
-          }
-        />
-        {show('targets') !== undefined && <p role="alert">{show('targets')}</p>}
-      </fieldset>
-      <fieldset disabled={p.disabledReason !== null || p.busy}>
-        <legend>Commands</legend>
-        <label>
-          Commands (1 to 100 lines, 32 KiB at most)
-          <textarea
-            rows={5}
-            value={p.values.commands}
-            spellCheck={false}
-            onChange={(e) => set({ commands: e.target.value })}
-            aria-invalid={show('commands') !== undefined}
-          />
-        </label>
-        <p className="count">
-          {lineCount(p.values.commands)} lines, {byteLength(p.values.commands)} bytes
-        </p>
-        {show('commands') !== undefined && <p role="alert">{show('commands')}</p>}
-      </fieldset>
-      <fieldset disabled={p.disabledReason !== null || p.busy} className="limits">
+      <fieldset disabled={p.disabledReason !== null || p.busy} className="limits half">
         <legend>Limits</legend>
         <label>
           {`Concurrency (1 to ${p.production ? 10 : 50}${p.production ? ' in production' : ''})`}
@@ -171,6 +141,36 @@ export function PlanForm(p: Props) {
         <p className="note">
           Delivery timeout: the command does not start if not delivered within this time.
         </p>
+      </fieldset>
+      <fieldset disabled={p.disabledReason !== null || p.busy}>
+        <NodePicker
+          screen="commands"
+          fleet={p.fleet}
+          selected={p.values.selected}
+          onChange={(selected) => set({ selected })}
+          legend="Targets (1 to 50, Online nodes only)"
+          unavailable={(r) =>
+            r.readiness === 'Ready' ? null : `not Online (${r.not_ready_cause ?? r.readiness})`
+          }
+        />
+        {show('targets') !== undefined && <p role="alert">{show('targets')}</p>}
+      </fieldset>
+      <fieldset disabled={p.disabledReason !== null || p.busy}>
+        <legend>Commands</legend>
+        <label>
+          Commands (1 to 100 lines, 32 KiB at most)
+          <textarea
+            rows={5}
+            value={p.values.commands}
+            spellCheck={false}
+            onChange={(e) => set({ commands: e.target.value })}
+            aria-invalid={show('commands') !== undefined}
+          />
+        </label>
+        <p className="count">
+          {lineCount(p.values.commands)} lines, {byteLength(p.values.commands)} bytes
+        </p>
+        {show('commands') !== undefined && <p role="alert">{show('commands')}</p>}
       </fieldset>
       {p.error !== null && (
         <div className="error" role="alert">

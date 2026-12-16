@@ -75,6 +75,9 @@ pub enum DocumentKey {
     Shell,
     PowerShell,
     PatchBaseline,
+    /// Any Run Command document chosen from the list (ADR-0014 amendment 2). Never parsed from
+    /// the UI.
+    Custom,
 }
 
 impl DocumentKey {
@@ -93,6 +96,7 @@ impl DocumentKey {
             Self::Shell => "shell",
             Self::PowerShell => "powershell",
             Self::PatchBaseline => "patch_baseline",
+            Self::Custom => "custom",
         }
     }
 }
