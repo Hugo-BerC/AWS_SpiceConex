@@ -210,6 +210,12 @@ pub async fn stop_all(app: AppHandle, state: S<'_>, quit: bool) -> R<()> {
 pub async fn test_tunnel(state: S<'_>, run_id: String, http: bool) -> R<TunnelTestDto> {
     state.test_tunnel(&run_id, http).await
 }
+/// Local: open the local end of a Ready tunnel in the default browser. The URL is built in the backend
+/// from the registry (http://localhost:<port>/), never taken from the UI.
+#[tauri::command(rename_all = "snake_case")]
+pub fn open_tunnel_in_browser(state: S<'_>, run_id: String) -> R<()> {
+    state.open_tunnel_in_browser(&run_id)
+}
 #[tauri::command(rename_all = "snake_case")]
 pub fn terminal_input(state: S<'_>, run_id: String, data: String) -> R<()> {
     state.terminal_input(&run_id, &data)

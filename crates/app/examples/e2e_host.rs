@@ -131,6 +131,10 @@ async fn dispatch(state: &AppState, cmd: &str, args: &Value) -> Reply {
             let input: SettingsInput = arg(args, "input")?;
             to_value(state.set_settings(input).await?)
         }
+        // The host returns the address instead of opening a browser.
+        "open_tunnel_in_browser" => {
+            to_value(state.tunnel_browser_url(&arg::<String>(args, "run_id")?)?)
+        }
         "test_tunnel" => to_value(
             state
                 .test_tunnel(&arg::<String>(args, "run_id")?, false)

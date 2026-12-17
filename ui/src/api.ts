@@ -157,6 +157,8 @@ export const api = {
   stopAll: (quit: boolean) => invoke<null>('stop_all', { quit }),
   testTunnel: (runId: string, http: boolean) =>
     invoke<TunnelTestDto>('test_tunnel', { run_id: runId, http }),
+  // The backend builds http://localhost:<port>/ from the registry; the UI sends the run id only.
+  openTunnelInBrowser: (runId: string) => invoke<null>('open_tunnel_in_browser', { run_id: runId }),
   terminalInput: (runId: string, data: string) =>
     invoke<null>('terminal_input', { run_id: runId, data }),
   terminalResize: (runId: string, rows: number, cols: number) =>

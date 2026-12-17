@@ -406,6 +406,12 @@ impl AppState {
     pub async fn set_settings(&self, input: SettingsInput) -> ApiResult<SettingsDto> {
         each!(self, a => a.set_settings(input).await)
     }
+    pub fn open_tunnel_in_browser(&self, run_id: &str) -> ApiResult<()> {
+        each!(self, a => a.open_tunnel_in_browser(run_id))
+    }
+    pub fn tunnel_browser_url(&self, run_id: &str) -> ApiResult<String> {
+        each!(self, a => a.tunnel_browser_url(run_id))
+    }
     pub async fn test_tunnel(&self, run_id: &str, http: bool) -> ApiResult<TunnelTestDto> {
         each!(self, a => a.test_tunnel(run_id, http).await)
     }
