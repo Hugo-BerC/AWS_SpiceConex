@@ -144,6 +144,9 @@ jobs:
           if [ "$SIGNED" = "true" ] && [ "$RUNNER_OS" = "Windows" ]; then args+=(--config "$RUNNER_TEMP/signing.conf.json"); fi
           # macOS keeps signing on so APPLE_SIGNING_IDENTITY='-' gives an ad-hoc signature; --no-sign skipped it.
           if [ "$SIGNED" != "true" ] && [ "$RUNNER_OS" != "macOS" ]; then args+=(--no-sign); fi
+          # Tauri tries to import a certificate whenever APPLE_CERTIFICATE is set, even to ''. Unset the empty
+          # variables so only the ad-hoc identity remains.
+          if [ "$SIGNED" != "true" ] && [ "$RUNNER_OS" = "macOS" ]; then unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; fi
           cargo tauri build "${args[@]}" -- --locked
       - name: Stage installers with the version label
         env:
