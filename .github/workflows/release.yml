@@ -126,7 +126,9 @@ jobs:
           # Signing variables are read only when sigcheck found them. Empty values mean unsigned.
           APPLE_CERTIFICATE: ''
           APPLE_CERTIFICATE_PASSWORD: ''
-          APPLE_SIGNING_IDENTITY: ''
+          # '-' = ad-hoc signature (free, no Apple account). Not notarized: Gatekeeper still warns, but the
+          # app is no longer reported as damaged and 'Open Anyway' in Privacy & Security works.
+          APPLE_SIGNING_IDENTITY: '-'
           APPLE_ID: ''
           APPLE_PASSWORD: ''
           APPLE_TEAM_ID: ''

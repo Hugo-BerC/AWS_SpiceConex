@@ -172,6 +172,10 @@ function install(installer, inst, platform) {
     if (!app) fail('no .app inside the dmg');
     const c = run('cp', ['-R', join(mnt, app), inst]);
     if (c.status !== 0) fail(`copy of the app failed: ${c.stderr}`);
+    // The release build signs ad-hoc (or with a Developer ID): the copied bundle must carry a valid signature.
+    const v = run('codesign', ['--verify', '--deep', '--strict', join(inst, app)]);
+    if (v.status !== 0) fail(`codesign --verify failed: ${(v.stderr ?? '').slice(0, 300)}`);
+    console.log('smoke: code signature verified');
   } finally {
     run('hdiutil', ['detach', '-force', mnt]);
     rmSync(tmpMnt, { recursive: true, force: true });
