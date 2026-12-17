@@ -8,7 +8,7 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-const EXPECTED: [&str; 89] = [
+const EXPECTED: [&str; 90] = [
     "list_profiles",
     "select_context",
     "sign_in",
@@ -62,6 +62,7 @@ const EXPECTED: [&str; 89] = [
     "inventory_counts",
     "inventory_run",
     "inventory_more",
+    "inventory_activate",
     "inventory_view",
     "inventory_get_item",
     "automation_list_documents",

@@ -101,6 +101,7 @@ pub fn run(state: AppState) -> Result<(), tauri::Error> {
             commands::inventory_counts,
             commands::inventory_run,
             commands::inventory_more,
+            commands::inventory_activate,
             commands::inventory_view,
             commands::inventory_get_item,
             commands::automation_list_documents,

@@ -31,6 +31,8 @@ pub struct ProjectedRow {
 /// What the screen shows of the loaded result.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ListingView {
+    /// Identifies the listing: several can stay open (one per tab) and ctivate switches.
+    pub id: u32,
     pub aggregator: String,
     pub query: String,
     pub rows: Vec<ProjectedRow>,
@@ -57,6 +59,8 @@ pub struct ItemView {
 
 #[derive(Default)]
 struct Loaded {
+    /// 0 means no listing yet.
+    id: u32,
     /// Generation of the inventory context the rows belong to.
     generation: Option<Generation>,
     /// Bumped by every run and context change, so a late page is dropped.
@@ -73,6 +77,10 @@ pub struct InventoryService<A, C, S, K> {
     ctx: Arc<ContextService<A, C, S, K>>,
     aws: Arc<A>,
     state: Mutex<Loaded>,
+    /// Earlier listings of this context, switched in by ctivate.
+    parked: Mutex<Vec<Loaded>>,
+    next_id: AtomicU64,
+    next_epoch: AtomicU64,
     calls: AtomicU64,
 }
 
@@ -101,6 +109,9 @@ macro_rules! call {
     }};
 }
 
+/// Listings kept besides the current one (the screen allows 10 tabs).
+const MAX_PARKED: usize = 9;
+
 fn check_fields(fields: &[String]) -> Result<(), AppError> {
     if fields.len() > MAX_FIELDS {
         return Err(AppError::validation("Too many columns"));
@@ -115,6 +126,9 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> InventoryService<A,
             ctx,
             aws,
             state: Mutex::new(Loaded::default()),
+            parked: Mutex::new(Vec::new()),
+            next_id: AtomicU64::new(0),
+            next_epoch: AtomicU64::new(0),
             calls: AtomicU64::new(0),
         }
     }
@@ -128,8 +142,12 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> InventoryService<A,
     }
 
     fn clear(&self) {
+        self.parked
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
         let mut st = self.lock();
-        let epoch = st.epoch + 1;
+        let epoch = self.next_epoch.fetch_add(1, Ordering::SeqCst) + 1;
         *st = Loaded {
             epoch,
             ..Loaded::default()
@@ -196,18 +214,63 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> InventoryService<A,
         let epoch = {
             let mut st = self.lock();
             let generation = st.generation;
-            let epoch = st.epoch + 1;
-            *st = Loaded {
-                generation,
-                epoch,
-                aggregator: aggregator.to_owned(),
-                query: query.clone(),
-                limit,
-                ..Loaded::default()
-            };
+            let epoch = self.next_epoch.fetch_add(1, Ordering::SeqCst) + 1;
+            let id =
+                u32::try_from(self.next_id.fetch_add(1, Ordering::SeqCst) + 1).unwrap_or(u32::MAX);
+            let old = std::mem::replace(
+                &mut *st,
+                Loaded {
+                    id,
+                    generation,
+                    epoch,
+                    aggregator: aggregator.to_owned(),
+                    query: query.clone(),
+                    limit,
+                    ..Loaded::default()
+                },
+            );
+            drop(st);
+            self.park(old);
             epoch
         };
         self.fetch(epoch, aggregator, &query, None).await?;
+        self.view(fields)
+    }
+
+    /// Keep an earlier listing for ctivate. At most MAX_PARKED: the oldest is dropped.
+    fn park(&self, old: Loaded) {
+        if old.id == 0 {
+            return;
+        }
+        let mut p = self.parked.lock().unwrap_or_else(|e| e.into_inner());
+        p.push(old);
+        while p.len() > MAX_PARKED {
+            let oldest = p
+                .iter()
+                .enumerate()
+                .min_by_key(|(_, l)| l.id)
+                .map(|(i, _)| i);
+            if let Some(i) = oldest {
+                p.remove(i);
+            }
+        }
+    }
+
+    /// Make listing id the current one (more, view and item act on it) and return it.
+    pub fn activate(&self, id: u32, fields: &[String]) -> Result<ListingView, AppError> {
+        check_fields(fields)?;
+        self.drop_if_stale();
+        if self.lock().id != id {
+            let found = {
+                let mut p = self.parked.lock().unwrap_or_else(|e| e.into_inner());
+                p.iter().position(|l| l.id == id).map(|i| p.remove(i))
+            };
+            let Some(found) = found else {
+                return Err(AppError::validation("Unknown listing"));
+            };
+            let old = std::mem::replace(&mut *self.lock(), found);
+            self.park(old);
+        }
         self.view(fields)
     }
 
@@ -270,6 +333,7 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> InventoryService<A,
         let st = self.lock();
         let capped = st.rows.len() >= st.limit as usize && st.limit > 0;
         Ok(ListingView {
+            id: st.id,
             aggregator: st.aggregator.clone(),
             query: st.query.clone(),
             rows: st

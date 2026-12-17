@@ -140,6 +140,8 @@ export const api = {
   inventoryRun: (request: InventoryRunRequest) =>
     invoke<InventoryListingDto>('inventory_run', { request }),
   inventoryMore: (fields: string[]) => invoke<InventoryListingDto>('inventory_more', { fields }),
+  inventoryActivate: (id: number, fields: string[]) =>
+    invoke<InventoryListingDto>('inventory_activate', { id, fields }),
   inventoryView: (fields: string[]) => invoke<InventoryListingDto>('inventory_view', { fields }),
   inventoryGetItem: (index: number) => invoke<InventoryItemDto>('inventory_get_item', { index }), // Storage (M11): read-only EFS and FSx listing and detail.
   listStorage: () => invoke<StorageListDto>('list_storage', {}),

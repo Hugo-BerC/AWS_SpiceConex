@@ -470,6 +470,11 @@ pub async fn inventory_more(state: S<'_>, fields: Vec<String>) -> R<InventoryLis
     state.inventory_more(&fields).await
 }
 
+/// Local: switch to another loaded inventory listing (one per tab). No AWS call.
+#[tauri::command(rename_all = "snake_case")]
+pub fn inventory_activate(state: S<'_>, id: u32, fields: Vec<String>) -> R<InventoryListingDto> {
+    state.inventory_activate(id, &fields)
+}
 /// Local: the loaded inventory rows with other columns. No AWS call.
 #[tauri::command(rename_all = "snake_case")]
 pub fn inventory_view(state: S<'_>, fields: Vec<String>) -> R<InventoryListingDto> {

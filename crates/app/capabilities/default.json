@@ -57,6 +57,7 @@
     "allow-inventory-counts",
     "allow-inventory-run",
     "allow-inventory-more",
+    "allow-inventory-activate",
     "allow-inventory-view",
     "allow-inventory-get-item",
     "allow-automation-list-documents",

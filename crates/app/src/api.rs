@@ -651,6 +651,12 @@ where
         ))
     }
 
+    /// Switch to an earlier listing of this context (one per tab). No AWS call.
+    pub fn inventory_activate(&self, id: u32, fields: &[String]) -> ApiResult<InventoryListingDto> {
+        Ok(InventoryListingDto::from(
+            &self.rt.inventory.activate(id, fields)?,
+        ))
+    }
     /// The loaded rows with other columns. No AWS call.
     pub fn inventory_view(&self, fields: &[String]) -> ApiResult<InventoryListingDto> {
         Ok(InventoryListingDto::from(&self.rt.inventory.view(fields)?))

@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { Inventory, type InventoryApi } from './Inventory';
+import { Inventory, MAX_TABS, tabTitle, type InventoryApi } from './Inventory';
 import { JsonViewer } from './JsonViewer';
 import { BASE_COLUMNS, toCsv } from './inventoryModel';
 import type { InventoryListingDto } from '../../generated/InventoryListingDto';
@@ -23,7 +23,11 @@ const row = (i: number, over: Partial<InventoryRowDto> = {}): InventoryRowDto =>
   ...over,
 });
 
-const listing = (rows: InventoryRowDto[], over: Partial<InventoryListingDto> = {}) => ({
+const listing = (
+  rows: InventoryRowDto[],
+  over: Partial<InventoryListingDto> = {},
+): InventoryListingDto => ({
+  id: 1,
   aggregator: 'org-aggregator',
   query: "SELECT resourceId, resourceName WHERE resourceType = 'AWS::EC2::Instance'",
   rows,
@@ -92,6 +96,7 @@ function mockApi(over: Partial<InventoryApi> = {}): InventoryApi {
     ),
     inventoryRun: vi.fn(async () => listing([row(0), row(1), row(2)], { more: true })),
     inventoryMore: vi.fn(async () => listing([row(0), row(1), row(2), row(3)])),
+    inventoryActivate: vi.fn(async (id: number) => listing([row(id), row(id + 10)], { id })),
     inventoryView: vi.fn(async (fields: string[]) =>
       listing(
         [0, 1, 2].map((i) =>
@@ -274,5 +279,80 @@ describe('configuration item viewer', () => {
     render(<JsonViewer json="not json <b>x</b>" fileName="x.json" />);
     expect(screen.getByRole('tab', { name: 'Raw' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByText('not json <b>x</b>')).toBeInTheDocument();
+  });
+});
+
+describe('inventory result tabs', () => {
+  let n = 0;
+  const runs = () =>
+    vi.fn(async () => {
+      n += 1;
+      return listing(
+        Array.from({ length: n }, (_, i) => row(i)),
+        { id: n },
+      );
+    });
+  it('opens every run in a new tab, keeps each tab state and closes with X, middle-click and Mod+W', async () => {
+    n = 0;
+    const api = mockApi({ inventoryRun: runs() });
+    await toListing(api);
+    const run = () => userEvent.click(screen.getByRole('button', { name: 'Run query' }));
+    await run();
+    await screen.findByRole('tab', { name: /AWS::EC2::Instance · all\/all · 1$/ });
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search' }), 'web-0');
+    await run();
+    await screen.findByRole('tab', { name: /· 2$/ });
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs).toHaveLength(2);
+    expect(tabs[1]).toHaveAttribute('aria-selected', 'true');
+    // The new tab has its own, empty search.
+    expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveValue('');
+    await userEvent.click(tabs[0] as HTMLElement);
+    expect(api.inventoryActivate).toHaveBeenCalledWith(1, []);
+    expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveValue('web-0');
+    // Middle-click closes the second tab, Mod+W the active one, X is a button per tab.
+    await userEvent.pointer({
+      keys: '[MouseMiddle]',
+      target: screen.getAllByRole('tab')[1] as HTMLElement,
+    });
+    expect(screen.getAllByRole('tab')).toHaveLength(1);
+    await run();
+    await screen.findByRole('tab', { name: /· 3$/ });
+    await userEvent.keyboard('{Control>}w{/Control}');
+    expect(screen.getAllByRole('tab')).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: /^Close tab/ }));
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.queryByRole('table')).toBeNull();
+  });
+  it('keeps at most 10 tabs and clears them all on an aggregator change', async () => {
+    n = 0;
+    const api = mockApi({ inventoryRun: runs() });
+    await toListing(api);
+    for (let i = 0; i < MAX_TABS + 1; i += 1) {
+      await userEvent.click(screen.getByRole('button', { name: 'Run query' }));
+      await screen.findByRole('tab', { name: new RegExp(`· ${i + 1}$`) });
+    }
+    expect(screen.getAllByRole('tab')).toHaveLength(MAX_TABS);
+    expect(screen.queryByRole('tab', { name: /· 1$/ })).toBeNull();
+    expect(screen.getAllByText(/oldest was closed/).length).toBeGreaterThan(0);
+    await pick(/^Aggregator \(/, 'work');
+    await waitFor(() => expect(screen.queryByRole('tab')).toBeNull());
+  });
+  it('titles a tab with the type or search text, short account and region, and rows', () => {
+    const req = {
+      aggregator: 'a',
+      resource_type: 'AWS::S3::Bucket',
+      search: null,
+      account_id: '111111111234',
+      region: 'eu-west-1',
+      limit: 5000,
+      fields: [],
+    };
+    expect(tabTitle({ req, global: undefined }, 1200)).toBe(
+      'AWS::S3::Bucket · …1234/eu-west-1 · 1,200',
+    );
+    expect(tabTitle({ req: { ...req, account_id: null, region: null }, global: '10.0' }, 3)).toBe(
+      '"10.0" · all/all · 3',
+    );
   });
 });

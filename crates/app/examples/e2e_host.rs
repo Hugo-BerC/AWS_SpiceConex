@@ -308,6 +308,10 @@ async fn dispatch(state: &AppState, cmd: &str, args: &Value) -> Reply {
                 .inventory_more(&arg::<Vec<String>>(args, "fields")?)
                 .await?,
         ),
+        "inventory_activate" => to_value(state.inventory_activate(
+            arg::<u32>(args, "id")?,
+            &arg::<Vec<String>>(args, "fields")?,
+        )?),
         "inventory_view" => to_value(state.inventory_view(&arg::<Vec<String>>(args, "fields")?)?),
         "inventory_get_item" => to_value(state.inventory_get_item(arg(args, "index")?).await?),
         "automation_list_documents" => to_value(

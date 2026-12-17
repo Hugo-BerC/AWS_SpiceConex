@@ -313,6 +313,9 @@ impl AppState {
     pub async fn inventory_more(&self, fields: &[String]) -> ApiResult<InventoryListingDto> {
         each!(self, a => a.inventory_more(fields).await)
     }
+    pub fn inventory_activate(&self, id: u32, fields: &[String]) -> ApiResult<InventoryListingDto> {
+        each!(self, a => a.inventory_activate(id, fields))
+    }
     pub fn inventory_view(&self, fields: &[String]) -> ApiResult<InventoryListingDto> {
         each!(self, a => a.inventory_view(fields))
     }
