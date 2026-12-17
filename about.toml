@@ -11,6 +11,7 @@ accepted = [
     "Zlib",
     "CC0-1.0",
     "MPL-2.0",
+    "BlueOak-1.0.0", # minicbor (CBOR codec of aws-smithy-cbor, CloudWatch rpcv2). Permissive, OSI approved.
 ]
 ignore-dev-dependencies = true
 ignore-build-dependencies = false
