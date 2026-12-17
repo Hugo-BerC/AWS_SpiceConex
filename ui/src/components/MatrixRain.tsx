@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 
 /** Characters of the rain: half-width katakana-like glyphs and digits. Decoration only. */
 export const RAIN_GLYPHS = 'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ0123456789';
+/** Head glyph first (near white), then the trail: three greens fading to dark. */
+export const RAIN_COLORS = ['#eafff0', '#00ff66', '#00b84a', '#007a33'] as const;
 const CELL = 18;
 const STEP_MS = 55;
 /** Never faster than this many frames per second. */
@@ -73,11 +75,16 @@ export function MatrixRain() {
       for (let i = 0; i < drops.length; i += 1) {
         const y = (drops[i] ?? 0) * CELL;
         if (y >= 0) {
-          const g = RAIN_GLYPHS[Math.floor(Math.random() * RAIN_GLYPHS.length)] ?? '0';
-          ctx.fillStyle = '#00ff66';
-          ctx.fillText(g, i * CELL, y - CELL);
-          ctx.fillStyle = '#b6ffcc';
-          ctx.fillText(g, i * CELL, y);
+          // Head near white, then a trail through three greens, bright to dark.
+          RAIN_COLORS.forEach((color, k) => {
+            const gy = y - k * CELL;
+            if (gy < 0) return;
+            const g = RAIN_GLYPHS[Math.floor(Math.random() * RAIN_GLYPHS.length)] ?? '0';
+            ctx.fillStyle = '#000a02';
+            ctx.fillRect(i * CELL, gy - CELL + 3, CELL, CELL);
+            ctx.fillStyle = color;
+            ctx.fillText(g, i * CELL, gy);
+          });
         }
         if (y > el.height && Math.random() > 0.975) drops[i] = 0;
         else drops[i] = (drops[i] ?? 0) + (Math.random() > 0.35 ? 1 : 0);

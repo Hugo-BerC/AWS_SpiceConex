@@ -59,7 +59,7 @@ use spice_core::domain::remote_exec::{
 };
 use spice_core::domain::session::RunId;
 use spice_core::domain::storage::{StorageService, FSX_TYPES};
-use spice_core::domain::tunnel::{TunnelMode, TunnelSpec};
+use spice_core::domain::tunnel::{TunnelMode, TunnelSpec, TunnelState};
 use spice_core::domain::validate::{
     validate_node_id, validate_node_ids, validate_reason, MAX_FAVOURITES,
 };
@@ -651,6 +651,12 @@ where
         ))
     }
 
+    /// Switch to an earlier listing of this context (one per tab). No AWS call.
+    pub fn inventory_activate(&self, id: u32, fields: &[String]) -> ApiResult<InventoryListingDto> {
+        Ok(InventoryListingDto::from(
+            &self.rt.inventory.activate(id, fields)?,
+        ))
+    }
     /// The loaded rows with other columns. No AWS call.
     pub fn inventory_view(&self, fields: &[String]) -> ApiResult<InventoryListingDto> {
         Ok(InventoryListingDto::from(&self.rt.inventory.view(fields)?))
@@ -859,6 +865,42 @@ where
         tokio::task::spawn_blocking(move || crate::tunnel_test::test_local(port, http))
             .await
             .map_err(|_| bad("The test did not finish"))
+    }
+    /// The fixed address of the local end of a Ready tunnel, for the default browser. The UI sends a
+    /// run id only: the URL is built here from the registry's port (http, localhost, nothing else).
+    pub fn tunnel_browser_url(&self, run_id: &str) -> ApiResult<String> {
+        let port = self.ready_tunnel_port(run_id)?;
+        exec::browser::local_http_url(port).ok_or_else(|| bad("The tunnel has no local port"))
+    }
+    /// Open the local end of a Ready tunnel in the default browser, and log it.
+    pub fn open_tunnel_in_browser(&self, run_id: &str) -> ApiResult<()> {
+        let port = self.ready_tunnel_port(run_id)?;
+        match exec::browser::open_local_http(port) {
+            Ok(url) => {
+                spice_core::applog::info("tunnel", &format!("opened {url} in the browser"));
+                Ok(())
+            }
+            Err(e) => {
+                spice_core::applog::warn("tunnel", &format!("browser not opened: {e}"));
+                Err(bad("The browser could not be opened"))
+            }
+        }
+    }
+    fn ready_tunnel_port(&self, run_id: &str) -> ApiResult<u16> {
+        let Target::Tunnel(id) = parse_run(run_id)? else {
+            return Err(bad("Only tunnels can be opened in the browser"));
+        };
+        let view = self
+            .rt
+            .tunnels
+            .list()
+            .into_iter()
+            .find(|v| v.record.run_id == id)
+            .ok_or_else(|| bad("Unknown run"))?;
+        if view.record.state != TunnelState::Ready {
+            return Err(bad("The tunnel is not Ready"));
+        }
+        Ok(view.record.local_port)
     }
     pub async fn stop_all(&self) -> ApiResult<()> {
         let sessions = self.rt.sessions.stop_all().await;

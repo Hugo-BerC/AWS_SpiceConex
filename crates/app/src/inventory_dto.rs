@@ -70,6 +70,8 @@ pub struct InventoryRowDto {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
 pub struct InventoryListingDto {
+    /// Identifies the listing (one per Inventory tab).
+    pub id: u32,
     pub aggregator: String,
     /// The advanced query that ran, read-only text.
     pub query: String,
@@ -182,6 +184,7 @@ impl From<&ProjectedRow> for InventoryRowDto {
 impl From<&ListingView> for InventoryListingDto {
     fn from(v: &ListingView) -> Self {
         Self {
+            id: v.id,
             aggregator: spice_core::redact::redact_name(&v.aggregator),
             query: spice_core::redact::redact_name(&v.query),
             rows: v.rows.iter().map(InventoryRowDto::from).collect(),

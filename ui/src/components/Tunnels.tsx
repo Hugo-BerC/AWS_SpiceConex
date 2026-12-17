@@ -30,6 +30,8 @@ interface Props {
   onDeleteFavourite: (name: string) => void;
   /** Test hook. The default calls the backend. */
   testTunnel?: (runId: string, http: boolean) => Promise<TunnelTestDto>;
+  /** Test hook. The default asks the backend to open http://localhost:<port>/. */
+  openInBrowser?: (runId: string) => Promise<unknown>;
 }
 
 function CopyText({ label, text }: { label: string; text: string }) {
@@ -174,6 +176,8 @@ export function Tunnels(p: Props) {
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
   const nodeLabel = (id: string) => p.fleet?.rows.find((n) => n.id === id)?.name ?? '';
   const test = p.testTunnel ?? api.testTunnel;
+  const openInBrowser = p.openInBrowser ?? api.openTunnelInBrowser;
+  const [browserError, setBrowserError] = useState<string | null>(null);
   // A stopped tunnel (Ended) leaves the table. A failed one stays until the user removes it.
   const tunnels = p.runs.filter(
     (r) => r.kind === 'tunnel' && r.state !== 'Ended' && !removed.has(r.run_id),
@@ -277,6 +281,7 @@ export function Tunnels(p: Props) {
           </ul>
           <h3>Running tunnels</h3>
           {tunnels.length === 0 && <p className="empty">No tunnels running.</p>}
+          {browserError !== null && <p role="alert">{browserError}</p>}
           {tunnels.length > 0 && (
             <div className="table-wrap">
               <table className="tunnel-table">
@@ -323,9 +328,28 @@ export function Tunnels(p: Props) {
                             ✕
                           </button>
                         ) : (
-                          <button type="button" onClick={() => p.onStop(r.run_id)}>
-                            Stop tunnel {r.run_id}
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              disabled={r.state !== 'Ready' || r.local_port === null}
+                              title={
+                                r.local_port !== null
+                                  ? `http://localhost:${r.local_port}/`
+                                  : undefined
+                              }
+                              onClick={() => {
+                                setBrowserError(null);
+                                openInBrowser(r.run_id).catch(() =>
+                                  setBrowserError('The browser could not be opened'),
+                                );
+                              }}
+                            >
+                              Open in browser
+                            </button>{' '}
+                            <button type="button" onClick={() => p.onStop(r.run_id)}>
+                              Stop tunnel {r.run_id}
+                            </button>
+                          </>
                         )}
                       </td>
                     </tr>

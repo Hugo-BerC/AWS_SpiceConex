@@ -119,3 +119,23 @@ describe('Tunnels running table', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('OK 127.0.0.1:8081 in 3 ms');
   });
 });
+describe('Open in browser', () => {
+  it('sends only the run id of a Ready tunnel and is disabled otherwise', async () => {
+    const open = vi.fn().mockResolvedValue(undefined);
+    const { rerender } = render(
+      <Tunnels {...base} runs={[run({ remote_port: 8080 })]} openInBrowser={open} />,
+    );
+    const btn = screen.getByRole('button', { name: 'Open in browser' });
+    expect(btn).toHaveAttribute('title', 'http://localhost:2222/');
+    await userEvent.click(btn);
+    expect(open).toHaveBeenCalledWith('r1');
+    rerender(<Tunnels {...base} runs={[run({ state: 'Starting' })]} openInBrowser={open} />);
+    expect(screen.getByRole('button', { name: 'Open in browser' })).toBeDisabled();
+  });
+  it('shows an error when the browser cannot be opened', async () => {
+    const open = vi.fn().mockRejectedValue(new Error('x'));
+    render(<Tunnels {...base} runs={[run({})]} openInBrowser={open} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Open in browser' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('could not be opened');
+  });
+});

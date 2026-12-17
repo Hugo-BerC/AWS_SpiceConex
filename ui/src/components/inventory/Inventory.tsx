@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { DrillView, type DrillPath } from '../DrillView';
 import { toAppError, type api as realApi } from '../../api';
 import type { AppErrorDto } from '../../generated/AppErrorDto';
@@ -8,6 +8,8 @@ import type { InventoryCountListDto } from '../../generated/InventoryCountListDt
 import type { InventoryItemDto } from '../../generated/InventoryItemDto';
 import type { InventoryListingDto } from '../../generated/InventoryListingDto';
 import type { InventoryRowDto } from '../../generated/InventoryRowDto';
+import type { InventoryRunRequest } from '../../generated/InventoryRunRequest';
+import { matchesShortcut } from '../../shortcuts';
 import type { ProfileDto } from '../../generated/ProfileDto';
 import { Combobox, type ComboOption } from '../Combobox';
 import { usePreselectRegion } from '../usePreselectRegion';
@@ -33,6 +35,7 @@ export type InventoryApi = Pick<
   | 'inventoryCounts'
   | 'inventoryRun'
   | 'inventoryMore'
+  | 'inventoryActivate'
   | 'inventoryView'
   | 'inventoryGetItem'
 >;
@@ -46,6 +49,51 @@ interface Props {
 }
 
 const ALL = '';
+/** At most this many result tabs; the oldest closes first (the backend keeps the same number). */
+export const MAX_TABS = 10;
+/** Table state of one result tab, saved while another tab is shown. */
+interface TabView {
+  search: string;
+  typeFilter: string;
+  sort: Sort | null;
+  fields: string[];
+  selected: number | null;
+  item: InventoryItemDto | null;
+  itemError: AppErrorDto | null;
+  scroll: number;
+}
+/** One result set: the request that made it (for Refresh), its rows and its table state. */
+interface Tab {
+  key: number;
+  req: InventoryRunRequest;
+  global: string | undefined;
+  expected: number | null;
+  listing: InventoryListingDto;
+  view: TabView;
+}
+/** Resource type or search text, account and region in short form, and the row count. */
+export function tabTitle(t: Pick<Tab, 'req' | 'global'>, rows: number): string {
+  const what = t.global !== undefined ? `"${t.global}"` : t.req.resource_type;
+  const acct = t.req.account_id === null ? 'all' : `…${t.req.account_id.slice(-4)}`;
+  const reg = t.req.region ?? 'all';
+  return `${what} · ${acct}/${reg} · ${rows.toLocaleString('en-US')}`;
+}
+function emptyView(fields: string[]): TabView {
+  return {
+    search: '',
+    typeFilter: '',
+    sort: null,
+    fields,
+    selected: null,
+    item: null,
+    itemError: null,
+    scroll: 0,
+  };
+}
+/** The scrolling box of the result table (the table wrapper, or the body itself). */
+function scrollBox(el: HTMLElement | null): HTMLElement | null {
+  return el?.querySelector<HTMLElement>('.table-wrap') ?? el;
+}
 const fmt = (n: number) => n.toLocaleString('en-US');
 
 function ErrorText({ error }: { error: AppErrorDto | null }) {
@@ -361,6 +409,13 @@ export function Inventory({ profiles, api, loadRegion }: Props) {
   const [itemError, setItemError] = useState<AppErrorDto | null>(null);
   const [calls, setCalls] = useState(0);
   const [notice, setNotice] = useState('');
+  const [tabs, setTabs] = useState<Tab[]>([]);
+  const [activeKey, setActiveKey] = useState<number | null>(null);
+  const tabSeq = useRef(0);
+  // Settles when the backend has switched to the listing of the shown tab.
+  const ready = useRef<Promise<unknown>>(Promise.resolve());
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const pendingScroll = useRef<number | null>(null);
   // Bumped by every context change and every new listing: late answers of older ones are dropped.
   const epoch = useRef(0);
 
@@ -386,8 +441,13 @@ export function Inventory({ profiles, api, loadRegion }: Props) {
     setRegions(null);
     setAccount(ALL);
     setRegion(ALL);
-    setListing(null);
     setListError(null);
+    // A new resource type keeps the open tabs; a context or aggregator change clears them.
+    if (step === 'type') return;
+    setTabs([]);
+    setActiveKey(null);
+    setLastGlobal(undefined);
+    setListing(null);
     setSelected(null);
     setItem(null);
     setItemError(null);
@@ -475,26 +535,154 @@ export function Inventory({ profiles, api, loadRegion }: Props) {
   };
 
   const [lastGlobal, setLastGlobal] = useState<string | undefined>(undefined);
-  const runQuery = (globalText?: string) => {
-    setLastGlobal(globalText);
+  /** Save the shown tab's table state into the list before another tab is shown. */
+  const saveActive = (ts: Tab[]): Tab[] => {
+    if (listing === null) return ts;
+    const view: TabView = {
+      search,
+      typeFilter,
+      sort,
+      fields,
+      selected,
+      item,
+      itemError,
+      scroll: scrollBox(bodyRef.current)?.scrollTop ?? 0,
+    };
+    return ts.map((t) => (t.key === activeKey ? { ...t, listing, view } : t));
+  };
+  const restore = (t: Tab) => {
+    setListing(t.listing);
+    setLastGlobal(t.global);
+    setSearch(t.view.search);
+    setTypeFilter(t.view.typeFilter);
+    setSort(t.view.sort);
+    setFields(t.view.fields);
+    setSelected(t.view.selected);
+    setItem(t.view.item);
+    setItemError(t.view.itemError);
+    setListError(null);
+    setPicker(false);
+    pendingScroll.current = t.view.scroll;
+    setActiveKey(t.key);
+  };
+  useEffect(() => {
+    const box = scrollBox(bodyRef.current);
+    if (pendingScroll.current === null || box === null) return;
+    box.scrollTop = pendingScroll.current;
+    pendingScroll.current = null;
+  }, [activeKey, listing]);
+  /** Make the backend page and open items of tab `t`; later calls wait for it. */
+  const activate = (t: Tab) => {
+    const e = epoch.current;
+    const p = api.inventoryActivate(t.listing.id, t.view.fields);
+    ready.current = p.catch(() => undefined);
+    p.then(
+      (l) => {
+        if (e === epoch.current) setListing(l);
+      },
+      (err: unknown) => {
+        if (e === epoch.current) setListError(toAppError(err));
+      },
+    );
+  };
+
+  /** Every run opens a new tab. With `replace` (Refresh) the same request reruns in that tab. */
+  const runQuery = (globalText?: string, replace?: Tab) => {
+    const req: InventoryRunRequest = replace?.req ?? {
+      aggregator,
+      resource_type: globalText === undefined ? rtype : '',
+      search: globalText ?? null,
+      account_id: account === ALL ? null : account,
+      region: region === ALL ? null : region,
+      limit,
+      fields,
+    };
+    const global = replace !== undefined ? replace.global : globalText;
+    const exp =
+      replace !== undefined ? replace.expected : globalText === undefined ? expected : null;
     const e = ++epoch.current;
-    setTypeFilter('');
     setListBusy(true);
     setListError(null);
-    setSelected(null);
-    setItem(null);
-    setSearch('');
-    api
-      .inventoryRun({
-        aggregator,
-        resource_type: globalText === undefined ? rtype : '',
-        search: globalText ?? null,
-        account_id: account === ALL ? null : account,
-        region: region === ALL ? null : region,
-        limit,
-        fields,
-      })
-      .then(
+    const run = api.inventoryRun({ ...req, fields: replace?.view.fields ?? req.fields });
+    ready.current = run.catch(() => undefined);
+    run.then(
+      (l) => {
+        if (e !== epoch.current) return;
+        setListBusy(false);
+        track(l.calls);
+        const tab: Tab = {
+          key: replace?.key ?? ++tabSeq.current,
+          req,
+          global,
+          expected: exp,
+          listing: l,
+          view: emptyView(l.fields),
+        };
+        const saved = saveActive(tabs);
+        let next =
+          replace !== undefined ? saved.map((t) => (t.key === tab.key ? tab : t)) : [...saved, tab];
+        if (next.length > MAX_TABS) {
+          next = next.slice(-MAX_TABS);
+          flash(`At most ${MAX_TABS} tabs: the oldest was closed`);
+        }
+        setTabs(next);
+        restore(tab);
+      },
+      (err: unknown) => {
+        if (e !== epoch.current) return;
+        setListBusy(false);
+        setListError(toAppError(err));
+      },
+    );
+  };
+
+  const switchTab = (key: number) => {
+    const target = tabs.find((t) => t.key === key);
+    if (key === activeKey || target === undefined) return;
+    ++epoch.current;
+    setTabs(saveActive(tabs));
+    setListBusy(false);
+    restore(target);
+    activate(target);
+  };
+
+  const closeTab = (key: number) => {
+    const i = tabs.findIndex((t) => t.key === key);
+    const rest = tabs.filter((t) => t.key !== key);
+    setTabs(rest);
+    if (key !== activeKey) return;
+    ++epoch.current;
+    setListBusy(false);
+    const next = rest[Math.min(i, rest.length - 1)];
+    if (next !== undefined) {
+      restore(next);
+      activate(next);
+    } else {
+      setActiveKey(null);
+      setListing(null);
+      setSelected(null);
+      setItem(null);
+      setLastGlobal(undefined);
+    }
+  };
+
+  // Mod+W closes the shown tab (registered in shortcuts.ts, listed in Help).
+  useEffect(() => {
+    const onKey = (ev: globalThis.KeyboardEvent) => {
+      if (activeKey !== null && matchesShortcut(ev, 'close-tab')) {
+        ev.preventDefault();
+        closeTab(activeKey);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  const loadMore = () => {
+    const e = epoch.current;
+    setListBusy(true);
+    void ready.current.then(() =>
+      api.inventoryMore(fields).then(
         (l) => {
           if (e !== epoch.current) return;
           setListBusy(false);
@@ -506,24 +694,7 @@ export function Inventory({ profiles, api, loadRegion }: Props) {
           setListBusy(false);
           setListError(toAppError(err));
         },
-      );
-  };
-
-  const loadMore = () => {
-    const e = epoch.current;
-    setListBusy(true);
-    api.inventoryMore(fields).then(
-      (l) => {
-        if (e !== epoch.current) return;
-        setListBusy(false);
-        setListing(l);
-        track(l.calls);
-      },
-      (err: unknown) => {
-        if (e !== epoch.current) return;
-        setListBusy(false);
-        setListError(toAppError(err));
-      },
+      ),
     );
   };
 
@@ -531,13 +702,15 @@ export function Inventory({ profiles, api, loadRegion }: Props) {
     setFields(next);
     if (listing === null) return;
     const e = epoch.current;
-    api.inventoryView(next).then(
-      (l) => {
-        if (e === epoch.current) setListing(l);
-      },
-      (err: unknown) => {
-        if (e === epoch.current) setListError(toAppError(err));
-      },
+    void ready.current.then(() =>
+      api.inventoryView(next).then(
+        (l) => {
+          if (e === epoch.current) setListing(l);
+        },
+        (err: unknown) => {
+          if (e === epoch.current) setListError(toAppError(err));
+        },
+      ),
     );
   };
 
@@ -548,15 +721,17 @@ export function Inventory({ profiles, api, loadRegion }: Props) {
     setSelected(index);
     setItem(null);
     setItemError(null);
-    api.inventoryGetItem(index).then(
-      (i) => {
-        if (e !== epoch.current || req !== itemReq.current) return;
-        setItem(i);
-        track(i.calls);
-      },
-      (err: unknown) => {
-        if (e === epoch.current && req === itemReq.current) setItemError(toAppError(err));
-      },
+    void ready.current.then(() =>
+      api.inventoryGetItem(index).then(
+        (i) => {
+          if (e !== epoch.current || req !== itemReq.current) return;
+          setItem(i);
+          track(i.calls);
+        },
+        (err: unknown) => {
+          if (e === epoch.current && req === itemReq.current) setItemError(toAppError(err));
+        },
+      ),
     );
   };
 
@@ -642,6 +817,7 @@ export function Inventory({ profiles, api, loadRegion }: Props) {
     rtype === '' ? 'todo' : listing !== null ? 'done' : 'current',
   ];
 
+  const activeTab = tabs.find((t) => t.key === activeKey);
   const csv = () => toCsv(shown, cols);
   const flash = (text: string) => {
     setNotice(text);
@@ -805,7 +981,7 @@ export function Inventory({ profiles, api, loadRegion }: Props) {
             disabled={rtype === '' || listBusy}
             onClick={() => runQuery()}
           >
-            {listBusy && listing === null ? 'Running...' : 'Run query'}
+            {listBusy && (listing === null || activeTab === undefined) ? 'Running...' : 'Run query'}
           </button>
         </div>
         <ErrorText error={aggError} />
@@ -821,6 +997,41 @@ export function Inventory({ profiles, api, loadRegion }: Props) {
         )}
       </div>
       <ErrorText error={listError} />
+      {tabs.length > 0 && (
+        <div className="inv-tabs" role="tablist" aria-label="Result tabs">
+          {tabs.map((t) => {
+            const rows = (t.key === activeKey ? listing : t.listing)?.rows.length ?? 0;
+            const title = tabTitle(t, rows);
+            return (
+              <div key={t.key} className="inv-tab" data-active={t.key === activeKey}>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={t.key === activeKey}
+                  title={title}
+                  onClick={() => switchTab(t.key)}
+                  onAuxClick={(ev) => {
+                    if (ev.button === 1) {
+                      ev.preventDefault();
+                      closeTab(t.key);
+                    }
+                  }}
+                >
+                  {title}
+                </button>
+                <button
+                  type="button"
+                  className="inv-tab-close"
+                  aria-label={`Close tab ${title}`}
+                  onClick={() => closeTab(t.key)}
+                >
+                  ✕
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
       {listing !== null && lastGlobal !== undefined && (
         <p className="inv-hint">Global search results for "{lastGlobal}".</p>
       )}
@@ -846,7 +1057,7 @@ export function Inventory({ profiles, api, loadRegion }: Props) {
             rootLabel="Resources"
             drill={invDrill}
             onRefresh={(depth) => {
-              if (depth === 0) runQuery(lastGlobal);
+              if (depth === 0) runQuery(activeTab?.global, activeTab);
               else if (selected !== null) openItem(selected);
             }}
             levels={[
@@ -865,7 +1076,7 @@ export function Inventory({ profiles, api, loadRegion }: Props) {
                     {search.trim() === ''
                       ? `${fmt(listing.rows.length)} loaded`
                       : `${fmt(shown.length)} of ${fmt(listing.rows.length)} loaded`}
-                    {expected !== null && ` (${fmt(expected)} discovered)`}
+                    {activeTab?.expected != null && ` (${fmt(activeTab.expected)} discovered)`}
                     {listing.capped && `, row limit ${fmt(listing.limit)} reached`}
                     {listing.skipped > 0 && `, ${listing.skipped} unreadable results skipped`}
                   </span>
@@ -919,7 +1130,11 @@ export function Inventory({ profiles, api, loadRegion }: Props) {
                     type="button"
                     disabled={shown.length === 0}
                     onClick={() =>
-                      downloadText(`inventory-${safeName(rtype)}.csv`, csv(), 'text/csv')
+                      downloadText(
+                        `inventory-${safeName(activeTab?.global ?? activeTab?.req.resource_type ?? rtype)}.csv`,
+                        csv(),
+                        'text/csv',
+                      )
                     }
                   >
                     Download CSV
@@ -937,7 +1152,7 @@ export function Inventory({ profiles, api, loadRegion }: Props) {
                 {listing.rows.length === 0 ? (
                   <p className="empty">The query returned no resources.</p>
                 ) : (
-                  <div className="inv-body">
+                  <div className="inv-body" ref={bodyRef}>
                     {shown.length === 0 ? (
                       <p className="empty">No loaded row matches the search.</p>
                     ) : (

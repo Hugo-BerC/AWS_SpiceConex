@@ -1,6 +1,8 @@
 //! Process and PTY execution adapter: `ProcessHost` over the Session Manager plugin, the plugin
-//! argument adapter (one module), the plugin output parser and the local port probe.
+//! argument adapter (one module), the plugin output parser, the local port probe and the browser
+//! opener for the local end of a tunnel.
 #![forbid(unsafe_code)]
+pub mod browser;
 pub mod host;
 pub mod plugin;
 pub mod plugin_output;

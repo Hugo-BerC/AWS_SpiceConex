@@ -140,6 +140,8 @@ export const api = {
   inventoryRun: (request: InventoryRunRequest) =>
     invoke<InventoryListingDto>('inventory_run', { request }),
   inventoryMore: (fields: string[]) => invoke<InventoryListingDto>('inventory_more', { fields }),
+  inventoryActivate: (id: number, fields: string[]) =>
+    invoke<InventoryListingDto>('inventory_activate', { id, fields }),
   inventoryView: (fields: string[]) => invoke<InventoryListingDto>('inventory_view', { fields }),
   inventoryGetItem: (index: number) => invoke<InventoryItemDto>('inventory_get_item', { index }), // Storage (M11): read-only EFS and FSx listing and detail.
   listStorage: () => invoke<StorageListDto>('list_storage', {}),
@@ -155,6 +157,8 @@ export const api = {
   stopAll: (quit: boolean) => invoke<null>('stop_all', { quit }),
   testTunnel: (runId: string, http: boolean) =>
     invoke<TunnelTestDto>('test_tunnel', { run_id: runId, http }),
+  // The backend builds http://localhost:<port>/ from the registry; the UI sends the run id only.
+  openTunnelInBrowser: (runId: string) => invoke<null>('open_tunnel_in_browser', { run_id: runId }),
   terminalInput: (runId: string, data: string) =>
     invoke<null>('terminal_input', { run_id: runId, data }),
   terminalResize: (runId: string, rows: number, cols: number) =>

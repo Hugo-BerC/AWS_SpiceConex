@@ -230,3 +230,29 @@ fn errors_reach_the_step_that_made_the_call() {
             .is_err());
     });
 }
+#[test]
+fn several_listings_stay_open_and_activate_switches_between_them() {
+    let (aws, inv) = rig();
+    run(async {
+        inv.select_context("admin", "eu-west-1").await.unwrap();
+        let a = inv.run("org-aggregator", &ec2(), None, &[]).await.unwrap();
+        let one = QuerySpec::new(
+            "AWS::EC2::Instance",
+            Some(DEMO_ACCOUNTS[1]),
+            Some("us-east-1"),
+        )
+        .unwrap();
+        let b = inv.run("org-aggregator", &one, None, &[]).await.unwrap();
+        assert_ne!(a.id, b.id);
+        let queries = aws.inventory_queries().len();
+        let back = inv.activate(a.id, &[]).unwrap();
+        assert_eq!(back.rows.len(), 100);
+        assert_eq!(aws.inventory_queries().len(), queries);
+        // `more` now pages the first listing.
+        assert_eq!(inv.more(&[]).await.unwrap().rows.len(), 200);
+        assert_eq!(inv.activate(b.id, &[]).unwrap().rows.len(), 55);
+        assert!(inv.activate(999, &[]).is_err());
+        inv.select_context("admin", "eu-west-1").await.unwrap();
+        assert!(inv.activate(a.id, &[]).is_err());
+    });
+}

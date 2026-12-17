@@ -131,6 +131,10 @@ async fn dispatch(state: &AppState, cmd: &str, args: &Value) -> Reply {
             let input: SettingsInput = arg(args, "input")?;
             to_value(state.set_settings(input).await?)
         }
+        // The host returns the address instead of opening a browser.
+        "open_tunnel_in_browser" => {
+            to_value(state.tunnel_browser_url(&arg::<String>(args, "run_id")?)?)
+        }
         "test_tunnel" => to_value(
             state
                 .test_tunnel(&arg::<String>(args, "run_id")?, false)
@@ -308,6 +312,10 @@ async fn dispatch(state: &AppState, cmd: &str, args: &Value) -> Reply {
                 .inventory_more(&arg::<Vec<String>>(args, "fields")?)
                 .await?,
         ),
+        "inventory_activate" => to_value(state.inventory_activate(
+            arg::<u32>(args, "id")?,
+            &arg::<Vec<String>>(args, "fields")?,
+        )?),
         "inventory_view" => to_value(state.inventory_view(&arg::<Vec<String>>(args, "fields")?)?),
         "inventory_get_item" => to_value(state.inventory_get_item(arg(args, "index")?).await?),
         "automation_list_documents" => to_value(

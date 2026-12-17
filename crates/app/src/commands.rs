@@ -210,6 +210,12 @@ pub async fn stop_all(app: AppHandle, state: S<'_>, quit: bool) -> R<()> {
 pub async fn test_tunnel(state: S<'_>, run_id: String, http: bool) -> R<TunnelTestDto> {
     state.test_tunnel(&run_id, http).await
 }
+/// Local: open the local end of a Ready tunnel in the default browser. The URL is built in the backend
+/// from the registry (http://localhost:<port>/), never taken from the UI.
+#[tauri::command(rename_all = "snake_case")]
+pub fn open_tunnel_in_browser(state: S<'_>, run_id: String) -> R<()> {
+    state.open_tunnel_in_browser(&run_id)
+}
 #[tauri::command(rename_all = "snake_case")]
 pub fn terminal_input(state: S<'_>, run_id: String, data: String) -> R<()> {
     state.terminal_input(&run_id, &data)
@@ -470,6 +476,11 @@ pub async fn inventory_more(state: S<'_>, fields: Vec<String>) -> R<InventoryLis
     state.inventory_more(&fields).await
 }
 
+/// Local: switch to another loaded inventory listing (one per tab). No AWS call.
+#[tauri::command(rename_all = "snake_case")]
+pub fn inventory_activate(state: S<'_>, id: u32, fields: Vec<String>) -> R<InventoryListingDto> {
+    state.inventory_activate(id, &fields)
+}
 /// Local: the loaded inventory rows with other columns. No AWS call.
 #[tauri::command(rename_all = "snake_case")]
 pub fn inventory_view(state: S<'_>, fields: Vec<String>) -> R<InventoryListingDto> {

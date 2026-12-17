@@ -20,6 +20,12 @@ export const SHORTCUTS: Shortcut[] = [
     global: true,
   },
   {
+    id: 'close-tab',
+    keys: ['Mod', 'W'],
+    description: 'Close the active Inventory result tab (middle-click on a tab also closes it)',
+    global: true,
+  },
+  {
     id: 'escape',
     keys: ['Esc'],
     description: 'Close the open dialog, panel or list',
