@@ -63,9 +63,15 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           cargo install --locked tauri-cli --version 2.13.0
           cargo install --locked cargo-cyclonedx --version 0.5.10
-          cargo install --locked cargo-about --version 0.9.3
+          # The cargo-about binary needs the 'cli' feature when built from source.
+          cargo install --locked cargo-about --version 0.9.3 --features cli
+          cargo tauri --version
+          cargo cyclonedx --version
+          cargo about --version
       - name: Reproducible timestamp
         run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
       - name: Third-party notices
@@ -219,9 +225,15 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           cargo install --locked tauri-cli --version 2.13.0
           cargo install --locked cargo-cyclonedx --version 0.5.10
-          cargo install --locked cargo-about --version 0.9.3
+          # The cargo-about binary needs the 'cli' feature when built from source.
+          cargo install --locked cargo-about --version 0.9.3 --features cli
+          cargo tauri --version
+          cargo cyclonedx --version
+          cargo about --version
       - name: Reproducible timestamp
         run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
       - name: Third-party notices

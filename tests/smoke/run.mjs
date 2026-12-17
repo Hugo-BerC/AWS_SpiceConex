@@ -146,12 +146,24 @@ function install(installer, inst, platform) {
     return { uninstall: () => rmSync(inst, { recursive: true, force: true }), hasUninstaller: true };
   }
   // macOS: mount read-only, copy the .app, detach.
-  const mnt = mkdtempSync(join(tmpdir(), 'spiceconex-mnt-'));
-  // Hosted macOS runners sometimes cancel the first attach ('attach canceled'); retry with a pause.
+  // Hosted runners answer 'attach canceled' when hdiutil has no stdin to read (spawnSync gives it none)
+  // or when a private -mountpoint is refused. Feed 'Y' on stdin, try the temp mount point, then let
+  // hdiutil choose one under /Volumes and read it from the plist output.
+  const tmpMnt = mkdtempSync(join(tmpdir(), 'spiceconex-mnt-'));
+  const base = ['attach', '-nobrowse', '-noautoopen', '-noverify', '-readonly'];
   let a;
-  for (let i = 0; i < 3; i++) {
-    a = run('hdiutil', ['attach', '-nobrowse', '-noautoopen', '-noverify', '-readonly', '-mountpoint', mnt, installer]);
-    if (a.status === 0) break;
+  let mnt = tmpMnt;
+  for (let i = 0; i < 4; i++) {
+    const own = i < 2;
+    a = run('hdiutil', own ? [...base, '-mountpoint', tmpMnt, installer] : [...base, '-plist', installer], { input: 'Y\n' });
+    if (a.status === 0) {
+      if (!own) {
+        const m = /<key>mount-point<\/key>\s*<string>([^<]+)<\/string>/.exec(a.stdout ?? '');
+        if (!m) fail('hdiutil attach gave no mount point');
+        mnt = m[1];
+      }
+      break;
+    }
     spawnSync('sleep', ['5']);
   }
   if (a.status !== 0) fail(`hdiutil attach failed: ${a.stderr}`);
@@ -162,7 +174,7 @@ function install(installer, inst, platform) {
     if (c.status !== 0) fail(`copy of the app failed: ${c.stderr}`);
   } finally {
     run('hdiutil', ['detach', '-force', mnt]);
-    rmSync(mnt, { recursive: true, force: true });
+    rmSync(tmpMnt, { recursive: true, force: true });
   }
   return { uninstall: () => rmSync(inst, { recursive: true, force: true }), hasUninstaller: true };
 }
