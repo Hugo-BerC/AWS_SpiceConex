@@ -345,7 +345,7 @@ impl ProcessHost for ExecHost {
         let cwd = std::env::current_dir().ok();
         let program = plugin::resolve_plugin_path(
             self.plugin_path.as_deref(),
-            std::env::var_os("PATH"),
+            Some(plugin::app_search_path()),
             cwd.as_deref(),
         )?;
         let base_env = plugin::filter_env(std::env::vars_os());

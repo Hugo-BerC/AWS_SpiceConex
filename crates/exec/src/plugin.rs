@@ -121,6 +121,53 @@ pub fn resolve_plugin_path(
         "session-manager-plugin was not found on PATH",
     ))
 }
+
+/// Directories where the AWS installers put `aws` and `session-manager-plugin`. A Finder or Dock
+/// launched macOS app gets `PATH=/usr/bin:/bin:/usr/sbin:/sbin`, which has none of them, so they are
+/// searched after `PATH`. Absolute and fixed, so the current directory is never searched.
+#[must_use]
+pub fn well_known_dirs(home: Option<&Path>) -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = if cfg!(windows) {
+        vec![
+            PathBuf::from(r"C:\Program Files\Amazon\AWSCLIV2"),
+            PathBuf::from(r"C:\Program Files\Amazon\SessionManagerPlugin\bin"),
+        ]
+    } else {
+        [
+            "/opt/homebrew/bin",
+            "/usr/local/bin",
+            "/usr/local/sessionmanagerplugin/bin",
+            "/usr/local/aws-cli",
+            "/opt/local/bin",
+        ]
+        .iter()
+        .map(PathBuf::from)
+        .collect()
+    };
+    if let Some(h) = home.filter(|h| h.is_absolute()) {
+        dirs.push(h.join(".local").join("bin"));
+    }
+    dirs
+}
+
+/// `path_var` followed by the well-known directories it does not already contain.
+#[must_use]
+pub fn search_path(path_var: Option<OsString>, home: Option<&Path>) -> OsString {
+    let mut dirs: Vec<PathBuf> = std::env::split_paths(&path_var.unwrap_or_default()).collect();
+    for d in well_known_dirs(home) {
+        if !dirs.contains(&d) {
+            dirs.push(d);
+        }
+    }
+    std::env::join_paths(dirs).unwrap_or_default()
+}
+
+/// The search path of the running app: `PATH` plus the well-known install directories.
+#[must_use]
+pub fn app_search_path() -> OsString {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    search_path(std::env::var_os("PATH"), home.as_deref())
+}
 /// Build the command for `launch`. `base_env` is the already filtered inherited environment,
 /// `extra_env` is host configuration (tests).
 #[must_use]
@@ -152,6 +199,25 @@ mod tests {
     use super::*;
     use core::ports::LaunchMode;
     use core::secret::Secret;
+    #[test]
+    fn search_path_adds_install_dirs_after_path_once() {
+        let first = if cfg!(windows) {
+            r"C:\tools"
+        } else {
+            "/usr/bin"
+        };
+        let p = search_path(Some(OsString::from(first)), None);
+        let dirs: Vec<PathBuf> = std::env::split_paths(&p).collect();
+        assert_eq!(dirs[0], PathBuf::from(first));
+        for d in well_known_dirs(None) {
+            assert_eq!(dirs.iter().filter(|x| **x == d).count(), 1);
+        }
+        if !cfg!(windows) {
+            assert!(dirs.contains(&PathBuf::from("/usr/local/sessionmanagerplugin/bin")));
+            assert!(dirs.contains(&PathBuf::from("/opt/homebrew/bin")));
+        }
+        assert!(dirs.iter().all(|d| d.is_absolute()));
+    }
     fn launch(token: &str) -> PluginLaunch {
         PluginLaunch {
             mode: LaunchMode::Piped,
