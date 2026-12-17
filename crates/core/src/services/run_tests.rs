@@ -662,8 +662,7 @@ async fn ready_after_line_without_probing_the_port() {
         .push_event(ProcessEvent::StdoutLine(
             "Waiting for connections...".to_owned(),
         ));
-    r.tunnels.poll().await;
-    assert_eq!(r.tunnels.list()[0].record.state, TunnelState::Starting);
+    // Since #44 the plugin line alone makes the tunnel Ready, on the first poll after it.
     r.tunnels.poll().await;
     assert_eq!(r.tunnels.list()[0].record.state, TunnelState::Ready);
     assert_eq!(r.probe.connect_calls(), 0);
