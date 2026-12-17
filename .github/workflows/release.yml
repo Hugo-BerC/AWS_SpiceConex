@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, macos-latest, ubuntu-latest] # windows-2022: install-action bash startup failure on windows-latest (actions/partner-runner-images#169)
+        os: [windows-latest, macos-latest, ubuntu-latest]
     defaults:
       run:
         shell: bash
@@ -54,8 +54,18 @@ jobs:
       # Pinned tools. cargo-about and cargo-cyclonedx come from install-action manifests. tauri-cli uses the
       # action's cargo-binstall fallback. Justification: docs/reviews/m7-dependencies.md.
       - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        if: runner.os != 'Windows'
         with:
           tool: tauri-cli@2.13.0,cargo-cyclonedx@0.5.10,cargo-about@0.9.3
+      # Windows: install-action fails with 'bash startup failure' on the hosted image (actions/partner-runner-images#169).
+      # Same pinned versions, built from crates.io with the locked dependency set.
+      - name: Install pinned tools (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          cargo install --locked tauri-cli --version 2.13.0
+          cargo install --locked cargo-cyclonedx --version 0.5.10
+          cargo install --locked cargo-about --version 0.9.3
       - name: Reproducible timestamp
         run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
       - name: Third-party notices
@@ -168,7 +178,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, macos-latest, ubuntu-latest] # windows-2022: install-action bash startup failure on windows-latest (actions/partner-runner-images#169)
+        os: [windows-latest, macos-latest, ubuntu-latest]
     defaults:
       run:
         shell: bash
@@ -200,8 +210,18 @@ jobs:
       # Pinned tools. cargo-about and cargo-cyclonedx come from install-action manifests. tauri-cli uses the
       # action's cargo-binstall fallback. Justification: docs/reviews/m7-dependencies.md.
       - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        if: runner.os != 'Windows'
         with:
           tool: tauri-cli@2.13.0,cargo-cyclonedx@0.5.10,cargo-about@0.9.3
+      # Windows: install-action fails with 'bash startup failure' on the hosted image (actions/partner-runner-images#169).
+      # Same pinned versions, built from crates.io with the locked dependency set.
+      - name: Install pinned tools (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          cargo install --locked tauri-cli --version 2.13.0
+          cargo install --locked cargo-cyclonedx --version 0.5.10
+          cargo install --locked cargo-about --version 0.9.3
       - name: Reproducible timestamp
         run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
       - name: Third-party notices

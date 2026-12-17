@@ -147,7 +147,13 @@ function install(installer, inst, platform) {
   }
   // macOS: mount read-only, copy the .app, detach.
   const mnt = mkdtempSync(join(tmpdir(), 'spiceconex-mnt-'));
-  const a = run('hdiutil', ['attach', '-nobrowse', '-readonly', '-mountpoint', mnt, installer]);
+  // Hosted macOS runners sometimes cancel the first attach ('attach canceled'); retry with a pause.
+  let a;
+  for (let i = 0; i < 3; i++) {
+    a = run('hdiutil', ['attach', '-nobrowse', '-noautoopen', '-noverify', '-readonly', '-mountpoint', mnt, installer]);
+    if (a.status === 0) break;
+    spawnSync('sleep', ['5']);
+  }
   if (a.status !== 0) fail(`hdiutil attach failed: ${a.stderr}`);
   try {
     const app = readdirSync(mnt).find((n) => n.endsWith('.app'));
