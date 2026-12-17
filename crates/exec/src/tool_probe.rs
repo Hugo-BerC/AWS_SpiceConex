@@ -29,7 +29,8 @@ pub struct ExecToolProbe {
 
 impl ExecToolProbe {
     fn resolve(&self, tool: Tool) -> Result<PathBuf, AppError> {
-        let path_var = std::env::var_os("PATH");
+        // PATH plus the installers' directories: a Finder-launched macOS app has a minimal PATH.
+        let path_var = Some(crate::plugin::app_search_path());
         match tool {
             Tool::Plugin => {
                 let cwd = std::env::current_dir().ok();
