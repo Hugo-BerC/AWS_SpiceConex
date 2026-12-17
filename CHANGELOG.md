@@ -2,12 +2,29 @@
 All notable changes to SpiceConex are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/). Pre-1.0 releases may change settings files only with a `schema_version` migration.
 
 ## [Unreleased]
+
+## [0.1.0-beta.2] - 2026-12-17
+
+### Added
+- Inventory: each query or global search opens its result in its own tab, with close (X, middle-click, Cmd/Ctrl+W) and its own table, detail and CSV export (#50).
+- Tunnels: "Open in browser" on a Ready tunnel opens `http://localhost:<local port>/` in the default browser (#50).
+
+### Changed
+- Matrix and Cyberpunk skins: distinct colours for labels, values, headings, accents and states, labelled field grid in detail views, real glow and a perspective grid in Cyberpunk, a fading rain trail in Matrix (#50).
+- macOS: the build has an ad-hoc signature, so macOS no longer reports the app as damaged. It is still not notarized: open it the first time with right-click > Open (#49).
+
+### Fixed
+- Right-click no longer offers Reload, and F5, Ctrl+R and Cmd+R no longer reload the window, which lost the current tabs and filters (#51).
+- Release workflow: licence of the CloudWatch CBOR codec, installer smoke test command count and DMG mount, Windows tool install (#45 to #48).
 ### Added
 - Containers area: ECS clusters, services (deployments, load balancers, network, latest events) and task health (healthy, unhealthy, unknown, pending, stopped recently), with services below their desired count, with unhealthy tasks or with a failed deployment highlighted; EKS clusters, node groups, Fargate profiles and add-ons with health issues (read-only, AWS APIs only, no Kubernetes API). Search, status and problems-only filters.
 - Navigation by area. Disk performance: Disks panel in Fleet, create and delete a CloudWatch dashboard per instance (`PutDashboard`, `DeleteDashboards`, audited), CSV import with recommended volume settings.
 
 - Storage area: EFS and FSx file systems (read-only), with search, service and type filters and a detail panel (mount targets, access points, volumes, SVMs) (`DescribeFileSystems` for both services, `DescribeMountTargets`, `DescribeAccessPoints`, `DescribeVolumes`, `DescribeStorageVirtualMachines`).
-- Network area: Route 53 hosted zones with records and VPCs (private by default), Route 53 Profiles, Resolver rules and endpoints (read-only; oute53, oute53profiles, oute53resolver list calls).
+- Network area: Route 53 hosted zones with records and VPCs (private by default), Route 53 Profiles, Resolver rules and endpoints (read-only; 
+oute53, 
+oute53profiles, 
+oute53resolver list calls).
 
 - Databases area: RDS instances and Aurora clusters (read-only), with search, engine filter, detail panel and a tunnel prefill (`DescribeDBInstances`, `DescribeDBClusters`).
 
