@@ -36,6 +36,18 @@ html.theme-matrix {
   --term-bg: #000a02;
   --term-fg: #00ff66;
   --ng: 0 255 102;
+  --role-label: #4fd68a;
+  --role-value: #b8ffd6;
+  --role-heading: #e8fff0;
+  --role-accent: #00ff66;
+  --role-border: #0f5a2b;
+  --role-muted: #6fcf97;
+  --role-ok: #5dffa0;
+  --role-warn: #ffcc33;
+  --role-fail: #ff6b6b;
+  --role-info: #6fe0d0;
+  --glow-text: 0 0 6px rgb(182 255 204 / 0.45);
+  --glow-value: 0 0 4px rgb(184 255 214 / 0.2);
   --shadow: 0 12px 32px rgb(0 0 0 / 0.75);
   --backdrop: rgb(0 8 2 / 0.72);
   --edge: 0 0 0 1px rgb(var(--ng) / 0.3), 0 0 10px rgb(var(--ng) / 0.14);
@@ -230,4 +242,73 @@ html.theme-matrix .drill-crumbs [aria-current='page'] {
   .matrix-rain {
     display: none;
   }
+}
+
+/* Role colours: labels, values, headings, accents and statuses each have their own token, and the
+ * labelled field grid (.defs, .context-facts) puts the label left and the value right with a divider. */
+html.theme-matrix .defs,
+html.theme-matrix .context-facts {
+  gap: 0 var(--sp-4);
+}
+html.theme-matrix .defs dt {
+  color: var(--role-label);
+  padding: 6px 0;
+  border-bottom: 1px solid var(--role-border);
+}
+html.theme-matrix .defs dd {
+  color: var(--role-value);
+  padding: 6px 0;
+  border-bottom: 1px solid var(--role-border);
+  text-shadow: var(--glow-value);
+}
+html.theme-matrix .context-facts dt {
+  color: var(--role-label);
+}
+html.theme-matrix .context-facts dd {
+  color: var(--role-value);
+}
+html.theme-matrix .table-wrap th {
+  color: var(--role-heading);
+  background: var(--surface-2);
+  text-shadow: var(--glow-text);
+}
+html.theme-matrix h2,
+html.theme-matrix h3,
+html.theme-matrix h4,
+html.theme-matrix legend {
+  color: var(--role-heading);
+  text-shadow: var(--glow-text);
+}
+html.theme-matrix .chip[data-state='ready'],
+html.theme-matrix .chip[data-state='ok'] {
+  color: var(--role-ok);
+}
+html.theme-matrix .chip[data-state='unknown'] {
+  color: var(--role-info);
+}
+html.theme-matrix .chip[data-state='not-ready'],
+html.theme-matrix .chip[data-state='failed'] {
+  color: var(--role-fail);
+}
+html.theme-matrix .badge {
+  color: var(--role-info);
+  border-color: var(--role-border);
+}
+html.theme-matrix .toolbar .count,
+html.theme-matrix .muted {
+  color: var(--role-muted);
+}
+html.theme-matrix .banner.warning,
+html.theme-matrix .warn {
+  color: var(--role-warn);
+}
+html.theme-matrix .error,
+html.theme-matrix [role='alert'] {
+  color: var(--role-fail);
+}
+/* Rain head and trail colours are read by MatrixRain (see RAIN_COLORS). */
+html.theme-matrix tbody tr.selected td,
+html.theme-matrix tbody tr[aria-selected='true'] td {
+  color: var(--role-heading);
+  text-shadow: var(--glow-text);
 }

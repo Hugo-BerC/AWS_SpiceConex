@@ -3,7 +3,7 @@
 import { act, render } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MatrixRain, MAX_FPS, rainActive } from './components/MatrixRain';
+import { MatrixRain, MAX_FPS, RAIN_COLORS, rainActive } from './components/MatrixRain';
 import {
   applyTheme,
   isThemeId,
@@ -225,5 +225,42 @@ describe('MatrixRain', () => {
     expect(cancelled).toBeGreaterThan(before);
     Object.defineProperty(document, 'hidden', { configurable: true, value: false });
     view.unmount();
+  });
+});
+
+describe.each([
+  ['matrix', matrixCss, 'html.theme-matrix'],
+  ['cyberpunk', cyberCss, 'html.theme-cyberpunk'],
+])('%s role tokens', (_name, css, selector) => {
+  const t = block(css, selector);
+  it('keeps every role colour at WCAG AA on the surfaces and distinct per role', () => {
+    const roles = ['label', 'value', 'heading', 'accent', 'muted', 'ok', 'warn', 'fail', 'info'];
+    for (const r of roles) {
+      for (const bg of ['--bg', '--surface', '--surface-2']) {
+        expect(
+          ratio(t[`--role-${r}`] ?? '', t[bg] ?? ''),
+          `role-${r} on ${bg}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    const hues = ['label', 'value', 'heading', 'warn', 'fail'].map((r) => t[`--role-${r}`]);
+    expect(new Set(hues).size).toBe(5);
+    expect(t['--role-border']).toBeDefined();
+  });
+  it('styles the labelled field grid with role colours', () => {
+    expect(css).toMatch(/\.defs dt \{[^}]*var\(--role-label\)/);
+    expect(css).toMatch(/\.defs dd \{[^}]*var\(--role-value\)/);
+  });
+});
+describe('skin details', () => {
+  it('gives the rain a near-white head and a trail through three greens', () => {
+    expect(RAIN_COLORS).toHaveLength(4);
+    expect(RAIN_COLORS[0]).toMatch(/^#e/i);
+    expect(new Set(RAIN_COLORS.slice(1)).size).toBe(3);
+  });
+  it('gives Cyberpunk glow tokens and a CSS-only floor grid', () => {
+    const t = block(cyberCss, 'html.theme-cyberpunk');
+    for (const k of ['--glow-text', '--glow-box', '--glow-mag']) expect(t[k]).toMatch(/rgb\(/);
+    expect(cyberCss).toMatch(/body::before[^}]*perspective\(/);
   });
 });

@@ -40,6 +40,20 @@ html.theme-cyberpunk {
   --term-bg: #000000;
   --term-fg: #c9d1d9;
   --ng: 127 231 255;
+  --role-label: #8b95a1;
+  --role-value: #eaf6ff;
+  --role-heading: #ffffff;
+  --role-accent: #7fe7ff;
+  --role-border: #2a323c;
+  --role-muted: #8b95a1;
+  --role-ok: #8fe3b4;
+  --role-warn: #ffc857;
+  --role-fail: #ff7a70;
+  --role-info: #7fe7ff;
+  --glow-text: 0 0 8px rgb(127 231 255 / 0.55), 0 0 18px rgb(127 231 255 / 0.25);
+  --glow-box: 0 0 10px rgb(127 231 255 / 0.4), 0 0 22px rgb(127 231 255 / 0.15);
+  --glow-mag: 0 0 10px rgb(255 43 214 / 0.55), 0 0 22px rgb(255 43 214 / 0.2);
+  --glow-value: 0 0 5px rgb(234 246 255 / 0.18);
   --shadow: 0 12px 32px rgb(0 0 0 / 0.8);
   --backdrop: rgb(0 0 0 / 0.75);
   --edge: inset 0 0 0 1px rgb(var(--ng) / 0.1), inset 0 0 14px rgb(var(--ng) / 0.05);
@@ -365,6 +379,128 @@ html.theme-cyberpunk .drill-crumbs [aria-current='page'] {
   }
   html.theme-cyberpunk body::after,
   html.theme-cyberpunk main > section::after {
+    display: none;
+  }
+}
+
+/* Role colours: labels, values, headings, accents and statuses each have their own token, and the
+ * labelled field grid (.defs, .context-facts) puts the label left and the value right with a divider. */
+html.theme-cyberpunk .defs,
+html.theme-cyberpunk .context-facts {
+  gap: 0 var(--sp-4);
+}
+html.theme-cyberpunk .defs dt {
+  color: var(--role-label);
+  padding: 6px 0;
+  border-bottom: 1px solid var(--role-border);
+}
+html.theme-cyberpunk .defs dd {
+  color: var(--role-value);
+  padding: 6px 0;
+  border-bottom: 1px solid var(--role-border);
+  text-shadow: var(--glow-value);
+}
+html.theme-cyberpunk .context-facts dt {
+  color: var(--role-label);
+}
+html.theme-cyberpunk .context-facts dd {
+  color: var(--role-value);
+}
+html.theme-cyberpunk .table-wrap th {
+  color: var(--role-heading);
+  background: var(--surface-2);
+  text-shadow: var(--glow-text);
+}
+html.theme-cyberpunk h2,
+html.theme-cyberpunk h3,
+html.theme-cyberpunk h4,
+html.theme-cyberpunk legend {
+  color: var(--role-heading);
+  text-shadow: var(--glow-text);
+}
+html.theme-cyberpunk .chip[data-state='ready'],
+html.theme-cyberpunk .chip[data-state='ok'] {
+  color: var(--role-ok);
+}
+html.theme-cyberpunk .chip[data-state='unknown'] {
+  color: var(--role-info);
+}
+html.theme-cyberpunk .chip[data-state='not-ready'],
+html.theme-cyberpunk .chip[data-state='failed'] {
+  color: var(--role-fail);
+}
+html.theme-cyberpunk .badge {
+  color: var(--role-info);
+  border-color: var(--role-border);
+}
+html.theme-cyberpunk .toolbar .count,
+html.theme-cyberpunk .muted {
+  color: var(--role-muted);
+}
+html.theme-cyberpunk .banner.warning,
+html.theme-cyberpunk .warn {
+  color: var(--role-warn);
+}
+html.theme-cyberpunk .error,
+html.theme-cyberpunk [role='alert'] {
+  color: var(--role-fail);
+}
+/* Glow on active, hover, selected and focus. Magenta marks the active item and the selection. */
+html.theme-cyberpunk .rail button[aria-current='page'] {
+  color: var(--mag);
+  text-shadow: var(--glow-mag);
+}
+html.theme-cyberpunk tbody tr.selected td,
+html.theme-cyberpunk tbody tr[aria-selected='true'] td {
+  color: var(--role-heading);
+  text-shadow: var(--glow-mag);
+}
+html.theme-cyberpunk tbody tr:hover td {
+  text-shadow: var(--glow-text);
+}
+html.theme-cyberpunk button:not(.link):not(:disabled):hover,
+html.theme-cyberpunk button.primary {
+  box-shadow: var(--glow-box);
+}
+html.theme-cyberpunk :focus-visible {
+  box-shadow: var(--glow-box);
+}
+html.theme-cyberpunk .defs dd,
+html.theme-cyberpunk .defs dt {
+  border-bottom-color: rgb(var(--ng) / 0.22);
+}
+/* Floor grid: a CSS-only perspective plane at the bottom of the window, every fifth line brighter,
+ * fading out upward. Behind the content, never interactive. */
+html.theme-cyberpunk .app {
+  position: relative;
+  z-index: 1;
+}
+html.theme-cyberpunk body::before {
+  content: '';
+  position: fixed;
+  left: -50vw;
+  right: -50vw;
+  bottom: 0;
+  height: 34vh;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgb(127 231 255 / 0.55) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(127 231 255 / 0.55) 1px, transparent 1px),
+    linear-gradient(rgb(192 200 210 / 0.22) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(192 200 210 / 0.22) 1px, transparent 1px);
+  background-size:
+    200px 200px,
+    200px 200px,
+    40px 40px,
+    40px 40px;
+  transform: perspective(380px) rotateX(62deg);
+  transform-origin: 50% 100%;
+  mask-image: linear-gradient(to top, #000 0%, transparent 95%);
+  -webkit-mask-image: linear-gradient(to top, #000 0%, transparent 95%);
+}
+@media (forced-colors: active) {
+  html.theme-cyberpunk body::before {
     display: none;
   }
 }
