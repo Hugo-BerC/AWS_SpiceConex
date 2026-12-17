@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        os: [windows-2022, macos-latest, ubuntu-latest] # windows-2022: install-action bash startup failure on windows-latest (actions/partner-runner-images#169)
     defaults:
       run:
         shell: bash
@@ -168,7 +168,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        os: [windows-2022, macos-latest, ubuntu-latest] # windows-2022: install-action bash startup failure on windows-latest (actions/partner-runner-images#169)
     defaults:
       run:
         shell: bash

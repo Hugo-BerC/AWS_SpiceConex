@@ -37,11 +37,25 @@ export function detectPlatform(p = process.platform) {
   return p;
 }
 
+// The number of allowlisted commands, read from `crates/app/src/command_names.rs` (`[&str; N]`), so the
+// smoke test follows the IPC allowlist instead of a hard-coded count. Returns null when the source is not
+// next to the script; the count check then accepts any number.
+export function expectedCommandCount(root = join(dirname(fileURLToPath(import.meta.url)), '..', '..')) {
+  const src = join(root, 'crates', 'app', 'src', 'command_names.rs');
+  if (!existsSync(src)) return null;
+  const m = /COMMAND_NAMES:\s*\[&str;\s*(\d+)\]/.exec(readFileSync(src, 'utf8'));
+  return m ? Number(m[1]) : null;
+}
+
 // Returns the list of problems with the `--self-check` output (empty when it matches).
 export function matchSelfCheck(text, expectedCommands = 44) {
   const errors = [];
+  const countRe =
+    expectedCommands == null
+      ? /^self-check: \d+ allowlisted commands$/m
+      : new RegExp(`^self-check: ${expectedCommands} allowlisted commands$`, 'm');
   const need = [
-    [new RegExp(`^self-check: ${expectedCommands} allowlisted commands$`, 'm'), `allowlisted command count ${expectedCommands}`],
+    [countRe, `allowlisted command count ${expectedCommands ?? 'any'}`],
     [/^self-check: demo banner state = visible$/m, 'demo banner state = visible'],
     [/^self-check: preflight connect_allowed = (true|false)$/m, 'preflight line'],
     [/^self-check: no network: /m, 'no-network line'],
@@ -232,7 +246,7 @@ export async function main(argv) {
 
     const sc = run(exe, ['--self-check'], { timeout: 60000, env: { ...process.env, SPICECONEX_DEMO: '1' } });
     if (sc.status !== 0) fail(`--self-check exited ${sc.status}: ${(sc.stderr ?? '').slice(0, 300)}`);
-    const merr = matchSelfCheck(sc.stdout ?? '');
+    const merr = matchSelfCheck(sc.stdout ?? '', expectedCommandCount());
     if (merr.length) fail(merr.join('; '));
     log('--self-check output matched');
     for (const l of sc.stdout.split(/\r?\n/).filter(Boolean)) log(`  ${l}`);
