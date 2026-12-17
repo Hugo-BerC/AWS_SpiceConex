@@ -142,7 +142,8 @@ jobs:
           esac
           args=(--config tauri.release.conf.json --bundles $bundles --ci)
           if [ "$SIGNED" = "true" ] && [ "$RUNNER_OS" = "Windows" ]; then args+=(--config "$RUNNER_TEMP/signing.conf.json"); fi
-          if [ "$SIGNED" != "true" ]; then args+=(--no-sign); fi
+          # macOS keeps signing on so APPLE_SIGNING_IDENTITY='-' gives an ad-hoc signature; --no-sign skipped it.
+          if [ "$SIGNED" != "true" ] && [ "$RUNNER_OS" != "macOS" ]; then args+=(--no-sign); fi
           cargo tauri build "${args[@]}" -- --locked
       - name: Stage installers with the version label
         env:
