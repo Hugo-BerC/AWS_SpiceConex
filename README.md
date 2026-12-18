@@ -2,7 +2,7 @@
 
 A desktop tool for cloud engineers, system administrators and SREs. It gets you onto an AWS instance, or through it to a private port, in the right account and region, with an audit trail.
 
-Status: **beta (0.1.0-beta.2)**. Installers are built by CI and are **unsigned** for Windows; the macOS build has an ad-hoc signature but is not notarized (first open: right-click > Open, or Privacy & Security > Open Anyway; see `docs/release/beta1-checklist.md`). Tested by the owner on macOS and Windows with a real AWS account. Linux is untested. Expect rough edges and report them with a screenshot and the Cmd/Ctrl+K log.
+Status: **0.1.0**. Installers are built by CI and are **unsigned** for Windows; the macOS build has an ad-hoc signature but is not notarized (first open: right-click > Open, or Privacy & Security > Open Anyway; see `docs/release/beta1-checklist.md`). Tested by the owner on macOS and Windows with a real AWS account. Linux is untested. Report problems with a screenshot and the Cmd/Ctrl+K log.
 
 ## What it will do (MVP)
 
