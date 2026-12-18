@@ -8,8 +8,10 @@ import type { NodeDto } from '../generated/NodeDto';
 import type { RecommendationsDto } from '../generated/RecommendationsDto';
 import type { SgRuleDto } from '../generated/SgRuleDto';
 import type { VolumeDto } from '../generated/VolumeDto';
+import type { VolumeSizingListDto } from '../generated/VolumeSizingListDto';
 import { DisksPanel } from './DisksPanel';
 import { MetricsPanel } from './MetricsPanel';
+import { VolumeSizingPanel } from './VolumeSizingPanel';
 
 /** Calls of the detail panel. Every one is read-only except create and delete of the dashboard. */
 export interface InstanceDetailApi {
@@ -17,6 +19,7 @@ export interface InstanceDetailApi {
   recommendations: (instanceId: string) => Promise<RecommendationsDto>;
   previewDashboard: (instanceId: string) => Promise<DashboardPreviewDto>;
   listVolumes: (instanceId: string) => Promise<VolumeDto[]>;
+  volumeSizing: (instanceId: string) => Promise<VolumeSizingListDto>;
   createDashboard: (instanceId: string) => Promise<DashboardDto>;
   deleteDashboard: (instanceId: string) => Promise<null>;
 }
@@ -607,6 +610,7 @@ function Performance({ node, context, api }: Props) {
         onDelete={api.deleteDashboard}
         onPreview={api.previewDashboard}
       />
+      <VolumeSizingPanel instanceId={node.id} load={api.volumeSizing} />
       <Recommendations instanceId={node.id} api={api} />
     </>
   );
@@ -660,12 +664,6 @@ export function InstanceDetail({ node, context, api }: Props) {
         {node.name ?? node.id} <span className="id">{node.id}</span>{' '}
         <CopyButton text={node.id} label="instance ID" />
       </h3>
-      <div className="toolbar">
-        {/* The EBS performance dashboard of all volumes of this instance (legacy disk dashboard). */}
-        <button type="button" onClick={() => open('performance')}>
-          EBS performance dashboard
-        </button>
-      </div>
       <div role="tablist" className="tabstrip" aria-label="Instance sections">
         {TABS.map(([id, label]) => (
           <button

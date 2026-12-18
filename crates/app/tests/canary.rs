@@ -110,6 +110,8 @@ fn run_all_flows(name: &str) -> String {
         let err = ctx.select_context("dev", "eu-west-1").await.err().unwrap();
         record_error(&mut ui_and_errors, &diag, &err);
 
+        // The audit folder is locked while a sink lives: flow 3 reopens it after flow 1 is done.
+        drop(ctx);
         // Flow 3: the CLI fails and prints canaries on stderr. The stub receives that text as its own
         // argv by construction, so this flow logs its argv to a file the scan does not read.
         let seed_argv = dir.join("argv-seed.log");

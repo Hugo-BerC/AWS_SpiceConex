@@ -52,11 +52,17 @@ describe('Settings theme selector', () => {
       'grid-glow',
       'matrix',
       'cyberpunk',
+      'cyberpunk-2077',
+      'neotokyo',
     ]);
     await userEvent.click(screen.getByRole('radio', { name: /Matrix/ }));
     expect(window.localStorage.getItem(THEME_KEY)).toBe('matrix');
-    await userEvent.click(screen.getByRole('radio', { name: /Cyberpunk/ }));
+    await userEvent.click(screen.getByRole('radio', { name: /^Cyberpunk(?! 2077)/ }));
     expect(document.documentElement.classList.contains('theme-cyberpunk')).toBe(true);
+    await userEvent.click(screen.getByRole('radio', { name: /^Cyberpunk 2077/ }));
+    expect(document.documentElement.classList.contains('theme-cyberpunk-2077')).toBe(true);
+    await userEvent.click(screen.getByRole('radio', { name: /^NeoTokyo/ }));
+    expect(document.documentElement.classList.contains('theme-neotokyo')).toBe(true);
     await userEvent.click(screen.getByRole('radio', { name: /Grid Glow/ }));
     expect(window.localStorage.getItem(THEME_KEY)).toBe('grid-glow');
     expect(document.documentElement.classList.contains('theme-grid-glow')).toBe(true);

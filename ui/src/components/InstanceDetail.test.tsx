@@ -56,6 +56,31 @@ function setup(answers: Record<string, InstanceDetailDto>, recs: Recommendations
       widgets: ['vol-0123456789abcdef0 (/dev/xvda) IOPS'],
     }),
     listVolumes: vi.fn().mockResolvedValue([]),
+    volumeSizing: vi.fn().mockResolvedValue({
+      items: [
+        {
+          volume_id: 'vol-0123456789abcdef0',
+          volume_type: 'gp2',
+          size_gib: 100,
+          current_iops: 300,
+          current_mibps: 128,
+          samples: 4000,
+          iops_p99: 900,
+          iops_max: 1500,
+          mibps_p99: 30.5,
+          mibps_max: 60,
+          queue_p99: null,
+          burst_balance_min: 40,
+          action: 'migrate',
+          target_type: 'gp3',
+          target_iops: 3000,
+          target_mibps: 125,
+          note: 'Estimate from 5-minute averages.',
+        },
+      ],
+      lookback_days: 14,
+      denied: null,
+    }),
     createDashboard: vi.fn(),
     deleteDashboard: vi.fn(),
   };
@@ -241,14 +266,16 @@ describe('InstanceDetail', () => {
     expect(screen.getByText('34.56 USD')).toBeInTheDocument();
   });
 
-  it('the EBS performance dashboard button opens Performance with the create action', async () => {
+  it('has no duplicate dashboard button in the header and shows the sizing advice in Performance', async () => {
     const api = setup({});
-    await userEvent.click(screen.getByRole('button', { name: 'EBS performance dashboard' }));
-    expect(screen.getByRole('tab', { name: 'Performance' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    expect(screen.queryByRole('button', { name: 'EBS performance dashboard' })).toBeNull();
+    await userEvent.click(screen.getByRole('tab', { name: 'Performance' }));
     expect(await screen.findByText('Dashboard preview: SpiceConex-' + ID)).toBeInTheDocument();
+    expect(
+      await screen.findByText('Migrate gp2 to gp3 with 3,000 IOPS and 125 MiB/s'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Estimate')).toBeInTheDocument();
+    expect(api.volumeSizing).toHaveBeenCalledWith(ID);
     expect(
       screen.getByRole('button', { name: 'Create performance dashboard' }),
     ).toBeInTheDocument();

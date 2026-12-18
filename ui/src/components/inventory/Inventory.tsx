@@ -829,7 +829,7 @@ export function Inventory({ profiles, api, loadRegion }: Props) {
       <div className="screen-head">
         <h2>Inventory</h2>
       </div>
-      <header className="inv-context" aria-label="Inventory context">
+      <header className="inv-context inv-card" aria-label="Inventory context">
         <dl className="context-facts">
           <div>
             <dt>Aggregator profile</dt>
@@ -857,7 +857,7 @@ export function Inventory({ profiles, api, loadRegion }: Props) {
       </header>
       <Steps states={states} />
       <form
-        className="inv-global"
+        className="inv-global inv-card"
         role="search"
         onSubmit={(e) => {
           e.preventDefault();
@@ -885,7 +885,8 @@ export function Inventory({ profiles, api, loadRegion }: Props) {
         </button>
         {aggregator === '' && <span className="hint">Choose an aggregator first.</span>}
       </form>
-      <div className="inv-form">
+      <details className="inv-form inv-browse inv-card" open>
+        <summary>Browse by type</summary>
         <form
           className="inv-step"
           aria-label="Aggregator account"
@@ -995,7 +996,7 @@ export function Inventory({ profiles, api, loadRegion }: Props) {
         {types !== null && types.items.length === 0 && (
           <p className="empty">The aggregator has no discovered resources.</p>
         )}
-      </div>
+      </details>
       <ErrorText error={listError} />
       {tabs.length > 0 && (
         <div className="inv-tabs" role="tablist" aria-label="Result tabs">

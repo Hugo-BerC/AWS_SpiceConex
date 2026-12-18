@@ -9,6 +9,9 @@ use crate::domain::disk::{
     bulk_dashboard_name, console_url, dashboard_body, dashboard_name, validate_instance_id,
     volume_dashboard_body, volume_dashboard_name, volume_widget_titles, RegionVolume, Volume,
 };
+use crate::domain::ebs_sizing::{
+    observe, queries, recommend, Sizing, LOOKBACK_DAYS, PERIOD_SECONDS,
+};
 use crate::error::{AppError, ErrorKind};
 use crate::ports::{AuditSink, AwsApi, Clock, CredentialSource};
 use std::sync::Arc;
@@ -31,6 +34,13 @@ pub struct DashboardPreview {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RegionVolumes {
     pub items: Vec<RegionVolume>,
+    pub denied: Option<String>,
+}
+/// Sizing advice of the volumes of one instance (read-only estimate from CloudWatch).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct VolumeSizingReport {
+    pub items: Vec<Sizing>,
+    /// Set when CloudWatch refused the read. The tab shows it instead of advice.
     pub denied: Option<String>,
 }
 pub struct DiskService<A, C, S, K> {
@@ -137,6 +147,52 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> DiskService<A, C, S
             }),
             Err(e) => Err(e),
         }
+    }
+    /// Sizing advice for each volume of an instance (Inspect): 14 days of CloudWatch data per
+    /// volume, one GetMetricData call each. A refusal is a message for the panel. Changes nothing.
+    pub async fn volume_sizing(&self, instance_id: &str) -> Result<VolumeSizingReport, AppError> {
+        let volumes = self.list_volumes(instance_id).await?;
+        let mut session = self.ctx.session().await?;
+        let end = self.ctx.now_unix();
+        let start = end - LOOKBACK_DAYS * 86_400;
+        let region = session.context.region.as_str().to_owned();
+        let mut report = VolumeSizingReport::default();
+        for v in volumes.iter().take(crate::domain::disk::MAX_VOLUMES) {
+            let q = queries(v);
+            let mut r = self
+                .aws
+                .get_metric_data(&session.scope(), &region, &q, start, end, PERIOD_SECONDS)
+                .await;
+            if r.as_ref()
+                .is_err_and(|e| e.kind == ErrorKind::CredentialError)
+            {
+                session = self.ctx.refresh().await?;
+                r = self
+                    .aws
+                    .get_metric_data(&session.scope(), &region, &q, start, end, PERIOD_SECONDS)
+                    .await;
+            }
+            if !session.is_current() {
+                return Err(AppError::cancelled());
+            }
+            match r {
+                Ok(series) => {
+                    report
+                        .items
+                        .push(recommend(v, &observe(&series, PERIOD_SECONDS)));
+                }
+                Err(e) if e.kind == ErrorKind::AccessDenied => {
+                    report.items.clear();
+                    report.denied = Some(
+                        "Access denied: this identity cannot call cloudwatch:GetMetricData"
+                            .to_owned(),
+                    );
+                    break;
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(report)
     }
     /// Create or replace the performance dashboard of a volume selection of the EBS page. The
     /// volumes are read again so only volumes of this region are charted. Same write rules as the
@@ -298,6 +354,31 @@ mod tests {
         (DiskService::new(ctx, aws.clone(), audit), aws, sink)
     }
 
+    #[tokio::test]
+    async fn volume_sizing_reads_fourteen_days_per_volume_and_changes_nothing() {
+        let (svc, aws, sink) = setup(ContextPatterns::default()).await;
+        let r = svc.volume_sizing(INSTANCE).await.unwrap();
+        assert_eq!(r.items.len(), 1);
+        assert!(r.denied.is_none());
+        let calls = aws.metric_calls();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0], ("eu-west-1".to_owned(), 5, PERIOD_SECONDS));
+        // Read-only: no audit record, no write call.
+        let before = sink.snapshot().len();
+        svc.volume_sizing(INSTANCE).await.unwrap();
+        assert_eq!(sink.snapshot().len(), before);
+    }
+    #[tokio::test]
+    async fn volume_sizing_shows_a_refusal_as_a_message() {
+        let (svc, aws, _) = setup(ContextPatterns::default()).await;
+        aws.set_metrics_error(Some(AppError::access_denied(
+            "cloudwatch:GetMetricData",
+            "x",
+        )));
+        let r = svc.volume_sizing(INSTANCE).await.unwrap();
+        assert!(r.items.is_empty());
+        assert!(r.denied.unwrap().contains("cloudwatch:GetMetricData"));
+    }
     #[tokio::test]
     async fn create_and_delete_write_audit_records_and_touch_one_dashboard() {
         let (svc, aws, sink) = setup(ContextPatterns::default()).await;

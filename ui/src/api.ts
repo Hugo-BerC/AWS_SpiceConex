@@ -2,6 +2,7 @@
 // command. Types come from `src/generated/` (ts-rs). No other module calls `invoke`.
 import { invoke } from '@tauri-apps/api/core';
 import type { AppErrorDto } from './generated/AppErrorDto';
+import type { AuditStatusDto } from './generated/AuditStatusDto';
 import type { AuditVerifyDto } from './generated/AuditVerifyDto';
 import type { TunnelTestDto } from './generated/TunnelTestDto';
 import type { AutomationDocDto } from './generated/AutomationDocDto';
@@ -55,6 +56,7 @@ import type { StorageDetailDto } from './generated/StorageDetailDto';
 import type { StorageListDto } from './generated/StorageListDto';
 import type { DiskAnalysisDto } from './generated/DiskAnalysisDto';
 import type { VolumeDto } from './generated/VolumeDto';
+import type { VolumeSizingListDto } from './generated/VolumeSizingListDto';
 import type { DiagnosisDto } from './generated/DiagnosisDto';
 import type { ExecModeDto } from './generated/ExecModeDto';
 import type { FleetDto } from './generated/FleetDto';
@@ -86,6 +88,8 @@ export const api = {
   // locally by the backend: no AWS call.
   listVolumes: (instanceId: string) =>
     invoke<VolumeDto[]>('list_volumes', { instance_id: instanceId }),
+  getVolumeSizing: (instanceId: string) =>
+    invoke<VolumeSizingListDto>('get_volume_sizing', { instance_id: instanceId }),
   createDashboard: (instanceId: string) =>
     invoke<DashboardDto>('create_dashboard', { instance_id: instanceId }),
   deleteDashboard: (instanceId: string) =>
@@ -171,6 +175,8 @@ export const api = {
   getSettings: () => invoke<SettingsDto>('get_settings'),
   setSettings: (input: SettingsInput) => invoke<SettingsDto>('set_settings', { input }),
   verifyAudit: () => invoke<AuditVerifyDto>('verify_audit'),
+  getAuditStatus: () => invoke<AuditStatusDto | null>('get_audit_status'),
+  archiveAuditLog: () => invoke<AuditStatusDto>('archive_audit_log'),
   // Run Command (docs/10 section 6). Execute takes the plan id and nothing else (ADR-0014).
   executeModeStatus: () => invoke<ExecModeDto>('execute_mode_status'),
   setExecuteMode: (on: boolean) => invoke<ExecModeDto>('set_execute_mode', { on }),

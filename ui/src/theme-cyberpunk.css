@@ -75,14 +75,15 @@ html.theme-cyberpunk .app.is-production {
   --btn-glow: none;
   --btn-glow-2: none;
 }
-/* The grid: 24px cells, every fifth line brighter. Drawn on the body, under everything. */
+/* The square grid is only a trace now (24px cells, a slightly brighter line every fifth): the
+ * perspective floor below is the main motif. Drawn on the body, under everything. */
 html.theme-cyberpunk body {
   background-color: var(--bg);
   background-image:
-    linear-gradient(rgb(192 200 210 / 0.2) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(192 200 210 / 0.2) 1px, transparent 1px),
     linear-gradient(rgb(192 200 210 / 0.1) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(192 200 210 / 0.1) 1px, transparent 1px);
+    linear-gradient(90deg, rgb(192 200 210 / 0.1) 1px, transparent 1px),
+    linear-gradient(rgb(192 200 210 / 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(192 200 210 / 0.035) 1px, transparent 1px);
   background-size:
     120px 120px,
     120px 120px,
@@ -102,6 +103,7 @@ html.theme-cyberpunk body::after {
   z-index: 50;
   pointer-events: none;
   background:
+    radial-gradient(ellipse 70% 9% at 50% 60%, rgb(127 231 255 / 0.18), transparent 75%),
     radial-gradient(ellipse 80% 70% at 50% 45%, transparent 62%, rgb(0 0 0 / 0.45) 100%),
     linear-gradient(180deg, rgb(0 0 0 / 0.2), transparent 8%, transparent 92%, rgb(0 0 0 / 0.2));
 }
@@ -442,7 +444,7 @@ html.theme-cyberpunk .warn {
   color: var(--role-warn);
 }
 html.theme-cyberpunk .error,
-html.theme-cyberpunk [role='alert'] {
+html.theme-cyberpunk [role='alert']:not(.banner) {
   color: var(--role-fail);
 }
 /* Glow on active, hover, selected and focus. Magenta marks the active item and the selection. */
@@ -469,8 +471,9 @@ html.theme-cyberpunk .defs dd,
 html.theme-cyberpunk .defs dt {
   border-bottom-color: rgb(var(--ng) / 0.22);
 }
-/* Floor grid: a CSS-only perspective plane at the bottom of the window, every fifth line brighter,
- * fading out upward. Behind the content, never interactive. */
+/* Floor grid, the main motif: a CSS-only perspective plane filling the lower half of the window,
+ * every fifth line brighter, lines converging on a horizon that glows (body::after carries the
+ * glow). Behind the content, never interactive, no layout cost (fixed, transform only). */
 html.theme-cyberpunk .app {
   position: relative;
   z-index: 1;
@@ -481,14 +484,14 @@ html.theme-cyberpunk body::before {
   left: -50vw;
   right: -50vw;
   bottom: 0;
-  height: 34vh;
+  height: 56vh;
   z-index: 0;
   pointer-events: none;
   background-image:
-    linear-gradient(rgb(127 231 255 / 0.55) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(127 231 255 / 0.55) 1px, transparent 1px),
-    linear-gradient(rgb(192 200 210 / 0.22) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(192 200 210 / 0.22) 1px, transparent 1px);
+    linear-gradient(rgb(127 231 255 / 0.6) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(127 231 255 / 0.6) 1px, transparent 1px),
+    linear-gradient(rgb(192 200 210 / 0.26) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(192 200 210 / 0.26) 1px, transparent 1px);
   background-size:
     200px 200px,
     200px 200px,
@@ -496,8 +499,8 @@ html.theme-cyberpunk body::before {
     40px 40px;
   transform: perspective(380px) rotateX(62deg);
   transform-origin: 50% 100%;
-  mask-image: linear-gradient(to top, #000 0%, transparent 95%);
-  -webkit-mask-image: linear-gradient(to top, #000 0%, transparent 95%);
+  mask-image: linear-gradient(to top, #000 0%, #000 35%, transparent 96%);
+  -webkit-mask-image: linear-gradient(to top, #000 0%, #000 35%, transparent 96%);
 }
 @media (forced-colors: active) {
   html.theme-cyberpunk body::before {

@@ -20,6 +20,16 @@ export const THEMES = [
     label: 'Cyberpunk',
     hint: 'Black with a silver grid, chamfered panels and ice-blue glow',
   },
+  {
+    id: 'cyberpunk-2077',
+    label: 'Cyberpunk 2077',
+    hint: 'Black and acid yellow with slashed panels, hazard stripes and scan lines',
+  },
+  {
+    id: 'neotokyo',
+    label: 'NeoTokyo',
+    hint: 'Night city in electric blue and red, light trails and capsule badges',
+  },
 ] as const;
 export type ThemeId = (typeof THEMES)[number]['id'];
 const CLASS_OF: Record<ThemeId, string> = {
@@ -28,6 +38,8 @@ const CLASS_OF: Record<ThemeId, string> = {
   'grid-glow': 'theme-grid-glow',
   matrix: 'theme-matrix',
   cyberpunk: 'theme-cyberpunk',
+  'cyberpunk-2077': 'theme-cyberpunk-2077',
+  neotokyo: 'theme-neotokyo',
 };
 export function isThemeId(v: unknown): v is ThemeId {
   return THEMES.some((t) => t.id === v);

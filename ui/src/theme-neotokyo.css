@@ -1,0 +1,532 @@
+/* NeoTokyo skin: a very dark navy night city. A faint skyline silhouette and neon reflections are
+ * drawn with CSS gradients. Electric blue (#00b3ff) marks structure, focus and information. Electric
+ * red (#ff1a2d) marks primary actions and the active item. Light trails streak the active sidebar
+ * item and progress bars. Decorative katakana micro-labels follow some headings (generated content
+ * with empty alt text, so assistive technology skips them). The capsule ("pill") is the shape of
+ * badges, chips and the active sidebar bullet; the bike in the sidebar footer is an original
+ * drawing. Inspired by a classic anime film; no artwork, logo, screenshot or emblem is copied.
+ * Selected by `html.theme-neotokyo` (src/theme.ts). CSS only, no url(), nothing fetched. Layout is
+ * identical to the other skins. Every animation sits in the no-preference block and is off with
+ * `html.reduce-motion`. */
+html.theme-neotokyo {
+  color-scheme: dark;
+  --font-ui: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'SF Mono', Menlo, 'Cascadia Mono', Consolas, ui-monospace, monospace;
+  --font-head: 'Chakra Petch', 'Rajdhani', var(--font-ui);
+  --bg: #05060f;
+  --surface: #0a0d1c;
+  --surface-2: #11162b;
+  --border: #26305a;
+  --border-strong: #5a72c0;
+  --text: #e6ecff;
+  --muted: #9aa7d6;
+  --faint: #6c79a8;
+  --accent: #ff2a3f;
+  --accent-fg: #000000;
+  --accent-soft: #3a0c14;
+  --blue: #00b3ff;
+  --red: #ff1a2d;
+  --ok: #3de0b4;
+  --ok-soft: #062a24;
+  --warn: #ffc233;
+  --warn-soft: #2b2208;
+  --bad: #ff7a85;
+  --bad-soft: #3a0b14;
+  --neutral: #9aa7d6;
+  --neutral-soft: #11162b;
+  --prod: #b3202e;
+  --prod-fg: #ffffff;
+  --demo: #1f5a8c;
+  --demo-fg: #ffffff;
+  --ro: #3d4652;
+  --ro-fg: #ffffff;
+  --term-bg: #03040a;
+  --term-fg: #e6ecff;
+  --ng: 0 179 255;
+  --role-label: #5cc8ff;
+  --role-value: #eef2ff;
+  --role-heading: #ffffff;
+  --role-accent: #ff2a3f;
+  --role-border: #26305a;
+  --role-muted: #9aa7d6;
+  --role-ok: #3de0b4;
+  --role-warn: #ffc233;
+  --role-fail: #ff7a85;
+  --role-info: #5cc8ff;
+  --glow-text: 0 0 8px rgb(0 179 255 / 0.4);
+  --glow-box: 0 0 10px rgb(0 179 255 / 0.4), 0 0 22px rgb(0 179 255 / 0.14);
+  --glow-red: 0 0 10px rgb(255 26 45 / 0.55), 0 0 22px rgb(255 26 45 / 0.2);
+  --shadow: 0 12px 32px rgb(0 0 0 / 0.8);
+  --backdrop: rgb(2 3 10 / 0.78);
+  --edge: inset 0 0 0 1px rgb(var(--ng) / 0.08), 0 0 22px rgb(var(--ng) / 0.05);
+  --focus-glow: 0 0 10px rgb(var(--ng) / 0.6);
+  --navglow: 0 0 14px rgb(255 26 45 / 0.35);
+  --btn-glow: 0 0 10px rgb(var(--ng) / 0.45);
+  --btn-glow-2: none;
+  --red-glow: 0 0 10px rgb(255 26 45 / 0.5);
+  --chip-glow: none;
+  --pri: var(--accent);
+  --pri-fg: var(--accent-fg);
+  --pill: linear-gradient(90deg, #ff1a2d 50%, #ffffff 50%);
+}
+html.theme-neotokyo .app.is-production {
+  --edge: none;
+  --focus-glow: none;
+  --btn-glow: none;
+  --navglow: none;
+}
+/* The night city: a faint skyline of blocks (behind everything) with neon reflections below it. */
+html.theme-neotokyo body {
+  background-color: var(--bg);
+  background-image: linear-gradient(180deg, #03040c 0%, #070a1c 55%, #0b1030 100%);
+  background-attachment: fixed;
+}
+html.theme-neotokyo .app,
+html.theme-neotokyo main {
+  background: transparent;
+}
+html.theme-neotokyo body::before {
+  content: '';
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 30vh;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 36% 60% at 14% 100%, rgb(0 179 255 / 0.22), transparent 70%),
+    radial-gradient(ellipse 30% 55% at 82% 100%, rgb(255 26 45 / 0.2), transparent 70%),
+    linear-gradient(#0a1232, #0a1232) 2% 100% / 5% 46% no-repeat,
+    linear-gradient(#0c1538, #0c1538) 8% 100% / 4% 70% no-repeat,
+    linear-gradient(#0a1232, #0a1232) 13% 100% / 6% 52% no-repeat,
+    linear-gradient(#0d173c, #0d173c) 20% 100% / 3% 84% no-repeat,
+    linear-gradient(#0a1232, #0a1232) 24% 100% / 7% 40% no-repeat,
+    linear-gradient(#0c1538, #0c1538) 32% 100% / 4% 62% no-repeat,
+    linear-gradient(#0d173c, #0d173c) 38% 100% / 5% 96% no-repeat,
+    linear-gradient(#0a1232, #0a1232) 45% 100% / 8% 48% no-repeat,
+    linear-gradient(#0c1538, #0c1538) 55% 100% / 4% 74% no-repeat,
+    linear-gradient(#0a1232, #0a1232) 61% 100% / 6% 56% no-repeat,
+    linear-gradient(#0d173c, #0d173c) 69% 100% / 3% 90% no-repeat,
+    linear-gradient(#0a1232, #0a1232) 74% 100% / 7% 44% no-repeat,
+    linear-gradient(#0c1538, #0c1538) 82% 100% / 5% 68% no-repeat,
+    linear-gradient(#0a1232, #0a1232) 89% 100% / 4% 58% no-repeat,
+    linear-gradient(#0d173c, #0d173c) 94% 100% / 5% 80% no-repeat,
+    linear-gradient(0deg, rgb(255 26 45 / 0.1), transparent 22%);
+  opacity: 0.9;
+}
+html.theme-neotokyo body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+  background: radial-gradient(ellipse 90% 80% at 50% 45%, transparent 68%, rgb(0 0 0 / 0.45) 100%);
+}
+html.theme-neotokyo .app {
+  position: relative;
+  z-index: 1;
+}
+/* Headings: bold, condensed look in Chakra Petch, uppercase. Katakana micro-labels follow them. */
+html.theme-neotokyo h2,
+html.theme-neotokyo h3,
+html.theme-neotokyo h4,
+html.theme-neotokyo legend,
+html.theme-neotokyo th,
+html.theme-neotokyo button,
+html.theme-neotokyo .rail button {
+  font-family: var(--font-head);
+}
+html.theme-neotokyo h2,
+html.theme-neotokyo h3,
+html.theme-neotokyo h4,
+html.theme-neotokyo legend {
+  color: var(--role-heading);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  text-shadow: var(--glow-text);
+}
+html.theme-neotokyo h3,
+html.theme-neotokyo h4 {
+  border-left: 3px solid var(--accent);
+  padding-left: var(--sp-2);
+}
+html.theme-neotokyo h2::after {
+  content: '\30CD\30AA\6771\4EAC';
+  content: '\30CD\30AA\6771\4EAC' / '';
+  margin-left: var(--sp-3);
+  color: var(--faint);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  letter-spacing: 0.2em;
+}
+html.theme-neotokyo h3::after {
+  content: '\533A\753B';
+  content: '\533A\753B' / '';
+  margin-left: var(--sp-2);
+  color: var(--faint);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  letter-spacing: 0.2em;
+}
+html.theme-neotokyo label {
+  color: var(--role-label);
+}
+html.theme-neotokyo a,
+html.theme-neotokyo button.link {
+  color: var(--role-info);
+}
+/* Panels: deep navy glass, a blue hairline, a soft blue edge. */
+html.theme-neotokyo .table-wrap,
+html.theme-neotokyo .card,
+html.theme-neotokyo .inv-card,
+html.theme-neotokyo .disks-panel,
+html.theme-neotokyo .sessions-list,
+html.theme-neotokyo .fav-list,
+html.theme-neotokyo .rows,
+html.theme-neotokyo .inspector,
+html.theme-neotokyo .appearance,
+html.theme-neotokyo .auto-docs,
+html.theme-neotokyo .diagnosis,
+html.theme-neotokyo .reco-panel {
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  box-shadow: var(--edge);
+}
+html.theme-neotokyo .dialog {
+  border: 1px solid var(--border-strong);
+  border-top: 2px solid var(--accent);
+  border-radius: 4px;
+  box-shadow:
+    0 0 0 100vmax var(--backdrop),
+    0 0 26px rgb(var(--ng) / 0.2),
+    var(--shadow);
+}
+html.theme-neotokyo .context-bar,
+html.theme-neotokyo .rail {
+  border-color: var(--border);
+  background-color: color-mix(in srgb, var(--surface) 92%, transparent);
+}
+html.theme-neotokyo .context-bar {
+  border-bottom: 1px solid var(--border-strong);
+}
+html.theme-neotokyo .drill-head,
+html.theme-neotokyo .dialog-head,
+html.theme-neotokyo .drawer-head {
+  border-bottom: 1px solid var(--border-strong);
+}
+/* Controls: blue outline, red for the primary action, blue focus ring and glow. */
+html.theme-neotokyo input:not([type='checkbox']):not([type='radio']),
+html.theme-neotokyo select,
+html.theme-neotokyo textarea {
+  background: #03040a;
+  color: var(--role-value);
+  border: 1px solid var(--border-strong);
+}
+html.theme-neotokyo button:not(.link):not(.primary):not(.danger):not(:disabled) {
+  border: 1px solid var(--blue);
+  background: var(--surface-2);
+  color: var(--role-value);
+}
+html.theme-neotokyo button:not(.link):not(:disabled):hover,
+html.theme-neotokyo input:not([type='checkbox']):not([type='radio']):hover,
+html.theme-neotokyo select:hover {
+  border-color: var(--blue);
+  box-shadow: var(--btn-glow);
+}
+html.theme-neotokyo button.primary {
+  background: var(--accent);
+  color: var(--accent-fg);
+  border: 1px solid var(--red);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  box-shadow: var(--glow-red);
+}
+html.theme-neotokyo .app.is-production button.primary {
+  box-shadow: none;
+}
+html.theme-neotokyo button:not(.link):disabled {
+  border: 1px dashed var(--border-strong);
+  background: var(--surface-2);
+  color: var(--muted);
+  box-shadow: none;
+}
+html.theme-neotokyo :focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+  box-shadow: var(--focus-glow);
+}
+/* Sidebar: the active item is red, with a capsule bullet and a light trail underneath. Every item
+   reserves the bullet's room, so the labels stay aligned. */
+html.theme-neotokyo .rail button {
+  position: relative;
+  overflow: hidden;
+  padding-left: calc(var(--sp-3) + 14px);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+html.theme-neotokyo .rail button[aria-current='page'] {
+  color: var(--role-heading);
+  border-color: var(--red);
+  background: linear-gradient(90deg, rgb(255 26 45 / 0.28), rgb(255 26 45 / 0.04));
+  box-shadow: var(--navglow);
+}
+html.theme-neotokyo .rail button[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  left: var(--sp-2);
+  top: 50%;
+  width: 12px;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 999px;
+  background: var(--pill);
+  transform: rotate(-30deg);
+}
+html.theme-neotokyo .rail button[aria-current='page']::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 70%;
+  height: 2px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, #ff1a2d 40%, #ffffff 92%, transparent);
+}
+/* Tables: blue labels, bright values, a red bar on the selected row. */
+html.theme-neotokyo .table-wrap th {
+  color: var(--role-label);
+  background: var(--surface-2);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  border-bottom: 2px solid var(--border-strong);
+}
+html.theme-neotokyo td {
+  color: var(--role-value);
+}
+html.theme-neotokyo tbody tr:hover td {
+  background: rgb(var(--ng) / 0.07);
+}
+html.theme-neotokyo tbody tr.selected td,
+html.theme-neotokyo tbody tr[aria-selected='true'] td {
+  background: rgb(255 26 45 / 0.14);
+  color: var(--role-heading);
+}
+html.theme-neotokyo tbody tr.selected td:first-child,
+html.theme-neotokyo tbody tr[aria-selected='true'] td:first-child {
+  box-shadow: inset 4px 0 0 var(--red);
+}
+html.theme-neotokyo .defs,
+html.theme-neotokyo .context-facts {
+  gap: 0 var(--sp-4);
+}
+html.theme-neotokyo .defs dt {
+  color: var(--role-label);
+  padding: 6px 0;
+  border-bottom: 1px solid var(--role-border);
+}
+html.theme-neotokyo .defs dd {
+  color: var(--role-value);
+  padding: 6px 0;
+  border-bottom: 1px solid var(--role-border);
+}
+html.theme-neotokyo .context-facts dt {
+  color: var(--role-label);
+}
+html.theme-neotokyo .context-facts dd {
+  color: var(--role-value);
+}
+/* Tabs: a red underline with a glow on the selected one. */
+html.theme-neotokyo .tabstrip [role='tab'],
+html.theme-neotokyo .inv-tab {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+html.theme-neotokyo .tabstrip [role='tab'][aria-selected='true'],
+html.theme-neotokyo .inv-tab[data-active='true'] {
+  color: var(--role-heading);
+  border-bottom: 2px solid var(--red);
+  box-shadow: 0 6px 12px -8px rgb(255 26 45 / 0.8);
+}
+/* The capsule: counters, state chips and badges share one pill shape with a two-tone border. */
+html.theme-neotokyo .badge {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background:
+    linear-gradient(var(--surface-2), var(--surface-2)) padding-box,
+    var(--pill) border-box;
+  color: var(--role-value);
+  font-weight: 600;
+}
+html.theme-neotokyo .chip {
+  border-radius: 999px;
+  padding: 0 12px;
+}
+html.theme-neotokyo .chip[data-state='ready'],
+html.theme-neotokyo .chip[data-state='ok'] {
+  color: var(--role-ok);
+}
+html.theme-neotokyo .chip[data-state='unknown'] {
+  color: var(--role-info);
+}
+html.theme-neotokyo .chip[data-state='not-ready'],
+html.theme-neotokyo .chip[data-state='failed'] {
+  color: var(--role-fail);
+}
+html.theme-neotokyo .toolbar .count {
+  color: var(--role-info);
+}
+html.theme-neotokyo .toolbar .note,
+html.theme-neotokyo .banner.warning,
+html.theme-neotokyo .warn {
+  color: var(--role-warn);
+}
+html.theme-neotokyo .error,
+html.theme-neotokyo [role='alert']:not(.banner),
+html.theme-neotokyo .inv-error {
+  color: var(--role-fail);
+}
+html.theme-neotokyo .drill-crumbs [aria-current='page'] {
+  color: var(--role-heading);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+/* Progress bars (command history): the segments get a light trail along their top edge. */
+html.theme-neotokyo .cmd-progress {
+  position: relative;
+  overflow: hidden;
+}
+html.theme-neotokyo .cmd-progress::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 55%;
+  height: 2px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, #ff1a2d 60%, #ffffff);
+  box-shadow: 0 0 6px rgb(255 26 45 / 0.8);
+}
+/* Combobox list (portal), Log panel, columns picker. */
+html.theme-neotokyo .combo-list,
+html.theme-neotokyo .log-panel,
+html.theme-neotokyo .inv-picker {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  box-shadow: var(--shadow);
+}
+html.theme-neotokyo .combo-option.is-active,
+html.theme-neotokyo .combo-option[aria-selected='true'] {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+html.theme-neotokyo .log-error {
+  color: var(--role-fail);
+}
+html.theme-neotokyo .log-warn {
+  color: var(--role-warn);
+}
+html.theme-neotokyo .term-header {
+  color: var(--role-label);
+  border-bottom-color: var(--blue);
+}
+html.theme-neotokyo .terminal {
+  border-color: var(--border-strong);
+}
+html.theme-neotokyo .banner.production {
+  box-shadow: none;
+}
+/* The bike (sidebar footer, an original drawing): hidden in every other skin. */
+.akira-ride {
+  display: none;
+}
+html.theme-neotokyo .akira-ride {
+  position: relative;
+  display: block;
+  height: 30px;
+  margin-top: var(--sp-2);
+  overflow: hidden;
+  color: #ff1a2d;
+}
+html.theme-neotokyo .akira-ride .akira-trail {
+  position: absolute;
+  left: 0;
+  bottom: 8px;
+  width: 48%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #ff1a2d 70%, #ffffff);
+  box-shadow: 0 0 8px rgb(255 26 45 / 0.8);
+}
+html.theme-neotokyo .akira-ride .akira-bike {
+  position: absolute;
+  left: 40%;
+  bottom: 2px;
+  width: 44px;
+  height: 15px;
+  fill: currentColor;
+  stroke: currentColor;
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes nt-trail {
+    from {
+      transform: translateX(-60%);
+      opacity: 0.2;
+    }
+    50% {
+      opacity: 1;
+    }
+    to {
+      transform: translateX(60%);
+      opacity: 0.2;
+    }
+  }
+  @keyframes nt-ride {
+    from {
+      transform: translateX(-60px);
+    }
+    to {
+      transform: translateX(110px);
+    }
+  }
+  @keyframes nt-progress {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(120%);
+    }
+  }
+  html.theme-neotokyo:not(.reduce-motion) .rail button[aria-current='page']::after {
+    animation: nt-trail 3.2s ease-in-out infinite;
+  }
+  html.theme-neotokyo:not(.reduce-motion) .akira-ride .akira-bike,
+  html.theme-neotokyo:not(.reduce-motion) .akira-ride .akira-trail {
+    animation: nt-ride 6s linear infinite;
+  }
+  html.theme-neotokyo:not(.reduce-motion) .cmd-progress::after {
+    animation: nt-progress 4s linear infinite;
+  }
+  html.theme-neotokyo:not(.reduce-motion)
+    .app.is-production
+    .rail
+    button[aria-current='page']::after {
+    animation: none;
+  }
+}
+/* High contrast: system colours, no glow, no skyline, no capsule gradient. */
+@media (forced-colors: active) {
+  html.theme-neotokyo * {
+    box-shadow: none !important;
+    background-image: none !important;
+    animation: none !important;
+  }
+  html.theme-neotokyo body::before,
+  html.theme-neotokyo body::after,
+  html.theme-neotokyo .akira-ride {
+    display: none;
+  }
+}

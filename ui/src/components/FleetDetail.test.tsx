@@ -88,6 +88,7 @@ function setup() {
       widgets: [],
     }),
     listVolumes: vi.fn().mockResolvedValue([]),
+    volumeSizing: vi.fn().mockResolvedValue({ items: [], lookback_days: 14, denied: null }),
     createDashboard: vi.fn(),
     deleteDashboard: vi.fn(),
   };

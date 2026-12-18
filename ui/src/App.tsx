@@ -1,5 +1,7 @@
 import { Fragment, useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { api, toAppError } from './api';
+import { AkiraBike } from './components/AkiraBike';
+import { AuditBanner } from './components/AuditBanner';
 import { Automation } from './components/automation/Automation';
 import { Commands } from './components/commands/Commands';
 import { ConfirmDialog } from './components/ConfirmDialog';
@@ -30,7 +32,7 @@ import type { FavouriteDto } from './generated/FavouriteDto';
 import type { OpenResultDto } from './generated/OpenResultDto';
 import type { SettingsInput } from './generated/SettingsInput';
 import type { TunnelRequest } from './generated/TunnelRequest';
-import { connectBlockedReason, initialState, reducer, type Tab } from './state';
+import { connectBlockedReason, initialState, liveCount, reducer, type Tab } from './state';
 import { matchesShortcut } from './shortcuts';
 import { pushTerminalData } from './terminalBus';
 
@@ -98,6 +100,7 @@ const detailApi: InstanceDetailApi = {
   recommendations: api.getInstanceRecommendations,
   previewDashboard: api.previewDashboard,
   listVolumes: api.listVolumes,
+  volumeSizing: api.getVolumeSizing,
   createDashboard: api.createDashboard,
   deleteDashboard: api.deleteDashboard,
 };
@@ -154,6 +157,7 @@ export default function App() {
     loadProfiles();
     api.getSettings().then((settings) => dispatch({ type: 'settings', settings }), fail);
     api.preflight().then((report) => dispatch({ type: 'preflight', report }), fail);
+    api.getAuditStatus().then((status) => dispatch({ type: 'audit', status }), fail);
     return () => {
       cancelled = true;
       off?.();
@@ -246,8 +250,8 @@ export default function App() {
   const blocked = connectBlockedReason(s);
   const demo = s.settings?.demo_enabled === true || s.context?.demo === true;
   const counts: Partial<Record<Tab, number>> = {
-    sessions: s.runs.filter((r) => r.kind === 'session').length,
-    tunnels: s.runs.filter((r) => r.kind === 'tunnel').length,
+    sessions: liveCount(s.runs, 'session'),
+    tunnels: liveCount(s.runs, 'tunnel'),
   };
   const railButton = (t: { id: Tab; label: string }) => {
     const n = counts[t.id] ?? 0;
@@ -285,6 +289,14 @@ export default function App() {
           <div className="banner demo" role="status">
             DEMO MODE: synthetic data, no AWS connection is made
           </div>
+        )}
+        {s.audit !== null && !s.audit.ok && (
+          <AuditBanner
+            status={s.audit}
+            onArchive={() =>
+              api.archiveAuditLog().then((status) => dispatch({ type: 'audit', status }), fail)
+            }
+          />
         )}
         <ContextBar
           context={s.context}
@@ -390,6 +402,7 @@ export default function App() {
           >
             Help
           </button>
+          <AkiraBike />
         </nav>
         <main>
           {s.tab === 'fleet' && (
@@ -498,6 +511,7 @@ export default function App() {
           {s.tab === 'sessions' && (
             <Terminals
               runs={s.runs}
+              names={s.names}
               activeRun={s.activeRun}
               onActivate={(runId) => dispatch({ type: 'active_run', runId })}
               onStop={(runId) => {
@@ -509,6 +523,7 @@ export default function App() {
           {s.tab === 'tunnels' && (
             <Tunnels
               prefill={prefill}
+              names={s.names}
               onPrefillUsed={() => setPrefill(null)}
               fleet={s.fleet}
               runs={s.runs}

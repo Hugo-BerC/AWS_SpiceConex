@@ -2,6 +2,7 @@
 // A context change clears everything that belongs to the old context.
 import type { AppErrorDto } from './generated/AppErrorDto';
 import type { CommandRunDto } from './generated/CommandRunDto';
+import type { AuditStatusDto } from './generated/AuditStatusDto';
 import type { ConfirmationRequiredDto } from './generated/ConfirmationRequiredDto';
 import type { ContextDto } from './generated/ContextDto';
 import type { FleetDto } from './generated/FleetDto';
@@ -92,6 +93,11 @@ export interface State {
   fleet: FleetDto | null;
   selection: string[];
   runs: RunDto[];
+  /** Whether the audit log works. Not ok means a degraded start: Access and Execute are closed. */
+  audit: AuditStatusDto | null;
+  /** Instance Name tags seen in loaded fleets of this context, by instance ID, so a run keeps its
+   * name after a fleet reload. Display text only (already redacted by the backend). */
+  names: Record<string, string>;
   errors: AppErrorDto[];
   warnings: string[];
   preflight: PreflightDto | null;
@@ -112,6 +118,8 @@ export const initialState: State = {
   fleet: null,
   selection: [],
   runs: [],
+  audit: null,
+  names: {},
   errors: [],
   warnings: [],
   preflight: null,
@@ -131,6 +139,7 @@ export type Action =
   | { type: 'fleet_loaded'; fleet: FleetDto }
   | { type: 'select'; ids: string[] }
   | { type: 'runs'; runs: RunDto[] }
+  | { type: 'audit'; status: AuditStatusDto | null }
   | { type: 'add_runs'; runs: RunDto[] }
   | { type: 'error'; error: AppErrorDto }
   | { type: 'dismiss_errors' }
@@ -156,6 +165,17 @@ export type Action =
   | { type: 'exec_discard' }
   | { type: 'exec_clear_run' };
 
+/** A run counts as running (badges, lists) only while it is Starting, Active or Ready. Ended and
+ * Failed runs stay in the backend registry and the audit log, not in the live counters. */
+export function isLiveRun(state: string): boolean {
+  return state === 'Starting' || state === 'Active' || state === 'Ready';
+}
+
+/** Number of live runs of one kind, for the rail badges. */
+export function liveCount(runs: RunDto[], kind: 'session' | 'tunnel'): number {
+  return runs.filter((r) => r.kind === kind && isLiveRun(r.state)).length;
+}
+
 const MAX_ERRORS = 5;
 const MAX_WARNINGS = 20;
 
@@ -173,6 +193,7 @@ export function reducer(s: State, a: Action): State {
         fleet: null,
         selection: [],
         runs: [],
+        names: {},
         errors: [],
         confirmation: null,
         activeRun: null,
@@ -181,9 +202,21 @@ export function reducer(s: State, a: Action): State {
     case 'fleet_loaded':
       // A late result of an older context is dropped.
       if (s.context === null || a.fleet.generation !== s.context.generation) return s;
-      return { ...s, fleet: a.fleet, selection: [] };
+      return {
+        ...s,
+        fleet: a.fleet,
+        selection: [],
+        names: {
+          ...s.names,
+          ...Object.fromEntries(
+            a.fleet.rows.flatMap((r) => (r.name === null || r.name === '' ? [] : [[r.id, r.name]])),
+          ),
+        },
+      };
     case 'select':
       return { ...s, selection: a.ids };
+    case 'audit':
+      return { ...s, audit: a.status };
     case 'runs':
       return {
         ...s,
@@ -273,6 +306,9 @@ export function reducer(s: State, a: Action): State {
 
 /** Connect actions are allowed with a context, a clean preflight and no read-only marker. */
 export function connectBlockedReason(s: State): string | null {
+  if (s.audit !== null && !s.audit.ok) {
+    return 'Audit log unavailable: Access is closed until the audit log is archived';
+  }
   if (s.context === null) return 'Select a context first';
   if (s.context.read_only) return 'This context is read-only';
   if (s.preflight !== null && !s.preflight.connect_allowed) {

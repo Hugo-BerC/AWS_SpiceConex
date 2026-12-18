@@ -18,7 +18,9 @@ use crate::data_store_dto::{
 };
 use crate::database_dto::DatabasesDto;
 use crate::demo_config::DemoConfigFile;
-use crate::disk_dto::{DashboardDto, DiskAnalysisDto, EbsVolumeListDto, VolumeDto};
+use crate::disk_dto::{
+    DashboardDto, DiskAnalysisDto, EbsVolumeListDto, VolumeDto, VolumeSizingListDto,
+};
 use crate::dns_dto::{DnsRegionalDto, DnsZoneDetailDto, DnsZoneListDto};
 use crate::dto::{
     AuditVerifyDto, ContextDto, DiagnosisDto, DiagnosticsDto, FavouriteDto, FleetDto, LogDto,
@@ -84,6 +86,9 @@ pub enum ConfigBackend {
 pub struct AppState {
     pub backend: Backend,
     pub config: Option<ConfigBackend>,
+    /// The audit sink of the real composition, for the degraded-start banner and the archive
+    /// action. None in demo mode and in tests that do not need it.
+    pub audit_file: Option<std::sync::Arc<FileAuditSink>>,
 }
 macro_rules! each_config {
     ($self:expr, $a:ident => $body:expr) => {
@@ -109,7 +114,41 @@ impl AppState {
         Self {
             backend,
             config: None,
+            audit_file: None,
         }
+    }
+    pub fn with_audit_file(mut self, sink: std::sync::Arc<FileAuditSink>) -> Self {
+        self.audit_file = Some(sink);
+        self
+    }
+    /// Whether the audit log works. Read from the sink, never from the UI.
+    pub fn audit_status(&self) -> crate::dto::AuditStatusDto {
+        match &self.audit_file {
+            Some(s) => crate::dto::AuditStatusDto {
+                ok: s.degraded_reason().is_none(),
+                reason: s.degraded_reason().map(|r| spice_core::redact::redact(&r)),
+                folder: s.dir().display().to_string(),
+            },
+            None => crate::dto::AuditStatusDto {
+                ok: true,
+                reason: None,
+                folder: String::new(),
+            },
+        }
+    }
+    /// Archive the broken audit folder (never deleted) and start a new chain. Refused when the
+    /// log works.
+    pub fn archive_audit_log(&self) -> ApiResult<crate::dto::AuditStatusDto> {
+        use spice_core::ports::Clock;
+        let Some(s) = &self.audit_file else {
+            return Err(spice_core::error::AppError::validation(
+                "There is no audit log to archive",
+            )
+            .into());
+        };
+        let ts = spice_core::domain::audit::rfc3339(crate::compose::SystemClock.now());
+        s.archive_and_reset(&ts, env!("CARGO_PKG_VERSION"))?;
+        Ok(self.audit_status())
     }
     pub fn with_config(mut self, config: ConfigBackend) -> Self {
         self.config = Some(config);
@@ -347,6 +386,9 @@ impl AppState {
     }
     pub async fn list_volumes(&self, instance_id: &str) -> ApiResult<Vec<VolumeDto>> {
         each!(self, a => a.list_volumes(instance_id).await)
+    }
+    pub async fn get_volume_sizing(&self, instance_id: &str) -> ApiResult<VolumeSizingListDto> {
+        each!(self, a => a.get_volume_sizing(instance_id).await)
     }
     pub async fn create_dashboard(&self, instance_id: &str) -> ApiResult<DashboardDto> {
         each!(self, a => a.create_dashboard(instance_id).await)

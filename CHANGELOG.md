@@ -2,6 +2,20 @@
 All notable changes to SpiceConex are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/). Pre-1.0 releases may change settings files only with a `schema_version` migration.
 
 ## [Unreleased]
+### Added
+- Single instance: a second launch no longer starts a second backend, it prints that SpiceConex is already running and exits. The audit log is also locked, so two processes can never append to one chain
+- Degraded start: a broken audit log no longer stops the app. A persistent banner shows the reason, sessions, tunnels, commands, automation and writes are refused, read-only screens keep working, and **Archive audit log and start a new one** renames the folder (never deletes) and starts a chain whose first record is `audit_reset`
+- Sessions and tunnels show the instance Name tag as the main label (ID as tooltip)
+- Performance tab: EBS sizing advice per volume (p99 and max IOPS and MiB/s over 14 days, keep, reduce, increase or migrate gp2 to gp3 with headroom). Read-only estimate, new command `get_volume_sizing`
+- Skins: Cyberpunk 2077 and NeoTokyo
+### Changed
+- Cyberpunk: the perspective floor grid is the main background motif
+- Layout: Sessions list toggle in its own column, Tunnels form as a grid with segmented presets, Inventory as header card, search, collapsible Browse by type and tabs
+- Fleet detail: the redundant EBS performance dashboard button is gone (the Performance tab has it)
+### Fixed
+- Sessions and Tunnels: Ended sessions leave the list and close their tab, Failed ones stay until closed. The sidebar badges count only Starting, Active and Ready runs (the UI counted every registry entry)
+- Tables are no longer clipped in the Cyberpunk skin (wide tables scroll inside their frame in every skin)
+- Production banner text stays white in every skin
 
 ## [0.1.0-beta.2] - 2026-12-17
 

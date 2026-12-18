@@ -303,7 +303,7 @@ html.theme-matrix .warn {
   color: var(--role-warn);
 }
 html.theme-matrix .error,
-html.theme-matrix [role='alert'] {
+html.theme-matrix [role='alert']:not(.banner) {
   color: var(--role-fail);
 }
 /* Rain head and trail colours are read by MatrixRain (see RAIN_COLORS). */

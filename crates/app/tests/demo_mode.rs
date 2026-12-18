@@ -91,6 +91,8 @@ fn demo_flow_uses_fakes_only_and_writes_audit_under_the_demo_dir() {
         let entries: Vec<_> = std::fs::read_dir(&root)
             .unwrap()
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            // The advisory lock file sits next to the audit folder; it is not an audit trail.
+            .filter(|n| !n.ends_with(".lock"))
             .collect();
         assert_eq!(entries, vec!["demo-audit".to_owned()]);
         assert_eq!(common::find_canaries(&audit), Vec::<&str>::new());

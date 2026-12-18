@@ -29,6 +29,7 @@ function renderFleet(rows: ReturnType<typeof node>[]) {
         recommendations: noop,
         previewDashboard: noop,
         listVolumes: noop,
+        volumeSizing: noop,
         createDashboard: noop,
         deleteDashboard: noop,
       }}

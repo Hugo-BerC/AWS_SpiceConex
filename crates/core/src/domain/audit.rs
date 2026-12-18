@@ -27,6 +27,9 @@ pub enum AuditAction {
     DashboardDelete,
     /// Profiles written to the AWS CLI config file by Create config file (ADR-0019).
     ConfigWritten,
+    /// The audit log was archived and a new chain started (its first record). The targets are the
+    /// archived folder name and the redacted reason.
+    AuditReset,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

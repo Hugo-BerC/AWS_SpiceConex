@@ -2,11 +2,11 @@
 use crate::fsutil::{
     atomic_write, create_private_dir, ensure_private_file, open_private_append, sync_dir,
 };
-use core::domain::audit::{verify_chain, AuditEntry, AuditRecord};
-use core::error::AppError;
+use core::domain::audit::{verify_chain, AuditAction, AuditEntry, AuditRecord, OpClass, Outcome};
+use core::error::{AppError, ErrorKind};
 use core::ports::AuditSink;
 use serde::{Deserialize, Serialize};
-use std::fs::{self, OpenOptions};
+use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -31,6 +31,34 @@ pub struct FileAuditSink {
     dir: PathBuf,
     max_file_bytes: u64,
     state: Mutex<State>,
+    /// Set when the log failed its integrity check at start. Every append and read then fails
+    /// closed until rchive_and_reset starts a new chain.
+    degraded: Mutex<Option<String>>,
+    /// Advisory lock <dir>.lock (a sibling file, so the directory can be renamed), held for the
+    /// life of the sink: a second process can never append to the same chain.
+    _lock: Option<File>,
+}
+/// Take the exclusive lock of an audit directory. Busy means another SpiceConex process uses it.
+fn acquire_dir_lock(dir: &Path) -> Result<File, AppError> {
+    let parent = dir
+        .parent()
+        .ok_or_else(|| unavailable("cannot lock audit directory", &"no parent directory"))?;
+    create_private_dir(parent).map_err(|e| unavailable("cannot create data directory", &e))?;
+    let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or("audit");
+    let path = parent.join(format!("{name}.lock"));
+    let file = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&path)
+        .map_err(|e| unavailable("cannot open audit lock", &e))?;
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(TryLockError::WouldBlock) => Err(AppError::store(
+            "The audit log is in use by another SpiceConex process. Close it and start again.",
+        )),
+        Err(TryLockError::Error(e)) => Err(unavailable("cannot lock the audit log", &e)),
+    }
 }
 
 fn unavailable(what: &str, e: &dyn std::fmt::Display) -> AppError {
@@ -82,6 +110,108 @@ impl FileAuditSink {
 
     pub fn open_with_limit(dir: impl Into<PathBuf>, max_file_bytes: u64) -> Result<Self, AppError> {
         let dir = dir.into();
+        let lock = acquire_dir_lock(&dir)?;
+        let mut sink = Self::open_inner(dir, max_file_bytes)?;
+        sink._lock = Some(lock);
+        Ok(sink)
+    }
+    /// Like open, but a log that fails its integrity check does not stop the start: the sink is
+    /// returned in a degraded state (degraded_reason) that refuses every append and read. A busy
+    /// lock or an unusable directory is still an error.
+    pub fn open_or_degraded(dir: impl Into<PathBuf>) -> Result<Self, AppError> {
+        let dir = dir.into();
+        let lock = acquire_dir_lock(&dir)?;
+        match Self::open_inner(dir.clone(), DEFAULT_MAX_FILE_BYTES) {
+            Ok(mut sink) => {
+                sink._lock = Some(lock);
+                Ok(sink)
+            }
+            Err(e) if e.kind == ErrorKind::AuditUnavailable => Ok(Self {
+                dir,
+                max_file_bytes: DEFAULT_MAX_FILE_BYTES,
+                state: Mutex::new(State {
+                    last: None,
+                    file_index: 0,
+                }),
+                degraded: Mutex::new(Some(e.detail_redacted)),
+                _lock: Some(lock),
+            }),
+            Err(e) => Err(e),
+        }
+    }
+    /// The redacted reason when the log is unavailable, None when it works.
+    pub fn degraded_reason(&self) -> Option<String> {
+        self.degraded.lock().ok().and_then(|d| d.clone())
+    }
+    /// The audit directory.
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+    /// Rename the audit directory to udit.broken-<UTC time> next to it (never deletes), start a
+    /// new chain whose first record is udit_reset (targets: the archived folder name and the
+    /// reason), and leave the degraded state. Only allowed while degraded. Returns the new folder
+    /// name of the archive.
+    pub fn archive_and_reset(&self, ts: &str, app_version: &str) -> Result<String, AppError> {
+        let mut degraded = self
+            .degraded
+            .lock()
+            .map_err(|_| AppError::audit_unavailable("audit state poisoned"))?;
+        let reason = degraded
+            .clone()
+            .ok_or_else(|| AppError::validation("The audit log works: nothing to archive"))?;
+        let parent = self
+            .dir
+            .parent()
+            .ok_or_else(|| unavailable("cannot archive audit log", &"no parent directory"))?;
+        let stamp: String = ts
+            .chars()
+            .take(19)
+            .filter(char::is_ascii_alphanumeric)
+            .collect();
+        let base = format!("audit.broken-{stamp}Z");
+        let mut name = base.clone();
+        let mut n = 1;
+        while parent.join(&name).exists() {
+            name = format!("{base}-{n}");
+            n += 1;
+        }
+        fs::rename(&self.dir, parent.join(&name))
+            .map_err(|e| unavailable("cannot archive the audit directory", &e))?;
+        create_private_dir(&self.dir)
+            .map_err(|e| unavailable("cannot create the new audit directory", &e))?;
+        {
+            let mut state = self
+                .state
+                .lock()
+                .map_err(|_| AppError::audit_unavailable("audit state poisoned"))?;
+            state.last = None;
+            state.file_index = 0;
+        }
+        let short: String = reason.chars().take(200).collect();
+        let entry = AuditEntry {
+            ts: ts.to_owned(),
+            app_version: app_version.to_owned(),
+            context: None,
+            action: AuditAction::AuditReset,
+            class: OpClass::Local,
+            targets: vec![name.clone(), short],
+            session_id: None,
+            outcome: Outcome::Success,
+            error_kind: Some(ErrorKind::AuditUnavailable),
+            local_port: None,
+            remote_host: None,
+            exec: None,
+            config: None,
+        };
+        // The degraded flag is released only when the first record of the new chain is durable.
+        *degraded = None;
+        if let Err(e) = self.append_inner(entry) {
+            *degraded = Some(e.detail_redacted.clone());
+            return Err(e);
+        }
+        Ok(name)
+    }
+    fn open_inner(dir: PathBuf, max_file_bytes: u64) -> Result<Self, AppError> {
         create_private_dir(&dir).map_err(|e| unavailable("cannot create audit directory", &e))?;
         let files = audit_files(&dir)?;
         for (_, path) in &files {
@@ -113,6 +243,8 @@ impl FileAuditSink {
             dir,
             max_file_bytes,
             state: Mutex::new(State { last, file_index }),
+            degraded: Mutex::new(None),
+            _lock: None,
         };
         sink.check_integrity()?;
         Ok(sink)
@@ -182,6 +314,12 @@ impl FileAuditSink {
     }
 
     fn append_sync(&self, entry: AuditEntry) -> Result<AuditRecord, AppError> {
+        if let Some(reason) = self.degraded_reason() {
+            return Err(AppError::audit_unavailable(&reason));
+        }
+        self.append_inner(entry)
+    }
+    fn append_inner(&self, entry: AuditEntry) -> Result<AuditRecord, AppError> {
         let mut state = self
             .state
             .lock()
@@ -228,6 +366,9 @@ impl FileAuditSink {
     }
 
     fn read_all_sync(&self) -> Result<Vec<AuditRecord>, AppError> {
+        if let Some(reason) = self.degraded_reason() {
+            return Err(AppError::audit_unavailable(&reason));
+        }
         let mut all = Vec::new();
         for (_, path) in audit_files(&self.dir)? {
             all.extend(read_records(&path)?.0);
@@ -308,6 +449,7 @@ mod tests {
             "rotated at least once"
         );
         assert_eq!(sink.verify(), Ok(Ok(())));
+        drop(sink);
         let reopened = FileAuditSink::open(&d).unwrap();
         assert_eq!(reopened.verify(), Ok(Ok(())));
         assert_eq!(run(reopened.read_all()).map(|r| r.len()), Ok(1000));
@@ -358,6 +500,7 @@ mod tests {
         let d = dir("trunc");
         let sink = FileAuditSink::open(&d).unwrap();
         append_n(&sink, 5);
+        drop(sink);
         let path = audit_files(&d).unwrap_or_default().remove(0).1;
         let text = fs::read_to_string(&path).unwrap();
         let kept: Vec<&str> = text.lines().take(3).collect();
@@ -404,6 +547,7 @@ mod tests {
         let d = dir("crash");
         let sink = FileAuditSink::open(&d).unwrap();
         append_n(&sink, 10);
+        drop(sink);
         // Simulated crash: half a record without the newline.
         let path = audit_files(&d).unwrap_or_default().remove(0).1;
         let mut f = OpenOptions::new().append(true).open(&path).unwrap();
@@ -415,5 +559,69 @@ mod tests {
         // The chain continues after the repair.
         assert_eq!(run(reopened.append(entry(10))).map(|r| r.seq), Ok(10));
         assert_eq!(reopened.verify(), Ok(Ok(())));
+    }
+
+    /// A log that fails its check does not stop the start: the sink is degraded, refuses every
+    /// append, and `archive_and_reset` moves the folder aside and starts a new chain whose first
+    /// record is `audit_reset`. A second sink on the same folder is refused while the first lives.
+    #[test]
+    fn broken_chain_degrades_and_archive_starts_a_new_chain() {
+        let d = dir("degraded");
+        let sink = FileAuditSink::open(&d).unwrap();
+        append_n(&sink, 5);
+        drop(sink);
+        let path = audit_files(&d).unwrap_or_default().remove(0).1;
+        let text = fs::read_to_string(&path).unwrap();
+        fs::write(&path, text.replace("\"t-2\"", "\"t-xxx\"")).unwrap();
+        assert!(FileAuditSink::open(&d).is_err());
+        let sink = FileAuditSink::open_or_degraded(&d).unwrap();
+        let reason = sink.degraded_reason().unwrap();
+        assert!(reason.contains("broken"), "{reason}");
+        // Fail closed while degraded.
+        assert_eq!(
+            run(sink.append(entry(9))).err().map(|e| e.kind),
+            Some(core::error::ErrorKind::AuditUnavailable)
+        );
+        assert!(run(sink.read_all()).is_err());
+        // A healthy log cannot be archived.
+        let healthy = dir("healthy");
+        let ok = FileAuditSink::open_or_degraded(&healthy).unwrap();
+        assert!(ok.degraded_reason().is_none());
+        assert!(ok
+            .archive_and_reset("2026-12-18T10:11:12Z", "0.0.0")
+            .is_err());
+        let name = sink
+            .archive_and_reset("2026-12-18T10:11:12Z", "0.0.0")
+            .unwrap();
+        assert!(name.starts_with("audit.broken-20261218T101112Z"), "{name}");
+        // Nothing is deleted: the old records are in the archive.
+        let archived = d.parent().unwrap().join(&name);
+        assert_eq!(audit_files(&archived).unwrap().len(), 1);
+        assert!(sink.degraded_reason().is_none());
+        let all = run(sink.read_all()).unwrap();
+        assert_eq!(all.len(), 1);
+        let first = &all[0].entry;
+        assert_eq!(first.action, core::domain::audit::AuditAction::AuditReset);
+        assert_eq!(first.targets[0], name);
+        assert!(first.targets[1].contains("broken"));
+        assert_eq!(sink.verify(), Ok(Ok(())));
+        // The new chain continues and survives a reopen.
+        assert_eq!(run(sink.append(entry(1))).map(|r| r.seq), Ok(1));
+        drop(sink);
+        let again = FileAuditSink::open(&d).unwrap();
+        assert_eq!(run(again.read_all()).map(|r| r.len()), Ok(2));
+    }
+
+    #[test]
+    fn a_second_sink_on_the_same_folder_is_refused() {
+        let d = dir("lock");
+        let first = FileAuditSink::open(&d).unwrap();
+        let second = FileAuditSink::open(&d).err().unwrap();
+        assert!(second
+            .detail_redacted
+            .contains("another SpiceConex process"));
+        assert!(FileAuditSink::open_or_degraded(&d).is_err());
+        drop(first);
+        assert!(FileAuditSink::open(&d).is_ok());
     }
 }

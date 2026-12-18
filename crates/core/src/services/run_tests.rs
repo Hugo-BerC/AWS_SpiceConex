@@ -441,6 +441,9 @@ async fn stop_reports_unconfirmed_terminate_but_still_ends() {
     r.clock.advance(Duration::seconds(6));
     r.sessions.enforce_kill_deadlines().await;
     assert_eq!(r.sessions.list()[0].state, SessionState::Ended);
+    // An ended run leaves the running set (counters, quit list) and stays in the history.
+    assert!(r.sessions.running().is_empty());
+    assert_eq!(r.sessions.list().len(), 1);
     assert_eq!(r.aws.calls().terminate_session, 1);
     assert!(r
         .sessions
@@ -515,6 +518,8 @@ async fn terminal_output_is_drained_and_an_unexpected_exit_ends_the_run() {
     r.process.control(0).unwrap().exit(Some(0));
     r.sessions.poll_exits().await;
     assert_eq!(r.sessions.list()[0].state, SessionState::Ended);
+    assert!(r.sessions.running().is_empty());
+    assert_eq!(r.sessions.list().len(), 1);
 }
 
 // ---- tunnels ----
@@ -813,6 +818,8 @@ async fn ready_tunnel_that_exits_ends() {
     r.process.control(0).unwrap().exit(Some(0));
     r.tunnels.poll().await;
     assert_eq!(r.tunnels.list()[0].record.state, TunnelState::Ended);
+    assert!(r.tunnels.running().is_empty());
+    assert_eq!(r.tunnels.list().len(), 1);
 }
 
 #[tokio::test]

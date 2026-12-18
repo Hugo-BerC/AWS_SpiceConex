@@ -3,7 +3,7 @@
 //! in demo mode.
 #![forbid(unsafe_code)]
 use app::selfcheck::self_check;
-use app::startup::{build_state, demo_requested, resolve_base};
+use app::startup::{acquire_instance_lock, build_state, demo_requested, resolve_base};
 use std::io::Write;
 
 fn main() {
@@ -23,9 +23,19 @@ fn main() {
         return;
     }
     let result = resolve_base()
-        .and_then(|(base, env)| build_state(demo_requested(), &base, &env))
-        .map_err(|e| e.to_string())
-        .and_then(|state| app::shell::run(state).map_err(|e| e.to_string()));
+        .and_then(|(base, env)| {
+            // One instance per user (and per mode): two processes must never share the audit chain.
+            let lock = if demo_requested() {
+                None
+            } else {
+                Some(acquire_instance_lock(&base)?)
+            };
+            let state = build_state(demo_requested(), &base, &env)?;
+            Ok((state, lock))
+        })
+        // The detail carries the useful sentence (for example: already running).
+        .map_err(|e| format!("{}: {}", e.user_message, e.detail_redacted))
+        .and_then(|(state, _lock)| app::shell::run(state).map_err(|e| e.to_string()));
     if let Err(e) = result {
         let _ = writeln!(std::io::stderr(), "SpiceConex could not start: {e}");
         std::process::exit(1);

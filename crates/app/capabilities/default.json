@@ -24,6 +24,8 @@
     "allow-get-settings",
     "allow-set-settings",
     "allow-verify-audit",
+    "allow-get-audit-status",
+    "allow-archive-audit-log",
     "allow-execute-mode-status",
     "allow-set-execute-mode",
     "allow-plan-command",
@@ -39,6 +41,7 @@
     "allow-get-command-history-output",
     "allow-diagnose-node",
     "allow-list-volumes",
+    "allow-get-volume-sizing",
     "allow-create-dashboard",
     "allow-delete-dashboard",
     "allow-import-disk-csv",
@@ -97,4 +100,3 @@
     "allow-preview-volume-dashboard"
   ]
 }
-

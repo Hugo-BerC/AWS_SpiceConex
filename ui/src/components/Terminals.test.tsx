@@ -122,12 +122,27 @@ describe('Terminals', () => {
     rerender(<Terminals runs={[run({ state: 'Failed(Terminate)' })]} {...props(onStop)} />);
     expect(screen.queryAllByRole('tab')).toHaveLength(0);
   });
-  it('X on an already ended session only removes the tab', () => {
+  it('X on a failed session only removes the tab', () => {
     const onStop = vi.fn();
-    render(<Terminals runs={[run({ state: 'Ended' })]} {...props(onStop)} />);
+    render(<Terminals runs={[run({ state: 'Failed(EarlyExit)' })]} {...props(onStop)} />);
+    expect(screen.getAllByRole('tab')).toHaveLength(1);
     act(() => screen.getByRole('button', { name: /Close session/ }).click());
     expect(onStop).not.toHaveBeenCalled();
     expect(screen.queryAllByRole('tab')).toHaveLength(0);
+  });
+  it('an Ended session leaves the list and its tab closes by itself (exit, plugin death, stop)', () => {
+    const onStop = vi.fn();
+    const { rerender } = render(<Terminals runs={[run({ state: 'Active' })]} {...props(onStop)} />);
+    expect(screen.getAllByRole('tab')).toHaveLength(1);
+    rerender(<Terminals runs={[run({ state: 'Ended' })]} {...props(onStop)} />);
+    expect(screen.queryAllByRole('tab')).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: /Stop i-0123456789abcdef0/ })).toBeNull();
+    expect(screen.getByText(/No sessions/)).toBeInTheDocument();
+  });
+  it('a Failed session stays with its error until it is closed', () => {
+    render(<Terminals runs={[run({ state: 'Failed(Launch)' })]} {...props(vi.fn())} />);
+    expect(screen.getAllByRole('tab')).toHaveLength(1);
+    expect(screen.getAllByText(/Failed\(Launch\)/).length).toBeGreaterThan(0);
   });
 });
 
@@ -151,5 +166,28 @@ describe('Terminals session list collapse', () => {
     expect(screen.getByTestId('terminal-s-run-1')).toBeInTheDocument();
     fireEvent.keyDown(window, { key: 'b', ctrlKey: true });
     expect(layout).not.toHaveClass('collapsed');
+  });
+});
+
+describe('Terminals names', () => {
+  it('shows the Name tag as the label with the ID in the tooltip, in the tab, list and Stop button', () => {
+    const names = { 'i-0123456789abcdef0': 'xcuamidas00011' };
+    render(
+      <Terminals
+        runs={[run({ state: 'Active' })]}
+        names={names}
+        activeRun="s-run-1"
+        onActivate={vi.fn()}
+        onStop={vi.fn()}
+        onError={vi.fn()}
+      />,
+    );
+    const tab = screen.getByRole('tab');
+    expect(tab).toHaveTextContent('xcuamidas00011 (Active)');
+    expect(tab.getAttribute('title')).toContain('i-0123456789abcdef0 · ');
+    expect(screen.getByRole('button', { name: 'Stop xcuamidas00011' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Close session xcuamidas00011' }),
+    ).toBeInTheDocument();
   });
 });
