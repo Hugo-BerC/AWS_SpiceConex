@@ -108,7 +108,7 @@ impl From<&ProfileReport> for ProfileListDto {
         };
         Self {
             profiles: r.profiles.iter().map(ProfileDto::from).collect(),
-            source_path: r.path.as_deref().map(redact),
+            source_path: r.path.as_deref().map(spice_core::redact::redact_name),
             file_state: state.to_owned(),
             skipped: r
                 .skipped
@@ -473,8 +473,14 @@ impl SettingsDto {
             production_patterns: s.production_patterns.iter().map(|p| redact(p)).collect(),
             read_only_patterns: s.read_only_patterns.iter().map(|p| redact(p)).collect(),
             device_code: s.device_code,
-            aws_cli_path: s.aws_cli_path.as_deref().map(redact),
-            plugin_path: s.plugin_path.as_deref().map(redact),
+            aws_cli_path: s
+                .aws_cli_path
+                .as_deref()
+                .map(spice_core::redact::redact_name),
+            plugin_path: s
+                .plugin_path
+                .as_deref()
+                .map(spice_core::redact::redact_name),
             refresh_minutes: s.refresh_minutes,
             update_notice: s.update_notice,
             collapsed_groups: s.collapsed_groups.clone(),
@@ -616,9 +622,12 @@ impl From<&spice_core::ports::CliDiagnostics> for DiagnosticsDto {
             detail: redact(&r.detail),
         };
         Self {
-            aws_path: d.aws_path.as_deref().map(redact),
+            aws_path: d.aws_path.as_deref().map(spice_core::redact::redact_name),
             aws_version: d.aws_version.as_deref().map(redact),
-            config_path: d.config_path.as_deref().map(redact),
+            config_path: d
+                .config_path
+                .as_deref()
+                .map(spice_core::redact::redact_name),
             configure_list: d.configure_list.iter().map(|l| redact(l)).collect(),
             last_list_profiles: d.last_list_profiles.as_ref().map(run),
             last_sso_login: d.last_sso_login.as_ref().map(run),

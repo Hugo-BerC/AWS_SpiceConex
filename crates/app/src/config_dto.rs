@@ -60,7 +60,9 @@ impl ConfigDiscoverDto {
         Self {
             accounts: u32::try_from(accounts).unwrap_or(u32::MAX),
             org_profile_written: org.is_some(),
-            backup_path: org.and_then(|o| o.backup.as_deref()).map(redact),
+            backup_path: org
+                .and_then(|o| o.backup.as_deref())
+                .map(spice_core::redact::redact_name),
             start_url_warning: url_warning(setup),
         }
     }
@@ -115,7 +117,7 @@ pub struct ConfigPreviewDto {
 impl ConfigPreviewDto {
     pub fn new(setup: &SsoSetup, p: &Preview) -> Self {
         Self {
-            path: p.path.as_deref().map(redact),
+            path: p.path.as_deref().map(spice_core::redact::redact_name),
             manual: p.manual,
             rows: p.rows.iter().map(ConfigRowDto::from).collect(),
             start_url_warning: url_warning(setup),
@@ -134,7 +136,7 @@ impl From<&WriteOutcome> for ConfigWriteDto {
     fn from(o: &WriteOutcome) -> Self {
         Self {
             written: o.written.iter().map(|n| redact(n)).collect(),
-            backup_path: o.backup.as_deref().map(redact),
+            backup_path: o.backup.as_deref().map(spice_core::redact::redact_name),
         }
     }
 }
