@@ -245,6 +245,14 @@ mod tests {
     }
 
     #[test]
+    fn keeping_a_unix_config_path_shows_it_in_full() {
+        let path = "/tmp/spiceconex-app-cfg-flow-15016/aws/config";
+        let text = format!("Profile \"p\" (the AWS CLI read {path}). Fix it.");
+        assert!(redact(&text).contains(MASK));
+        assert_eq!(redact_keeping(&text, &[path]), text);
+    }
+
+    #[test]
     fn keeping_names_shows_long_profile_and_sso_session_names_but_masks_secrets() {
         let profile = "spiceconex-123456789012-AWSAdministratorAccess-eu";
         let session = "corp-identity-center-session-name-0123456789";

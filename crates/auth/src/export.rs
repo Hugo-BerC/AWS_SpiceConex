@@ -401,8 +401,15 @@ fn missing_sso_session(stderr: &str, names: &[&str], config: Option<&std::path::
          Add the [sso-session] section (run \"aws configure sso-session\", or \"aws configure sso --profile {profile}\") \
          or fix the profile's sso_session line, then sign in again. SpiceConex does not change the AWS config file."
     );
+    // The config path is a local file name, not a secret: keep it readable. A Unix path such as
+    // /tmp/x-y-z/aws/config is one long base64-shaped run and would otherwise be masked.
+    let path = config.map(|p| p.display().to_string());
+    let mut keep: Vec<&str> = names.to_vec();
+    if let Some(p) = path.as_deref() {
+        keep.push(p);
+    }
     let mut e = AppError::credential_error("", "");
-    e.user_message = redact_keeping(&text, names);
+    e.user_message = redact_keeping(&text, &keep);
     e.detail_redacted = redact_keeping(stderr.trim(), names);
     e
 }
