@@ -586,8 +586,10 @@ td.id {
 
 /* Sessions: registry list beside the terminal */
 .sessions-layout {
+  --sess-toggle-w: 1.75rem;
+  --sess-list-w: 300px;
   display: grid;
-  grid-template-columns: 300px minmax(0, 1fr);
+  grid-template-columns: var(--sess-toggle-w) var(--sess-list-w) minmax(0, 1fr);
   gap: var(--sp-3);
   flex: 1;
   min-height: 0;
@@ -1141,7 +1143,7 @@ label.inline {
     grid-template-columns: minmax(0, 1fr);
   }
   .sessions-layout {
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
   }
 }
 
@@ -1301,7 +1303,7 @@ td {
     align-items: flex-end;
   }
   .sessions-layout {
-    grid-template-columns: 360px minmax(0, 1fr);
+    --sess-list-w: 360px;
   }
   .tunnels-layout {
     grid-template-columns: 340px minmax(0, 1fr);
@@ -2724,9 +2726,13 @@ td.wrap,
 .drill-level[hidden] {
   display: none;
 }
+/* A table wider than its frame scrolls inside the frame. Never overflow: visible here: a skin that
+   clips its panels (Cyberpunk chamfer) would cut every column after the first. */
 .drill-level .table-wrap {
   flex: none;
-  overflow: visible;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
 }
 .drill-level .inv-detail {
   width: 100%;
@@ -2766,15 +2772,79 @@ td.wrap,
   gap: var(--sp-4);
   min-width: 0;
 }
+/* Twelve-column grid: Node and Mode on the first row, the fields below, presets as a segmented
+   control on their own row, then the actions. Every row has the same gap. */
 .tunnels-form {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-  gap: var(--sp-3);
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--sp-3) var(--sp-4);
   align-items: end;
+  padding: var(--sp-4);
+}
+.tunnels-form > label {
+  grid-column: span 4;
+  min-width: 0;
+}
+.tunnels-form > .tf-node {
+  grid-column: span 8;
+}
+.tunnels-form > .tf-host {
+  grid-column: span 6;
+}
+.tunnels-form > .tf-row {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  min-width: 0;
+}
+.tunnels-form > .tf-row > .tf-label {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.tunnels-form > .tf-fav {
+  grid-column: span 8;
+}
+.tunnels-form > .tf-save {
+  grid-column: span 4;
+  justify-self: start;
+}
+.tunnels-form > [role='note'] {
+  grid-column: 1 / -1;
+  margin: 0;
 }
 .tunnels-form hr {
   grid-column: 1 / -1;
   width: 100%;
+  margin: var(--sp-1) 0;
+}
+@media (max-width: 1000px) {
+  .tunnels-form > label,
+  .tunnels-form > .tf-node,
+  .tunnels-form > .tf-host,
+  .tunnels-form > .tf-fav {
+    grid-column: 1 / -1;
+  }
+}
+/* Presets: a segmented control, one border, buttons joined without a gap. */
+.segmented {
+  display: inline-flex;
+}
+.segmented > button {
+  margin-left: -1px;
+  border-radius: 0;
+}
+.segmented > button:first-child {
+  margin-left: 0;
+  border-radius: 4px 0 0 4px;
+}
+.segmented > button:last-child {
+  border-radius: 0 4px 4px 0;
+}
+.segmented > button:focus-visible {
+  position: relative;
+  z-index: 1;
 }
 .tunnels-list {
   display: flex;
@@ -2783,7 +2853,7 @@ td.wrap,
 }
 .tunnels-list .table-wrap {
   flex: none;
-  overflow-x: visible;
+  overflow-x: auto;
 }
 .tunnel-table {
   width: 100%;
@@ -2852,30 +2922,32 @@ td.wrap,
   position: relative;
 }
 .sessions-layout.collapsed {
-  grid-template-columns: 2.5rem minmax(0, 1fr);
+  --sess-list-w: 2.5rem;
 }
 .sessions-layout.collapsed .sessions-list {
   display: none;
 }
+/* The toggle has its own slim column left of the list, so it never covers a column header. */
 .sessions-toggle {
-  position: absolute;
-  top: var(--sp-2);
-  left: 0;
-  z-index: 3;
-  width: 1.5rem;
-  min-height: 1.75rem;
+  align-self: start;
+  justify-self: stretch;
+  width: auto;
+  min-height: var(--control-h);
   padding: 0;
   line-height: 1;
 }
-.sessions-layout:not(.collapsed) .sessions-toggle {
-  left: 265px;
+@media (max-width: 1100px) {
+  .sessions-toggle {
+    justify-self: start;
+    width: var(--sess-toggle-w);
+  }
 }
 .sessions-rail {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--sp-2);
-  padding-top: 2.5rem;
+  padding-top: var(--sp-1);
 }
 .rail-dot {
   width: 0.9rem;
@@ -3034,4 +3106,72 @@ td .sub {
   color: var(--muted);
   font-size: var(--fs-xs);
   font-weight: 400;
+}
+
+/* Inventory hierarchy: header card, global search, collapsible "Browse by type" card, then the
+   tabs bar and the toolbar of the active tab. Spacing scale 8, 12 and 16 px (--sp-2, --sp-3, --sp-4). */
+.inventory {
+  gap: var(--sp-4);
+}
+.inv-card {
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: var(--edge);
+}
+.inv-context {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.inv-context .inv-hint {
+  margin: 0;
+}
+.inv-steps {
+  gap: var(--sp-2) var(--sp-3);
+  padding: 0 var(--sp-1);
+}
+.inv-global {
+  margin-bottom: 0;
+}
+.inv-browse > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.inv-browse[open] > summary {
+  margin-bottom: var(--sp-3);
+}
+.inv-browse {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.inv-browse > summary {
+  list-style-position: inside;
+}
+.inv-form {
+  gap: var(--sp-3);
+}
+.inv-step {
+  gap: var(--sp-3) var(--sp-4);
+}
+.inv-tabs {
+  gap: var(--sp-1) var(--sp-2);
+  margin: 0;
+  padding: var(--sp-1) var(--sp-1) 0;
+}
+.inv-toolbar {
+  padding: var(--sp-2) var(--sp-3);
+  margin-bottom: var(--sp-2);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.inv-query {
+  padding: var(--sp-1) var(--sp-1) var(--sp-2);
+}
+.drill-head {
+  padding: var(--sp-2) var(--sp-1);
+  margin-bottom: var(--sp-3);
 }

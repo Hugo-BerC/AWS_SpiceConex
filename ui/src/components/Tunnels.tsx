@@ -195,7 +195,7 @@ export function Tunnels(p: Props) {
             if (valid && p.blockedReason === null) p.onOpen(request());
           }}
         >
-          <label>
+          <label className="tf-node">
             Node
             <select value={node} onChange={(e) => setNodeId(e.target.value)}>
               {(p.fleet?.rows ?? []).map((r) => (
@@ -205,14 +205,6 @@ export function Tunnels(p: Props) {
               ))}
             </select>
           </label>
-          <div className="presets" role="group" aria-label="Presets">
-            <button type="button" onClick={() => preset(SSH_PORT)}>
-              SSH preset (22)
-            </button>
-            <button type="button" onClick={() => preset(RDP_PORT)}>
-              RDP preset (3389)
-            </button>
-          </div>
           <label>
             Mode
             <select value={mode} onChange={(e) => setMode(e.target.value as 'Port' | 'RemoteHost')}>
@@ -221,7 +213,7 @@ export function Tunnels(p: Props) {
             </select>
           </label>
           {mode === 'RemoteHost' && (
-            <label>
+            <label className="tf-host">
               Remote host
               <input value={host} onChange={(e) => setHost(e.target.value)} />
             </label>
@@ -234,22 +226,38 @@ export function Tunnels(p: Props) {
             Local port (empty picks a free one)
             <input value={localPort} onChange={(e) => setLocalPort(e.target.value)} />
           </label>
-          <button
-            type="submit"
-            className="primary"
-            disabled={!valid || p.blockedReason !== null}
-            title={p.blockedReason ?? undefined}
-          >
-            Start tunnel
-          </button>
+          <div className="tf-row">
+            <span className="tf-label" id="tunnel-presets-label">
+              Presets
+            </span>
+            <div className="presets segmented" role="group" aria-labelledby="tunnel-presets-label">
+              <button type="button" onClick={() => preset(SSH_PORT)}>
+                SSH preset (22)
+              </button>
+              <button type="button" onClick={() => preset(RDP_PORT)}>
+                RDP preset (3389)
+              </button>
+            </div>
+          </div>
+          <div className="tf-row">
+            <button
+              type="submit"
+              className="primary"
+              disabled={!valid || p.blockedReason !== null}
+              title={p.blockedReason ?? undefined}
+            >
+              Start tunnel
+            </button>
+          </div>
           {p.blockedReason !== null && <p role="note">{p.blockedReason}</p>}
           <hr />
-          <label>
+          <label className="tf-fav">
             Favourite name
             <input value={name} onChange={(e) => setName(e.target.value)} />
           </label>
           <button
             type="button"
+            className="tf-save"
             disabled={!valid || name.trim() === ''}
             onClick={() => p.onSaveFavourite(name.trim(), request())}
           >
@@ -307,7 +315,7 @@ export function Tunnels(p: Props) {
                         <StateChip state={runState(r.state)}>{r.state}</StateChip>
                       </td>
                       <td className="mono">{r.local_port}</td>
-                      <td className="mono wrap">
+                      <td className="mono">
                         {r.remote_host !== null ? `${r.remote_host}:` : 'node:'}
                         {r.remote_port}
                       </td>
