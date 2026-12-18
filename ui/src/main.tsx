@@ -12,6 +12,8 @@ import './styles.css';
 import './themes.css';
 import './theme-matrix.css';
 import './theme-cyberpunk.css';
+import './theme-cyberpunk-2077.css';
+import './theme-neotokyo.css';
 if (import.meta.env.PROD) installNoReload();
 applyTheme(readTheme());
 applyReduceMotion(readReduceMotion());

@@ -3,6 +3,7 @@
 import { act, render } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AkiraBike } from './components/AkiraBike';
 import { MatrixRain, MAX_FPS, RAIN_COLORS, rainActive } from './components/MatrixRain';
 import {
   applyTheme,
@@ -18,6 +19,8 @@ import {
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const matrixCss = read('./theme-matrix.css');
 const cyberCss = read('./theme-cyberpunk.css');
+const cp77Css = read('./theme-cyberpunk-2077.css');
+const neoCss = read('./theme-neotokyo.css');
 
 function block(css: string, selector: string): Record<string, string> {
   const m = new RegExp(`${selector.replace(/\./g, '\\.')} \\{([^}]*)\\}`).exec(css);
@@ -46,7 +49,19 @@ beforeEach(() => {
 describe('theme registry', () => {
   it('lists Matrix and Cyberpunk with their own ids and one class each', () => {
     const ids = THEMES.map((t) => t.id);
-    expect(ids).toEqual(['standard', 'grid', 'grid-glow', 'matrix', 'cyberpunk']);
+    expect(ids).toEqual([
+      'standard',
+      'grid',
+      'grid-glow',
+      'matrix',
+      'cyberpunk',
+      'cyberpunk-2077',
+      'neotokyo',
+    ]);
+    applyTheme('cyberpunk-2077');
+    expect([...document.documentElement.classList]).toEqual(['theme-cyberpunk-2077']);
+    applyTheme('neotokyo');
+    expect([...document.documentElement.classList]).toEqual(['theme-neotokyo']);
     applyTheme('matrix');
     expect([...document.documentElement.classList]).toEqual(['theme-matrix']);
     applyTheme('cyberpunk');
@@ -54,7 +69,7 @@ describe('theme registry', () => {
   });
 
   it('persists both skins and rejects anything outside the list', () => {
-    for (const id of ['matrix', 'cyberpunk'] as const) {
+    for (const id of ['matrix', 'cyberpunk', 'cyberpunk-2077', 'neotokyo'] as const) {
       saveTheme(id);
       expect(window.localStorage.getItem(THEME_KEY)).toBe(id);
       expect(readTheme()).toBe(id);
@@ -79,6 +94,8 @@ describe('theme registry', () => {
 describe.each([
   ['matrix', matrixCss, 'html.theme-matrix'],
   ['cyberpunk', cyberCss, 'html.theme-cyberpunk'],
+  ['cyberpunk-2077', cp77Css, 'html.theme-cyberpunk-2077'],
+  ['neotokyo', neoCss, 'html.theme-neotokyo'],
 ])('%s colours and rules', (_name, css, selector) => {
   const t = block(css, selector);
   it('keeps body and secondary text at WCAG AA on the background and the surfaces', () => {
@@ -150,6 +167,37 @@ describe('skin details', () => {
   });
 });
 
+describe('the new skins', () => {
+  it('Cyberpunk 2077 uses acid yellow, cyan and hot red with slashed panels and hazard stripes', () => {
+    const t = block(cp77Css, 'html.theme-cyberpunk-2077');
+    expect(t['--bg']).toBe('#000000');
+    expect(t['--accent']).toBe('#fcee0a');
+    expect(t['--cyan']).toBe('#00f0ff');
+    expect(t['--red']).toBe('#ff003c');
+    expect(cp77Css).toContain('clip-path: polygon(');
+    expect(cp77Css).toContain('repeating-linear-gradient(-45deg');
+    expect(cp77Css).toContain('repeating-linear-gradient(180deg');
+  });
+  it('NeoTokyo uses electric blue and red, a skyline, light trails and capsule shapes', () => {
+    const t = block(neoCss, 'html.theme-neotokyo');
+    expect(t['--blue']).toBe('#00b3ff');
+    expect(t['--red']).toBe('#ff1a2d');
+    expect(neoCss).toMatch(/body::before[^}]*linear-gradient/);
+    expect(neoCss).toContain('border-radius: 999px');
+    expect(neoCss).toMatch(/nt-trail/);
+  });
+  it('keeps decorative katakana out of the accessibility tree and the bike aria-hidden', () => {
+    expect(neoCss).toContain(String.raw`content: '\30CD\30AA\6771\4EAC' / ''`);
+    const bike = render(<AkiraBike />);
+    expect(bike.container.querySelector('.akira-ride')).toHaveAttribute('aria-hidden', 'true');
+  });
+  it('never decorates the production banner or the demo banner', () => {
+    for (const css of [cp77Css, neoCss]) {
+      const code = css.replace(/\/\*[\s\S]*?\*\//g, '');
+      expect(code).not.toMatch(/\.banner[^{]*\{[^}]*(background-image|animation|clip-path)/);
+    }
+  });
+});
 describe('MatrixRain', () => {
   let rafCalls = 0;
   let cancelled = 0;
@@ -231,6 +279,8 @@ describe('MatrixRain', () => {
 describe.each([
   ['matrix', matrixCss, 'html.theme-matrix'],
   ['cyberpunk', cyberCss, 'html.theme-cyberpunk'],
+  ['cyberpunk-2077', cp77Css, 'html.theme-cyberpunk-2077'],
+  ['neotokyo', neoCss, 'html.theme-neotokyo'],
 ])('%s role tokens', (_name, css, selector) => {
   const t = block(css, selector);
   it('keeps every role colour at WCAG AA on the surfaces and distinct per role', () => {

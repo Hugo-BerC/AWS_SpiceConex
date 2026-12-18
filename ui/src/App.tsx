@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { api, toAppError } from './api';
+import { AkiraBike } from './components/AkiraBike';
 import { Automation } from './components/automation/Automation';
 import { Commands } from './components/commands/Commands';
 import { ConfirmDialog } from './components/ConfirmDialog';
@@ -391,6 +392,7 @@ export default function App() {
           >
             Help
           </button>
+          <AkiraBike />
         </nav>
         <main>
           {s.tab === 'fleet' && (

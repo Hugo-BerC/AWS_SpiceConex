@@ -57,9 +57,9 @@ async function openOneSession(env, id) {
   await page.getByRole('button', { name: 'Open 1 session' }).click();
 }
 
-const THEME_LABELS = ['Standard', 'Grid', 'Grid Glow', 'Matrix', 'Cyberpunk'];
+const THEME_LABELS = ['Standard', 'Grid', 'Grid Glow', 'Matrix', 'Cyberpunk', 'Cyberpunk 2077', 'NeoTokyo'];
 /** Themes that animate when the user has no reduced-motion preference, and that glow red on the production banner. */
-const ANIMATED_THEMES = ['Grid Glow', 'Matrix', 'Cyberpunk'];
+const ANIMATED_THEMES = ['Grid Glow', 'Matrix', 'Cyberpunk', 'Cyberpunk 2077', 'NeoTokyo'];
 async function chooseTheme(page, label) {
   await nav(page, 'Settings');
   await page.locator(`input[name=theme][value="${label.toLowerCase().replace(' ', '-')}"]`).check();
@@ -454,6 +454,81 @@ export const scenarios = {
     assert((await page.getByLabel('Search clusters').inputValue()) === 'prod', 'the list keeps its search text');
     await nav(page, 'Fleet');
   },
+  // Polish: a table wider than its frame scrolls inside the frame and shows every column in every skin
+  // (the Cyberpunk chamfer used to clip all but the first column). SKIN_SHOTS=<dir> also photographs the
+  // new skins at 1280 px (not a pass criterion).
+  async e2e_wide_tables_show_every_column_in_every_skin(env) {
+    const { page } = env;
+    for (const theme of THEME_LABELS) {
+      await chooseTheme(page, theme);
+      await page.setViewportSize({ width: 900, height: 800 });
+      await nav(page, "ECS");
+      await page.getByRole("button", { name: "prod-apps" }).click();
+      await page
+        .getByRole("button", { name: "payments" })
+        .waitFor({ timeout: SHORT });
+      const r = await page
+        .locator(
+          'section[aria-label="ECS"] .drill-level:not([hidden]) .table-wrap',
+        )
+        .first()
+        .evaluate((wrap) => {
+          const ths = [...wrap.querySelectorAll("thead th")];
+          const last = ths[ths.length - 1];
+          wrap.scrollLeft = wrap.scrollWidth;
+          const w = wrap.getBoundingClientRect();
+          const t = last.getBoundingClientRect();
+          const hit = document.elementFromPoint(
+            t.left + t.width / 2,
+            t.top + t.height / 2,
+          );
+          return {
+            cols: ths.length,
+            scrolls: wrap.scrollWidth >= wrap.clientWidth,
+            inside: t.right <= w.right + 1 && t.left >= w.left - 1,
+            hit: last === hit || last.contains(hit),
+            overflow: getComputedStyle(wrap).overflowX,
+          };
+        });
+      assert(
+        r.cols >= 3,
+        `${theme}: the services table has its columns (got ${r.cols})`,
+      );
+      assert(
+        r.inside && r.hit,
+        `${theme}: the last column is reachable inside its frame (${JSON.stringify(r)})`,
+      );
+      assert(
+        r.overflow === "auto" || r.overflow === "scroll",
+        `${theme}: the wrapper scrolls on its own (${r.overflow})`,
+      );
+      const shots = process.env.SKIN_SHOTS;
+      if (
+        shots &&
+        (theme === "Cyberpunk 2077" ||
+          theme === "NeoTokyo" ||
+          theme === "Cyberpunk")
+      ) {
+        const slug = theme.toLowerCase().replace(/ /g, "-");
+        await page.setViewportSize({ width: 1280, height: 900 });
+        await page.screenshot({
+          path: join(shots, `${slug}-ecs-services.png`),
+        });
+        for (const area of ["Fleet", "Tunnels", "Inventory", "Sessions"]) {
+          await nav(page, area);
+          await page.screenshot({
+            path: join(shots, `${slug}-${area.toLowerCase()}.png`),
+          });
+        }
+      }
+      await nav(page, "ECS");
+      const back = page.getByRole("button", { name: "Back" });
+      if ((await back.count()) && (await back.isEnabled())) await back.click();
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await chooseTheme(page, "Standard");
+    await nav(page, "Fleet");
+  },
   // History (PR drilldown-skins): Commands has a History tab that lists the commands of the account,
   // including the demo patch baseline run (3 nodes: success, failed, in progress), opens one with its
   // nodes and shows a node output with the patch summary. Reads only.
@@ -539,11 +614,13 @@ export const scenarios = {
     await nav(page, 'Sessions');
     await page.getByRole('button', { name: `Stop ${env.firstSession}` }).click();
     const row = page.locator('section[aria-label="Sessions"] tbody tr', { hasText: env.firstSession });
-    await row.getByRole('cell', { name: 'Ended', exact: true }).waitFor({ timeout: STOP });
+    // An Ended session leaves the list and its tab closes (history stays in the audit log).
+    await row.waitFor({ state: 'detached', timeout: STOP });
+    assert((await page.locator('section[aria-label="Sessions"] [role=tab]', { hasText: env.firstSession }).count()) === 0, 'the session tab closed');
     await nav(page, 'Tunnels');
     await page.getByRole('button', { name: /^Stop tunnel / }).click();
-    const table = page.locator('section[aria-label="Tunnels"] table').last();
-    await table.getByRole('cell', { name: 'Ended', exact: true }).waitFor({ timeout: STOP });
+    await page.getByText('No tunnels running.').waitFor({ timeout: STOP });
+    assert((await page.locator('nav.rail button', { hasText: 'Tunnels' }).locator('.badge').count()) === 0, 'no Tunnels badge with nothing running');
   },
 
   // Run Command in demo mode (spec run-command 10.6): plan, review, one Execute press with no
