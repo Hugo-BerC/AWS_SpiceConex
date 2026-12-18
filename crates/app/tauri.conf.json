@@ -1,6 +1,6 @@
 {
   "productName": "SpiceConex",
-  "version": "0.1.0-beta.2",
+  "version": "0.1.0",
   "identifier": "io.github.hugo-berc.spiceconex",
   "build": {
     "frontendDist": "../../ui/dist"

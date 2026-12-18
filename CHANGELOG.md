@@ -2,6 +2,11 @@
 All notable changes to SpiceConex are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/). Pre-1.0 releases may change settings files only with a `schema_version` migration.
 
 ## [Unreleased]
+
+## [0.1.0] - 2026-12-18
+
+First stable release from main. Unsigned on Windows; ad-hoc signed and not notarized on macOS (first open: right-click > Open); Linux untested.
+
 ### Added
 - Single instance: a second launch no longer starts a second backend, it prints that SpiceConex is already running and exits. The audit log is also locked, so two processes can never append to one chain
 - Degraded start: a broken audit log no longer stops the app. A persistent banner shows the reason, sessions, tunnels, commands, automation and writes are refused, read-only screens keep working, and **Archive audit log and start a new one** renames the folder (never deletes) and starts a chain whose first record is `audit_reset`
