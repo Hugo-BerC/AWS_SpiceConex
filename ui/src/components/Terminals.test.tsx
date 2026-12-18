@@ -168,3 +168,26 @@ describe('Terminals session list collapse', () => {
     expect(layout).not.toHaveClass('collapsed');
   });
 });
+
+describe('Terminals names', () => {
+  it('shows the Name tag as the label with the ID in the tooltip, in the tab, list and Stop button', () => {
+    const names = { 'i-0123456789abcdef0': 'xcuamidas00011' };
+    render(
+      <Terminals
+        runs={[run({ state: 'Active' })]}
+        names={names}
+        activeRun="s-run-1"
+        onActivate={vi.fn()}
+        onStop={vi.fn()}
+        onError={vi.fn()}
+      />,
+    );
+    const tab = screen.getByRole('tab');
+    expect(tab).toHaveTextContent('xcuamidas00011 (Active)');
+    expect(tab.getAttribute('title')).toContain('i-0123456789abcdef0 · ');
+    expect(screen.getByRole('button', { name: 'Stop xcuamidas00011' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Close session xcuamidas00011' }),
+    ).toBeInTheDocument();
+  });
+});

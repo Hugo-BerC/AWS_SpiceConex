@@ -92,6 +92,9 @@ export interface State {
   fleet: FleetDto | null;
   selection: string[];
   runs: RunDto[];
+  /** Instance Name tags seen in loaded fleets of this context, by instance ID, so a run keeps its
+   * name after a fleet reload. Display text only (already redacted by the backend). */
+  names: Record<string, string>;
   errors: AppErrorDto[];
   warnings: string[];
   preflight: PreflightDto | null;
@@ -112,6 +115,7 @@ export const initialState: State = {
   fleet: null,
   selection: [],
   runs: [],
+  names: {},
   errors: [],
   warnings: [],
   preflight: null,
@@ -184,6 +188,7 @@ export function reducer(s: State, a: Action): State {
         fleet: null,
         selection: [],
         runs: [],
+        names: {},
         errors: [],
         confirmation: null,
         activeRun: null,
@@ -192,7 +197,17 @@ export function reducer(s: State, a: Action): State {
     case 'fleet_loaded':
       // A late result of an older context is dropped.
       if (s.context === null || a.fleet.generation !== s.context.generation) return s;
-      return { ...s, fleet: a.fleet, selection: [] };
+      return {
+        ...s,
+        fleet: a.fleet,
+        selection: [],
+        names: {
+          ...s.names,
+          ...Object.fromEntries(
+            a.fleet.rows.flatMap((r) => (r.name === null || r.name === '' ? [] : [[r.id, r.name]])),
+          ),
+        },
+      };
     case 'select':
       return { ...s, selection: a.ids };
     case 'runs':

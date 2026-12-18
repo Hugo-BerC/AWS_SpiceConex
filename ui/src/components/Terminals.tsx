@@ -70,13 +70,17 @@ function TerminalView({ runId, onError }: { runId: string; onError: (e: AppError
 
 interface Props {
   runs: RunDto[];
+  /** Name tags by instance ID. The Name is the main label, the ID the secondary text. */
+  names?: Record<string, string>;
   activeRun: string | null;
   onActivate: (runId: string) => void;
   onStop: (runId: string) => void;
   onError: (e: AppErrorDto) => void;
 }
 
-export function Terminals({ runs, activeRun, onActivate, onStop, onError }: Props) {
+export function Terminals({ runs, names, activeRun, onActivate, onStop, onError }: Props) {
+  const label = (r: RunDto) => names?.[r.node_id] ?? r.node_id;
+  const detail = (r: RunDto) => `${r.node_id} · ${r.account_id} · ${r.region}`;
   // An Ended session leaves the list and its tab closes by itself. A Failed one stays, with its
   // error, until the user closes it with X. Runs stay in the backend registry and the audit log.
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
@@ -146,7 +150,7 @@ export function Terminals({ runs, activeRun, onActivate, onStop, onError }: Prop
                   className="rail-dot"
                   data-state={runState(r.state)}
                   title={`${r.node_id} (${r.state})`}
-                  aria-label={`${r.node_id} ${r.state}`}
+                  aria-label={`${label(r)} ${r.state}`}
                   onClick={() => onActivate(r.run_id)}
                 />
               ))}
@@ -166,13 +170,14 @@ export function Terminals({ runs, activeRun, onActivate, onStop, onError }: Prop
                     key={r.run_id}
                     className={r.run_id === active?.run_id ? 'selected' : undefined}
                   >
-                    <td className="id">
-                      {r.node_id}
+                    <td className="id" title={detail(r)}>
+                      {label(r)}
                       <span className="sub">
+                        {label(r) === r.node_id ? '' : `${r.node_id} · `}
                         {r.account_id} · {r.region}
                       </span>
                       <button type="button" className="row-stop" onClick={() => close(r)}>
-                        Stop {r.node_id}
+                        Stop {label(r)}
                       </button>
                     </td>
                     <td>
@@ -191,14 +196,15 @@ export function Terminals({ runs, activeRun, onActivate, onStop, onError }: Prop
                     role="tab"
                     type="button"
                     aria-selected={r.run_id === active?.run_id}
+                    title={detail(r)}
                     onClick={() => onActivate(r.run_id)}
                   >
-                    {r.node_id} ({r.state})
+                    {label(r)} ({r.state})
                   </button>
                   <button
                     type="button"
                     className="tab-close"
-                    aria-label={`Close session ${r.node_id}`}
+                    aria-label={`Close session ${label(r)}`}
                     onClick={() => close(r)}
                   >
                     ×
@@ -208,7 +214,7 @@ export function Terminals({ runs, activeRun, onActivate, onStop, onError }: Prop
             </div>
             {active !== undefined && (
               <div className="term-header">
-                {active.node_id} · {active.account_id} · {active.region} · {active.state}
+                {label(active)} · {active.account_id} · {active.region} · {active.state}
               </div>
             )}
             {active !== undefined && (

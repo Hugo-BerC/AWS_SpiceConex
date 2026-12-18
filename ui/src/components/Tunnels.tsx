@@ -22,6 +22,8 @@ interface Props {
   onPrefillUsed?: () => void;
   fleet: FleetDto | null;
   runs: RunDto[];
+  /** Name tags by instance ID kept from earlier fleet loads. */
+  names?: Record<string, string>;
   favourites: FavouriteDto[];
   blockedReason: string | null;
   onOpen: (r: TunnelRequest) => void;
@@ -174,7 +176,8 @@ export function Tunnels(p: Props) {
     local_port: lPort,
   });
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
-  const nodeLabel = (id: string) => p.fleet?.rows.find((n) => n.id === id)?.name ?? '';
+  const nodeLabel = (id: string) =>
+    p.names?.[id] ?? p.fleet?.rows.find((n) => n.id === id)?.name ?? '';
   const test = p.testTunnel ?? api.testTunnel;
   const openInBrowser = p.openInBrowser ?? api.openTunnelInBrowser;
   const [browserError, setBrowserError] = useState<string | null>(null);

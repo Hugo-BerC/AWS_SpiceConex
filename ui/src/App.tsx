@@ -501,6 +501,7 @@ export default function App() {
           {s.tab === 'sessions' && (
             <Terminals
               runs={s.runs}
+              names={s.names}
               activeRun={s.activeRun}
               onActivate={(runId) => dispatch({ type: 'active_run', runId })}
               onStop={(runId) => {
@@ -512,6 +513,7 @@ export default function App() {
           {s.tab === 'tunnels' && (
             <Tunnels
               prefill={prefill}
+              names={s.names}
               onPrefillUsed={() => setPrefill(null)}
               fleet={s.fleet}
               runs={s.runs}
