@@ -192,6 +192,11 @@ async fn dispatch(state: &AppState, cmd: &str, args: &Value) -> Reply {
                 .list_volumes(&arg::<String>(args, "instance_id")?)
                 .await?,
         ),
+        "get_volume_sizing" => to_value(
+            state
+                .get_volume_sizing(&arg::<String>(args, "instance_id")?)
+                .await?,
+        ),
         "create_dashboard" => to_value(
             state
                 .create_dashboard(&arg::<String>(args, "instance_id")?)

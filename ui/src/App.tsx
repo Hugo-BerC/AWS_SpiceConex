@@ -98,6 +98,7 @@ const detailApi: InstanceDetailApi = {
   recommendations: api.getInstanceRecommendations,
   previewDashboard: api.previewDashboard,
   listVolumes: api.listVolumes,
+  volumeSizing: api.getVolumeSizing,
   createDashboard: api.createDashboard,
   deleteDashboard: api.deleteDashboard,
 };

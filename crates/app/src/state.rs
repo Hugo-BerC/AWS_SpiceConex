@@ -18,7 +18,9 @@ use crate::data_store_dto::{
 };
 use crate::database_dto::DatabasesDto;
 use crate::demo_config::DemoConfigFile;
-use crate::disk_dto::{DashboardDto, DiskAnalysisDto, EbsVolumeListDto, VolumeDto};
+use crate::disk_dto::{
+    DashboardDto, DiskAnalysisDto, EbsVolumeListDto, VolumeDto, VolumeSizingListDto,
+};
 use crate::dns_dto::{DnsRegionalDto, DnsZoneDetailDto, DnsZoneListDto};
 use crate::dto::{
     AuditVerifyDto, ContextDto, DiagnosisDto, DiagnosticsDto, FavouriteDto, FleetDto, LogDto,
@@ -347,6 +349,9 @@ impl AppState {
     }
     pub async fn list_volumes(&self, instance_id: &str) -> ApiResult<Vec<VolumeDto>> {
         each!(self, a => a.list_volumes(instance_id).await)
+    }
+    pub async fn get_volume_sizing(&self, instance_id: &str) -> ApiResult<VolumeSizingListDto> {
+        each!(self, a => a.get_volume_sizing(instance_id).await)
     }
     pub async fn create_dashboard(&self, instance_id: &str) -> ApiResult<DashboardDto> {
         each!(self, a => a.create_dashboard(instance_id).await)

@@ -55,6 +55,7 @@ import type { StorageDetailDto } from './generated/StorageDetailDto';
 import type { StorageListDto } from './generated/StorageListDto';
 import type { DiskAnalysisDto } from './generated/DiskAnalysisDto';
 import type { VolumeDto } from './generated/VolumeDto';
+import type { VolumeSizingListDto } from './generated/VolumeSizingListDto';
 import type { DiagnosisDto } from './generated/DiagnosisDto';
 import type { ExecModeDto } from './generated/ExecModeDto';
 import type { FleetDto } from './generated/FleetDto';
@@ -86,6 +87,8 @@ export const api = {
   // locally by the backend: no AWS call.
   listVolumes: (instanceId: string) =>
     invoke<VolumeDto[]>('list_volumes', { instance_id: instanceId }),
+  getVolumeSizing: (instanceId: string) =>
+    invoke<VolumeSizingListDto>('get_volume_sizing', { instance_id: instanceId }),
   createDashboard: (instanceId: string) =>
     invoke<DashboardDto>('create_dashboard', { instance_id: instanceId }),
   deleteDashboard: (instanceId: string) =>

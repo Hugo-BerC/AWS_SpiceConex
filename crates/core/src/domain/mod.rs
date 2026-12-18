@@ -16,6 +16,7 @@ pub mod disk;
 pub mod disk_perf;
 pub mod dns;
 pub mod dynamodb;
+pub mod ebs_sizing;
 pub mod edge;
 pub mod fleet;
 pub mod fleet_inputs;

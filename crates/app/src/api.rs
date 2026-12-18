@@ -16,7 +16,9 @@ use crate::data_store_dto::{
     BucketDetailDto, BucketListDto, DynamoTableDetailDto, DynamoTableListDto,
 };
 use crate::database_dto::DatabasesDto;
-use crate::disk_dto::{DashboardDto, DiskAnalysisDto, EbsVolumeListDto, VolumeDto};
+use crate::disk_dto::{
+    DashboardDto, DiskAnalysisDto, EbsVolumeListDto, VolumeDto, VolumeSizingListDto,
+};
 use crate::dns_dto::{DnsRegionalDto, DnsZoneDetailDto, DnsZoneListDto};
 use crate::dto::{
     base64, AppErrorDto, AuditVerifyDto, ConfirmationPromptDto, ConfirmationRequiredDto,
@@ -710,6 +712,14 @@ where
         Ok(volumes.iter().map(|v| VolumeDto::new(v, &name)).collect())
     }
 
+    /// Inspect: sizing advice (IOPS and MiB/s) for the volumes of one instance, from 14 days of
+    /// CloudWatch data. Read-only estimate.
+    pub async fn get_volume_sizing(&self, instance_id: &str) -> ApiResult<VolumeSizingListDto> {
+        check_instance_id(instance_id)?;
+        Ok(VolumeSizingListDto::from(
+            &self.rt.disks.volume_sizing(instance_id).await?,
+        ))
+    }
     /// Create or replace the dashboard of one instance (PutDashboard). Audited.
     pub async fn create_dashboard(&self, instance_id: &str) -> ApiResult<DashboardDto> {
         check_instance_id(instance_id)?;

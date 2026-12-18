@@ -14,7 +14,9 @@ use crate::data_store_dto::{
     BucketDetailDto, BucketListDto, DynamoTableDetailDto, DynamoTableListDto,
 };
 use crate::database_dto::DatabasesDto;
-use crate::disk_dto::{DashboardDto, DiskAnalysisDto, EbsVolumeListDto, VolumeDto};
+use crate::disk_dto::{
+    DashboardDto, DiskAnalysisDto, EbsVolumeListDto, VolumeDto, VolumeSizingListDto,
+};
 use crate::dns_dto::{DnsRegionalDto, DnsZoneDetailDto, DnsZoneListDto};
 use crate::dto::{
     AppErrorDto, AuditVerifyDto, ContextDto, DiagnosisDto, DiagnosticsDto, FavouriteDto, FleetDto,
@@ -151,6 +153,11 @@ pub async fn get_storage_detail(
 #[tauri::command(rename_all = "snake_case")]
 pub async fn list_volumes(state: S<'_>, instance_id: String) -> R<Vec<VolumeDto>> {
     state.list_volumes(&instance_id).await
+}
+/// Inspect class: IOPS and MiB/s advice per volume of one instance (CloudWatch reads only).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn get_volume_sizing(state: S<'_>, instance_id: String) -> R<VolumeSizingListDto> {
+    state.get_volume_sizing(&instance_id).await
 }
 
 /// PutDashboard for the dashboard of one instance. Audited, refused in a read-only context.

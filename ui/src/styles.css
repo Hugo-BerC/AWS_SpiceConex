@@ -3015,3 +3015,23 @@ td .sub {
   padding: 0 var(--sp-2);
   color: var(--muted);
 }
+/* EBS sizing advice (Performance tab). */
+.sizing-panel .hint {
+  color: var(--muted);
+  margin: var(--sp-2) 0;
+}
+.sizing-panel td .sub {
+  display: block;
+  color: var(--muted);
+  max-width: 52ch;
+}
+.chip-note {
+  display: inline-block;
+  margin-left: var(--sp-2);
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+}

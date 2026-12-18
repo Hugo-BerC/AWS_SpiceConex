@@ -39,6 +39,7 @@
     "allow-get-command-history-output",
     "allow-diagnose-node",
     "allow-list-volumes",
+    "allow-get-volume-sizing",
     "allow-create-dashboard",
     "allow-delete-dashboard",
     "allow-import-disk-csv",
@@ -97,4 +98,3 @@
     "allow-preview-volume-dashboard"
   ]
 }
-

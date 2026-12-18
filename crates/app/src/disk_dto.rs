@@ -3,8 +3,9 @@
 use serde::Serialize;
 use spice_core::domain::disk::Volume;
 use spice_core::domain::disk_perf::{DiskAnalysis, Recommendation, SeriesReport};
+use spice_core::domain::ebs_sizing::{Sizing, LOOKBACK_DAYS};
 use spice_core::redact::redact;
-use spice_core::services::disks::{DashboardInfo, RegionVolumes};
+use spice_core::services::disks::{DashboardInfo, RegionVolumes, VolumeSizingReport};
 use ts_rs::TS;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -211,6 +212,73 @@ impl From<&DiskAnalysis> for DiskAnalysisDto {
                 })
                 .collect(),
             notes: a.notes.clone(),
+        }
+    }
+}
+
+/// Sizing advice of one volume. An estimate from CloudWatch, never applied by the app.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[ts(export)]
+pub struct VolumeSizingDto {
+    pub volume_id: String,
+    pub volume_type: String,
+    pub size_gib: u32,
+    pub current_iops: Option<u32>,
+    pub current_mibps: Option<u32>,
+    pub samples: u32,
+    pub iops_p99: f64,
+    pub iops_max: f64,
+    pub mibps_p99: f64,
+    pub mibps_max: f64,
+    pub queue_p99: Option<f64>,
+    pub burst_balance_min: Option<f64>,
+    /// `keep`, `reduce`, `increase` or `migrate`.
+    pub action: String,
+    pub target_type: String,
+    pub target_iops: Option<u32>,
+    pub target_mibps: Option<u32>,
+    pub note: String,
+}
+
+impl From<&Sizing> for VolumeSizingDto {
+    fn from(s: &Sizing) -> Self {
+        Self {
+            volume_id: spice_core::redact::redact_name(&s.volume_id),
+            volume_type: spice_core::redact::redact_name(&s.volume_type),
+            size_gib: s.size_gib,
+            current_iops: s.current_iops,
+            current_mibps: s.current_mibps,
+            samples: u32::try_from(s.observed.samples).unwrap_or(u32::MAX),
+            iops_p99: s.observed.iops_p99,
+            iops_max: s.observed.iops_max,
+            mibps_p99: s.observed.mibps_p99,
+            mibps_max: s.observed.mibps_max,
+            queue_p99: s.observed.queue_p99,
+            burst_balance_min: s.observed.burst_balance_min,
+            action: s.action.as_str().to_owned(),
+            target_type: spice_core::redact::redact_name(&s.target_type),
+            target_iops: s.target_iops,
+            target_mibps: s.target_mibps,
+            note: redact(&s.note),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[ts(export)]
+pub struct VolumeSizingListDto {
+    pub items: Vec<VolumeSizingDto>,
+    pub lookback_days: u32,
+    /// The denied action text when CloudWatch refused the read.
+    pub denied: Option<String>,
+}
+
+impl From<&VolumeSizingReport> for VolumeSizingListDto {
+    fn from(r: &VolumeSizingReport) -> Self {
+        Self {
+            items: r.items.iter().map(VolumeSizingDto::from).collect(),
+            lookback_days: u32::try_from(LOOKBACK_DAYS).unwrap_or(14),
+            denied: r.denied.as_deref().map(redact),
         }
     }
 }

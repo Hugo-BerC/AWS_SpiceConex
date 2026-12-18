@@ -83,6 +83,7 @@ pub fn run(state: AppState) -> Result<(), tauri::Error> {
             commands::get_command_history_output,
             commands::diagnose_node,
             commands::list_volumes,
+            commands::get_volume_sizing,
             commands::create_dashboard,
             commands::delete_dashboard,
             commands::import_disk_csv,
