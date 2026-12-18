@@ -77,11 +77,12 @@ interface Props {
 }
 
 export function Terminals({ runs, activeRun, onActivate, onStop, onError }: Props) {
-  // A closed tab is hidden once its run is finished. The run stays in the backend registry and
-  // the audit log.
+  // An Ended session leaves the list and its tab closes by itself. A Failed one stays, with its
+  // error, until the user closes it with X. Runs stay in the backend registry and the audit log.
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
   const sessions = runs.filter(
-    (r) => r.kind === 'session' && !(closed.has(r.run_id) && isFinished(r.state)),
+    (r) =>
+      r.kind === 'session' && r.state !== 'Ended' && !(closed.has(r.run_id) && isFinished(r.state)),
   );
   const close = (r: RunDto) => {
     setClosed((c) => new Set([...c, r.run_id]));

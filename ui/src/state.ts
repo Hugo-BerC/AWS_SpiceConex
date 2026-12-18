@@ -156,6 +156,17 @@ export type Action =
   | { type: 'exec_discard' }
   | { type: 'exec_clear_run' };
 
+/** A run counts as running (badges, lists) only while it is Starting, Active or Ready. Ended and
+ * Failed runs stay in the backend registry and the audit log, not in the live counters. */
+export function isLiveRun(state: string): boolean {
+  return state === 'Starting' || state === 'Active' || state === 'Ready';
+}
+
+/** Number of live runs of one kind, for the rail badges. */
+export function liveCount(runs: RunDto[], kind: 'session' | 'tunnel'): number {
+  return runs.filter((r) => r.kind === kind && isLiveRun(r.state)).length;
+}
+
 const MAX_ERRORS = 5;
 const MAX_WARNINGS = 20;
 

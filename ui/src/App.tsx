@@ -30,7 +30,7 @@ import type { FavouriteDto } from './generated/FavouriteDto';
 import type { OpenResultDto } from './generated/OpenResultDto';
 import type { SettingsInput } from './generated/SettingsInput';
 import type { TunnelRequest } from './generated/TunnelRequest';
-import { connectBlockedReason, initialState, reducer, type Tab } from './state';
+import { connectBlockedReason, initialState, liveCount, reducer, type Tab } from './state';
 import { matchesShortcut } from './shortcuts';
 import { pushTerminalData } from './terminalBus';
 
@@ -246,8 +246,8 @@ export default function App() {
   const blocked = connectBlockedReason(s);
   const demo = s.settings?.demo_enabled === true || s.context?.demo === true;
   const counts: Partial<Record<Tab, number>> = {
-    sessions: s.runs.filter((r) => r.kind === 'session').length,
-    tunnels: s.runs.filter((r) => r.kind === 'tunnel').length,
+    sessions: liveCount(s.runs, 'session'),
+    tunnels: liveCount(s.runs, 'tunnel'),
   };
   const railButton = (t: { id: Tab; label: string }) => {
     const n = counts[t.id] ?? 0;

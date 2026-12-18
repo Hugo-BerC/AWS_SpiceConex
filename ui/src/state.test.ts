@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { connectBlockedReason, initialState, reducer } from './state';
+import { connectBlockedReason, initialState, isLiveRun, liveCount, reducer } from './state';
 import { ctx, fleet, node, okPreflight, run } from './test-utils';
 
 describe('reducer', () => {
@@ -69,5 +69,29 @@ describe('connectBlockedReason', () => {
       report: { ...okPreflight, connect_allowed: false },
     });
     expect(connectBlockedReason(bad)).toMatch(/Preflight/);
+  });
+});
+
+describe('live run counters', () => {
+  it('count only Starting, Active and Ready runs, and follow every state change', () => {
+    const states = ['Starting', 'Active', 'Ready', 'Ending', 'Ended', 'Failed(EarlyExit)'];
+    expect(states.filter(isLiveRun)).toEqual(['Starting', 'Active', 'Ready']);
+    let s = reducer(initialState, { type: 'context_changed', context: ctx() });
+    const s1 = run({ run_id: 's-run-1', state: 'Active' });
+    const t1 = run({ run_id: 't-run-1', kind: 'tunnel', state: 'Ready' });
+    s = reducer(s, { type: 'runs', runs: [s1, t1] });
+    expect([liveCount(s.runs, 'session'), liveCount(s.runs, 'tunnel')]).toEqual([1, 1]);
+    // The remote shell exits and the tunnel is stopped: the registry keeps both, the counters drop.
+    s = reducer(s, {
+      type: 'runs',
+      runs: [
+        { ...s1, state: 'Ended' },
+        { ...t1, state: 'Ended' },
+      ],
+    });
+    expect(s.runs).toHaveLength(2);
+    expect([liveCount(s.runs, 'session'), liveCount(s.runs, 'tunnel')]).toEqual([0, 0]);
+    s = reducer(s, { type: 'runs', runs: [{ ...s1, state: 'Failed(EarlyExit)' }] });
+    expect(liveCount(s.runs, 'session')).toBe(0);
   });
 });
