@@ -370,7 +370,19 @@ Resource details have a **Metrics** tab next to **Details** (the instance detail
 ## 27. Beta changes (0.1.0-beta.1)
 - **Tunnels.** Ready means the plugin printed "waiting for connections". Press Test connection (TCP) or Test HTTP on a running tunnel. **Open in browser** on a Ready tunnel opens `http://localhost:<local port>/` in your default browser; the app builds that address itself from the tunnel, so it never opens another host or https. For `nc` use two arguments: `nc -vz localhost 8081` (`localhost:8081` is a URL form for curl). Connection refused after a successful test means nothing listens on the remote port of the node. The last plugin lines are in the Detail column and in the log (Cmd/Ctrl+K). A stopped tunnel leaves the table. A failed one stays until you press X.
 - **Inventory.** The Global search box searches name, resource ID, ARN, IP address and tag value across all resource types of the aggregator (2 to 64 letters, digits, space and `. : / - _ @ =`). Chips filter the result by type. Rows show the name, else the Name tag, else the resource ID. ID and ARN buttons copy.
-- **Sessions.** The chevron at the edge of the session list, or Cmd/Ctrl+B, collapses the list to a rail of state dots. The choice is kept.
+- **Sessions.** The chevron at the edge of the session list, or Cmd+B (macOS) / Ctrl+B (Windows and Linux, outside the terminal), collapses the list to a rail of state dots. The choice is kept.
+- **Terminal keys.** The terminal behaves like a native one: every key reaches the remote shell while the terminal has focus (Ctrl+A/E/K/U/W/Y/R/S/L/C/D/Z/\, Ctrl+arrows, Home/End, PageUp/PageDown, Tab, Esc, Option or Alt+B/F/D/Backspace/.). The terminal is resized to its window, to the session list collapse and to the font load, and the remote shell gets the same size, so long lines wrap correctly. Pasting uses bracketed paste.
+
+  | Action | macOS | Windows and Linux, terminal focused | Windows and Linux, elsewhere |
+  |---|---|---|---|
+  | Show or hide the Log panel | Cmd+K | Ctrl+Shift+K | Ctrl+K |
+  | Collapse the session list | Cmd+B | Ctrl+Shift+B | Ctrl+B |
+  | Close the active Inventory tab | Cmd+W | Ctrl+Shift+W | Ctrl+W |
+  | Show or hide Help | Cmd+/ | Ctrl+Shift+/ | Ctrl+/ |
+  | Copy the selection | Cmd+C | Ctrl+Shift+C | Ctrl+C |
+  | Paste | Cmd+V | Ctrl+Shift+V | Ctrl+V |
+
+  On macOS, Ctrl+K, Ctrl+B and Ctrl+W go to the shell and only Cmd shortcuts belong to the app. Ctrl+C always sends an interrupt (SIGINT) to the remote shell. Option acts as Meta, so Option+B and Option+F move by word. Reload is disabled, and Ctrl+R is reverse search in the shell.
 - **Databases.** RDS, Aurora (engines `aurora*`) and DynamoDB are separate entries. Storage no longer has DynamoDB.
 - **Notices.** The X on a notice hides it until its text changes or the app restarts. Help > Show dismissed notices brings them back. PRODUCTION, DEMO MODE and execute mode cannot be dismissed.
 - **Principal.** Hover the account value in the context bar, or open Help > Diagnostics.

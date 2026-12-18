@@ -3,11 +3,14 @@ import { installNoReload, isReloadKey, keepsNativeMenu } from './noReload';
 
 describe('noReload', () => {
   it('detects the reload keys', () => {
-    expect(isReloadKey({ key: 'F5', ctrlKey: false, metaKey: false })).toBe(true);
-    expect(isReloadKey({ key: 'r', ctrlKey: true, metaKey: false })).toBe(true);
-    expect(isReloadKey({ key: 'R', ctrlKey: false, metaKey: true })).toBe(true);
-    expect(isReloadKey({ key: 'r', ctrlKey: false, metaKey: false })).toBe(false);
-    expect(isReloadKey({ key: 'k', ctrlKey: false, metaKey: true })).toBe(false);
+    expect(isReloadKey({ key: 'F5', ctrlKey: false, metaKey: false }, true)).toBe(true);
+    expect(isReloadKey({ key: 'r', ctrlKey: true, metaKey: false }, false)).toBe(true);
+    expect(isReloadKey({ key: 'R', ctrlKey: false, metaKey: true }, true)).toBe(true);
+    // Ctrl+R on macOS is reverse-i-search, Cmd+R on Windows and Linux is not a reload key.
+    expect(isReloadKey({ key: 'r', ctrlKey: true, metaKey: false }, true)).toBe(false);
+    expect(isReloadKey({ key: 'r', ctrlKey: false, metaKey: true }, false)).toBe(false);
+    expect(isReloadKey({ key: 'r', ctrlKey: false, metaKey: false }, true)).toBe(false);
+    expect(isReloadKey({ key: 'k', ctrlKey: false, metaKey: true }, true)).toBe(false);
   });
 
   it('keeps the native menu only in text fields and the terminal', () => {
@@ -37,7 +40,7 @@ describe('noReload', () => {
     expect(menuInInput.defaultPrevented).toBe(false);
     const key = new KeyboardEvent('keydown', {
       key: 'r',
-      metaKey: true,
+      ctrlKey: true,
       bubbles: true,
       cancelable: true,
     });

@@ -69,7 +69,7 @@ describe('shortcut registry and help panel', () => {
     expect(log).toBeDefined();
     if (log === undefined) return;
     expect(shortcutLabel(log, true)).toBe('Cmd+K');
-    expect(shortcutLabel(log, false)).toBe('Ctrl+K');
+    expect(shortcutLabel(log, false)).toBe('Ctrl+K (Ctrl+Shift+K in the terminal)');
   });
 
   it('lists every registered shortcut with platform-aware labels', () => {
@@ -84,9 +84,9 @@ describe('shortcut registry and help panel', () => {
   });
 
   it('matches the global shortcuts by registry', () => {
-    expect(matchesShortcut(new KeyboardEvent('keydown', { key: 'k', metaKey: true }), 'log')).toBe(
-      true,
-    );
+    expect(
+      matchesShortcut(new KeyboardEvent('keydown', { key: 'k', metaKey: true }), 'log', true),
+    ).toBe(true);
     expect(matchesShortcut(new KeyboardEvent('keydown', { key: 'k' }), 'log')).toBe(false);
     expect(matchesShortcut(new KeyboardEvent('keydown', { key: '/', ctrlKey: true }), 'help')).toBe(
       true,

@@ -13,6 +13,9 @@ All notable changes to SpiceConex are listed here. The format follows [Keep a Ch
 - Layout: Sessions list toggle in its own column, Tunnels form as a grid with segmented presets, Inventory as header card, search, collapsible Browse by type and tabs
 - Fleet detail: the redundant EBS performance dashboard button is gone (the Performance tab has it)
 ### Fixed
+- Terminal line wrap: the size sent to the remote shell was lost when the terminal fitted before its resize listener existed, so the shell stayed at 80x24 and long lines overwrote themselves. The terminal now reports its real size at start, on window and list-collapse resize, on tab show and after font load (never 0x0), and a size sent while the session is still starting is applied to the PTY
+- Terminal shortcuts: Ctrl+R (reverse search) was blocked by the no-reload handler. Inside the terminal every key now goes to the shell. App shortcuts use Cmd on macOS and Ctrl+Shift on Windows and Linux while the terminal has focus. Option acts as Meta on macOS. Ctrl+Shift+C copies on Windows and Linux
+- Terminal latency: output was forwarded every 100 ms, so each typed key echoed late. It is forwarded every 8 ms, and keystrokes are sent at once, in order
 - Sessions and Tunnels: Ended sessions leave the list and close their tab, Failed ones stay until closed. The sidebar badges count only Starting, Active and Ready runs (the UI counted every registry entry)
 - Tables are no longer clipped in the Cyberpunk skin (wide tables scroll inside their frame in every skin)
 - Production banner text stays white in every skin

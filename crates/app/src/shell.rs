@@ -6,7 +6,11 @@ use std::sync::Arc;
 use std::time::Duration;
 use tauri::{Emitter, Manager, WindowEvent};
 
-const TICK: Duration = Duration::from_millis(100);
+/// Terminal output is forwarded this often, so a typed key echoes within a frame.
+const TERMINAL_TICK: Duration = Duration::from_millis(8);
+/// The state work (exits, kill deadlines, tunnels, run list, warnings) runs every this many ticks
+/// (about 100 ms).
+const STATE_EVERY: u32 = 12;
 
 /// Start the window. Returns when the application exits.
 pub fn run(state: AppState) -> Result<(), tauri::Error> {
@@ -20,9 +24,18 @@ pub fn run(state: AppState) -> Result<(), tauri::Error> {
             tauri::async_runtime::spawn(async move {
                 // The first call runs the version probes and closes the connect gate if needed.
                 st.startup_preflight().await;
-                let mut interval = tokio::time::interval(TICK);
+                let mut interval = tokio::time::interval(TERMINAL_TICK);
+                interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+                let mut n: u32 = 0;
                 loop {
                     interval.tick().await;
+                    n = n.wrapping_add(1);
+                    if !n.is_multiple_of(STATE_EVERY) {
+                        for t in st.terminal_tick() {
+                            let _ = handle.emit("terminal_data", t);
+                        }
+                        continue;
+                    }
                     let tick = st.tick().await;
                     for t in tick.terminal {
                         let _ = handle.emit("terminal_data", t);
