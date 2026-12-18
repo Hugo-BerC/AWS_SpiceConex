@@ -5,8 +5,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, toAppError } from '../api';
 import type { AppErrorDto } from '../generated/AppErrorDto';
 import type { RunDto } from '../generated/RunDto';
-import { matchesShortcut } from '../shortcuts';
+import { isMac, matchesShortcut } from '../shortcuts';
 import { subscribeTerminal } from '../terminalBus';
+import { createInputQueue, createSizeReporter } from '../terminalIo';
 import { runState, StateChip } from './StateChip';
 
 /** Terminal options. Links and clipboard writes from the remote side stay off (docs/11 section 3):
@@ -17,7 +18,31 @@ export const TERMINAL_OPTIONS = {
   cursorBlink: true,
   scrollback: 5000,
   convertEol: false,
+  // Option+B/F/D/Backspace send Esc-prefixed sequences (word movement) instead of composing accents.
+  macOptionIsMeta: true,
+  altClickMovesCursor: true,
 } as const;
+
+const APP_SHORTCUT_IDS = ['log', 'help', 'sessions-list', 'close-tab'];
+
+/** xterm key hook. Returning false keeps xterm from handling the key and from cancelling it, so it
+ * bubbles to the window handlers. Only the app shortcuts (Cmd on macOS, Ctrl+Shift elsewhere) are
+ * taken. Every other key, Ctrl+R and Ctrl+K included, goes to the shell. Ctrl+Shift+C copies the
+ * selection on Windows and Linux. Cmd+C and Cmd+V use the browser's copy and paste on macOS. */
+export function terminalKeyHandler(
+  term: { hasSelection(): boolean; getSelection(): string },
+  mac: boolean = isMac(),
+): (e: KeyboardEvent) => boolean {
+  return (e) => {
+    if (e.type !== 'keydown') return true;
+    if (APP_SHORTCUT_IDS.some((id) => matchesShortcut(e, id, mac, true))) return false;
+    if (!mac && e.ctrlKey && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'c') {
+      if (term.hasSelection()) void navigator.clipboard?.writeText(term.getSelection());
+      return false;
+    }
+    return true;
+  };
+}
 
 const COLLAPSE_KEY = 'spiceconex.sessions.collapsed';
 function isFinished(state: string): boolean {
@@ -32,33 +57,39 @@ function TerminalView({ runId, onError }: { runId: string; onError: (e: AppError
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(el);
-    try {
-      fit.fit();
-    } catch {
-      // No layout yet (hidden tab): the next resize fits it.
-    }
-    const input = term.onData((d) => {
-      api.terminalInput(runId, d).catch((e: unknown) => onError(toAppError(e)));
-    });
-    const size = term.onResize(({ rows, cols }) => {
+    term.attachCustomKeyEventHandler(terminalKeyHandler(term));
+    const sizes = createSizeReporter((rows, cols) => {
       api.terminalResize(runId, rows, cols).catch((e: unknown) => onError(toAppError(e)));
     });
+    // Fit to the container and report the final size. A hidden or collapsed container has no
+    // size: skip it (never report 0x0) and fit again when it is shown (ResizeObserver).
+    const refit = () => {
+      if (el.clientWidth === 0 || el.clientHeight === 0) return;
+      try {
+        fit.fit();
+      } catch {
+        return;
+      }
+      sizes.schedule(term.rows, term.cols);
+    };
+    const sendInput = createInputQueue(
+      (d) => api.terminalInput(runId, d),
+      (e: unknown) => onError(toAppError(e)),
+    );
+    const input = term.onData(sendInput);
+    const size = term.onResize(({ rows, cols }) => sizes.schedule(rows, cols));
     const off = subscribeTerminal(runId, (bytes) => term.write(bytes));
-    // Refit when the container changes size (list collapsed, window resized). The fit changes
-    // rows and cols, which sends terminal_resize through onResize above.
-    const watch =
-      typeof ResizeObserver === 'undefined'
-        ? null
-        : new ResizeObserver(() => {
-            try {
-              fit.fit();
-            } catch {
-              // Hidden: the next change fits it.
-            }
-          });
+    // The first fit happens after onResize is subscribed and the size is sent at once, so the
+    // PTY and the remote shell never stay at the default 80x24 (the old order lost the event).
+    refit();
+    sizes.flush();
+    void document.fonts?.ready.then(refit);
+    // Refit when the container changes size (list collapsed, window resized, tab shown).
+    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(refit);
     watch?.observe(el);
     return () => {
       watch?.disconnect();
+      sizes.dispose();
       off();
       input.dispose();
       size.dispose();

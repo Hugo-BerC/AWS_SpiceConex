@@ -579,6 +579,9 @@ impl AppState {
     pub async fn automation_stop(&self, execution_id: &str) -> ApiResult<AutomationExecutionDto> {
         each!(self, a => a.automation_stop(execution_id).await)
     }
+    pub fn terminal_tick(&self) -> Vec<crate::dto::TerminalDataEvent> {
+        each!(self, a => a.terminal_tick())
+    }
     pub async fn tick(&self) -> Tick {
         each!(self, a => a.tick().await)
     }

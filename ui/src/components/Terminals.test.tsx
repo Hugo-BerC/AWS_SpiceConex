@@ -18,6 +18,9 @@ vi.mock('@xterm/xterm', () => ({
     loadAddon(a: unknown) {
       this.addons.push(a);
     }
+    rows = 24;
+    cols = 80;
+    attachCustomKeyEventHandler() {}
     open() {}
     onData() {
       return { dispose() {} };

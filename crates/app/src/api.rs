@@ -1460,13 +1460,9 @@ where
         self.rt.remote_exec.take_warnings()
     }
 
-    /// Poll both registries once: exits, kill deadlines, tunnel readiness, terminal output.
-    pub async fn tick(&self) -> Tick {
-        self.rt.sessions.poll_exits().await;
-        self.rt.sessions.enforce_kill_deadlines().await;
-        self.rt.tunnels.poll().await;
-        self.rt.tunnels.check_timeouts().await;
-        self.rt.tunnels.enforce_kill_deadlines().await;
+    /// Terminal bytes produced since the last call, in order. The shell calls this every few
+    /// milliseconds (keystroke echo latency), while `tick` runs the slower state work.
+    pub fn terminal_tick(&self) -> Vec<TerminalDataEvent> {
         let mut terminal = Vec::new();
         for r in self.rt.sessions.list() {
             if let Ok(chunks) = self.rt.sessions.drain_output(&r.run_id) {
@@ -1478,6 +1474,17 @@ where
                 }
             }
         }
+        terminal
+    }
+
+    /// Poll both registries once: exits, kill deadlines, tunnel readiness, terminal output.
+    pub async fn tick(&self) -> Tick {
+        self.rt.sessions.poll_exits().await;
+        self.rt.sessions.enforce_kill_deadlines().await;
+        self.rt.tunnels.poll().await;
+        self.rt.tunnels.check_timeouts().await;
+        self.rt.tunnels.enforce_kill_deadlines().await;
+        let terminal = self.terminal_tick();
         let runs = self.runs();
         let changed = {
             let mut last = lock(&self.last_runs);

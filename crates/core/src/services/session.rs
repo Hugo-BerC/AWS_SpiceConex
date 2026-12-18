@@ -61,6 +61,8 @@ struct Entry<H> {
     record: SessionRecord,
     handle: Option<Arc<H>>,
     kill_at: Option<OffsetDateTime>,
+    /// Last terminal size the UI asked for while the plugin was not running yet (rows, cols).
+    pending_size: Option<(u16, u16)>,
 }
 
 struct Registry<H> {
@@ -302,6 +304,18 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock, P: ProcessHost>
         if !ok(rows) || !ok(cols) {
             return Err(AppError::validation("Invalid terminal size"));
         }
+        // Still Starting: remember the size. It is applied when the plugin starts.
+        {
+            let mut reg = self.lock();
+            if let Some(e) = reg
+                .entries
+                .iter_mut()
+                .find(|e| &e.record.run_id == run_id && e.record.state == SessionState::Starting)
+            {
+                e.pending_size = Some((rows, cols));
+                return Ok(());
+            }
+        }
         self.active_handle(run_id)?.resize(rows, cols)
     }
 
@@ -391,11 +405,16 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock, P: ProcessHost>
             // stop/stop_all ran while StartSession was in flight and had no session id to end.
             return Err(self.cancel_started(session, &run_id, &sid, req).await);
         }
+        // A size the UI sent while the session was still Starting is used for the PTY itself.
+        let (rows, cols) = self
+            .lock()
+            .entries
+            .iter()
+            .find(|e| e.record.run_id == run_id)
+            .and_then(|e| e.pending_size)
+            .unwrap_or((DEFAULT_ROWS, DEFAULT_COLS));
         let launch = PluginLaunch {
-            mode: LaunchMode::Pty {
-                rows: DEFAULT_ROWS,
-                cols: DEFAULT_COLS,
-            },
+            mode: LaunchMode::Pty { rows, cols },
             // Moved into the launch: the host drops it right after the spawn.
             response: started.response,
             region: session.context.region.as_str().to_owned(),
@@ -431,6 +450,12 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock, P: ProcessHost>
                     if ok {
                         e.record.session_id = Some(sid.clone());
                         e.handle = Some(Arc::clone(&handle));
+                        // A resize that arrived during the spawn is applied now (docs/10 edge cases).
+                        if let Some((r, c)) = e.pending_size.take() {
+                            if (r, c) != (rows, cols) {
+                                let _ = handle.resize(r, c);
+                            }
+                        }
                     }
                     ok
                 }
@@ -580,6 +605,7 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock, P: ProcessHost>
             record,
             handle: None,
             kill_at: None,
+            pending_size: None,
         });
         Ok(run_id)
     }

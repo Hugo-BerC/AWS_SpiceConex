@@ -25,7 +25,10 @@ vi.mock('@tauri-apps/api/event', () => ({
 // terminal mock it themselves (components/Terminals.test.tsx).
 vi.mock('@xterm/xterm', () => ({
   Terminal: class {
+    rows = 24;
+    cols = 80;
     loadAddon() {}
+    attachCustomKeyEventHandler() {}
     open() {}
     onData() {
       return { dispose() {} };

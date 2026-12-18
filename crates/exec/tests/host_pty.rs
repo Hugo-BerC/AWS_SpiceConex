@@ -68,6 +68,39 @@ fn token_in_env_not_argv_in_a_pty() {
     assert!(!acc.contains(TOKEN), "the token is never printed");
 }
 #[test]
+fn pty_is_created_with_the_real_size_and_follows_every_resize() {
+    let mut l = launch();
+    l.mode = LaunchMode::Pty {
+        rows: 50,
+        cols: 132,
+    };
+    let h = host(&[]).spawn(l).unwrap();
+    let guard = StubGuard::new(h);
+    let mut acc = String::new();
+    assert!(
+        pump(
+            guard.handle(),
+            &mut acc,
+            Duration::from_secs(15),
+            "SIZE rows=50 cols=132"
+        ),
+        "{acc}"
+    );
+    // Several resizes in a row (container, collapse, font load): the last one wins.
+    for (r, c) in [(40, 120), (41, 121), (45, 150)] {
+        guard.handle().resize(r, c).unwrap();
+    }
+    assert!(
+        pump(
+            guard.handle(),
+            &mut acc,
+            Duration::from_secs(10),
+            "SIZE rows=45 cols=150"
+        ),
+        "{acc}"
+    );
+}
+#[test]
 fn resize_input_and_exit_work() {
     let h = host(&[]).spawn(launch()).unwrap();
     let guard = StubGuard::new(h);

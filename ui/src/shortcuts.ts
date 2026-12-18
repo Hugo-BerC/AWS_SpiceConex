@@ -50,22 +50,46 @@ export function isMac(): boolean {
   return /mac/i.test(navigator.platform);
 }
 
-/** Label for one shortcut, for example `Cmd+K` on macOS and `Ctrl+K` elsewhere. Keys listed as
- * alternatives (Up, Down) are joined with a slash. */
-export function shortcutLabel(s: Shortcut, mac: boolean = isMac()): string {
-  const named = s.keys.map((k) => (k === 'Mod' ? (mac ? 'Cmd' : 'Ctrl') : k));
-  return s.keys.includes('Mod') ? named.join('+') : named.join(' / ');
+/** True when the event comes from inside an xterm.js terminal (its hidden textarea has focus). */
+export function inTerminal(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('.xterm') !== null;
 }
 
-/** True when the keyboard event is the global shortcut `id` (Cmd or Ctrl, no Alt or Shift). */
-export function matchesShortcut(e: KeyboardEvent, id: string): boolean {
+/** Label for one shortcut, for example `Cmd+K` on macOS and `Ctrl+K` elsewhere. On Windows and
+ * Linux a global shortcut needs Ctrl+Shift while the terminal has focus, and the label says so.
+ * Keys listed as alternatives (Up, Down) are joined with a slash. */
+export function shortcutLabel(s: Shortcut, mac: boolean = isMac()): string {
+  if (!s.keys.includes('Mod')) return s.keys.join(' / ');
+  const named = s.keys.map((k) => (k === 'Mod' ? (mac ? 'Cmd' : 'Ctrl') : k));
+  const base = named.join('+');
+  if (mac || !s.global) return base;
+  const shifted = named.map((k) => (k === 'Ctrl' ? 'Ctrl+Shift' : k)).join('+');
+  return `${base} (${shifted} in the terminal)`;
+}
+
+/** True when the keyboard event is the global shortcut `id`.
+ *
+ * macOS: Cmd only. Ctrl+K, Ctrl+B and Ctrl+W always belong to the shell.
+ * Windows and Linux: Ctrl, no Shift, outside the terminal. With the terminal focused the shell
+ * owns plain Ctrl+letter, so the shortcut needs Ctrl+Shift. */
+export function matchesShortcut(
+  e: KeyboardEvent,
+  id: string,
+  mac: boolean = isMac(),
+  terminal: boolean = inTerminal(e.target),
+): boolean {
   const s = SHORTCUTS.find((x) => x.id === id && x.global);
   const key = s?.keys.find((k) => k !== 'Mod');
   if (s === undefined || key === undefined) return false;
-  return (
-    (e.ctrlKey || e.metaKey) &&
-    !e.altKey &&
-    !e.shiftKey &&
-    e.key.toLowerCase() === key.toLowerCase()
-  );
+  const k = e.key.toLowerCase();
+  if (mac) {
+    return e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && k === key.toLowerCase();
+  }
+  if (e.metaKey || e.altKey || !e.ctrlKey) return false;
+  if (terminal) {
+    // Shift turns "/" into "?" on most layouts.
+    const names = key === '/' ? ['/', '?'] : [key.toLowerCase()];
+    return e.shiftKey && names.includes(k);
+  }
+  return !e.shiftKey && k === key.toLowerCase();
 }
