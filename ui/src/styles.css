@@ -3175,3 +3175,17 @@ td .sub {
   padding: var(--sp-2) var(--sp-1);
   margin-bottom: var(--sp-3);
 }
+/* Degraded start: the audit log is unavailable. Persistent, never dismissable. */
+.banner.audit-unavailable {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  padding: var(--sp-2) var(--sp-4);
+  background: var(--prod);
+  color: var(--prod-fg);
+  font-weight: 600;
+}
+.banner.audit-unavailable button {
+  color: var(--text);
+}

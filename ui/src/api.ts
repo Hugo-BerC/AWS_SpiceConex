@@ -2,6 +2,7 @@
 // command. Types come from `src/generated/` (ts-rs). No other module calls `invoke`.
 import { invoke } from '@tauri-apps/api/core';
 import type { AppErrorDto } from './generated/AppErrorDto';
+import type { AuditStatusDto } from './generated/AuditStatusDto';
 import type { AuditVerifyDto } from './generated/AuditVerifyDto';
 import type { TunnelTestDto } from './generated/TunnelTestDto';
 import type { AutomationDocDto } from './generated/AutomationDocDto';
@@ -174,6 +175,8 @@ export const api = {
   getSettings: () => invoke<SettingsDto>('get_settings'),
   setSettings: (input: SettingsInput) => invoke<SettingsDto>('set_settings', { input }),
   verifyAudit: () => invoke<AuditVerifyDto>('verify_audit'),
+  getAuditStatus: () => invoke<AuditStatusDto | null>('get_audit_status'),
+  archiveAuditLog: () => invoke<AuditStatusDto>('archive_audit_log'),
   // Run Command (docs/10 section 6). Execute takes the plan id and nothing else (ADR-0014).
   executeModeStatus: () => invoke<ExecModeDto>('execute_mode_status'),
   setExecuteMode: (on: boolean) => invoke<ExecModeDto>('set_execute_mode', { on }),

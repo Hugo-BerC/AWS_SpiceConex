@@ -145,7 +145,8 @@ export const scenarios = {
     const { page } = env;
     env.firstSession = env.ready[0];
     await openOneSession(env, env.firstSession);
-    await page.getByRole('tab', { name: new RegExp(env.firstSession) }).waitFor({ timeout: SHORT });
+    // The tab shows the Name tag (the ID is in its tooltip).
+    await page.locator(`section[aria-label="Sessions"] [role=tab][title^="${env.firstSession}"]`).waitFor({ timeout: SHORT });
     await poll(async () => /SpiceConex demo session/.test(await terminalText(page)), 'terminal shows the scripted demo banner');
     assert(!(await page.getByRole('dialog').count()), 'no confirmation for one node in a non-production context');
   },
@@ -612,11 +613,11 @@ export const scenarios = {
   },  async e2e_stop_session_and_tunnel_updates_registry(env) {
     const { page } = env;
     await nav(page, 'Sessions');
-    await page.getByRole('button', { name: `Stop ${env.firstSession}` }).click();
+    await page.locator('section[aria-label="Sessions"] tbody tr', { hasText: env.firstSession }).getByRole('button', { name: /^Stop / }).click();
     const row = page.locator('section[aria-label="Sessions"] tbody tr', { hasText: env.firstSession });
     // An Ended session leaves the list and its tab closes (history stays in the audit log).
     await row.waitFor({ state: 'detached', timeout: STOP });
-    assert((await page.locator('section[aria-label="Sessions"] [role=tab]', { hasText: env.firstSession }).count()) === 0, 'the session tab closed');
+    assert((await page.locator(`section[aria-label="Sessions"] [role=tab][title^="${env.firstSession}"]`).count()) === 0, 'the session tab closed');
     await nav(page, 'Tunnels');
     await page.getByRole('button', { name: /^Stop tunnel / }).click();
     await page.getByText('No tunnels running.').waitFor({ timeout: STOP });

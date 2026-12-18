@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { api, toAppError } from './api';
 import { AkiraBike } from './components/AkiraBike';
+import { AuditBanner } from './components/AuditBanner';
 import { Automation } from './components/automation/Automation';
 import { Commands } from './components/commands/Commands';
 import { ConfirmDialog } from './components/ConfirmDialog';
@@ -156,6 +157,7 @@ export default function App() {
     loadProfiles();
     api.getSettings().then((settings) => dispatch({ type: 'settings', settings }), fail);
     api.preflight().then((report) => dispatch({ type: 'preflight', report }), fail);
+    api.getAuditStatus().then((status) => dispatch({ type: 'audit', status }), fail);
     return () => {
       cancelled = true;
       off?.();
@@ -287,6 +289,14 @@ export default function App() {
           <div className="banner demo" role="status">
             DEMO MODE: synthetic data, no AWS connection is made
           </div>
+        )}
+        {s.audit !== null && !s.audit.ok && (
+          <AuditBanner
+            status={s.audit}
+            onArchive={() =>
+              api.archiveAuditLog().then((status) => dispatch({ type: 'audit', status }), fail)
+            }
+          />
         )}
         <ContextBar
           context={s.context}

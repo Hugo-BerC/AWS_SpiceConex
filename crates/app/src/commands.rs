@@ -19,9 +19,9 @@ use crate::disk_dto::{
 };
 use crate::dns_dto::{DnsRegionalDto, DnsZoneDetailDto, DnsZoneListDto};
 use crate::dto::{
-    AppErrorDto, AuditVerifyDto, ContextDto, DiagnosisDto, DiagnosticsDto, FavouriteDto, FleetDto,
-    LogDto, OpenResultDto, PreflightDto, ProfileListDto, SettingsDto, SettingsInput,
-    SigninProgressEvent, TunnelRequest, TunnelTestDto,
+    AppErrorDto, AuditStatusDto, AuditVerifyDto, ContextDto, DiagnosisDto, DiagnosticsDto,
+    FavouriteDto, FleetDto, LogDto, OpenResultDto, PreflightDto, ProfileListDto, SettingsDto,
+    SettingsInput, SigninProgressEvent, TunnelRequest, TunnelTestDto,
 };
 use crate::edge_dto::{CertificateDto, CertificateListDto, DistributionListDto};
 use crate::exec_dto::{
@@ -263,6 +263,16 @@ pub async fn set_settings(state: S<'_>, input: SettingsInput) -> R<SettingsDto> 
     state.set_settings(input).await
 }
 
+/// Local class: whether the audit log works (degraded start shows a banner).
+#[tauri::command(rename_all = "snake_case")]
+pub fn get_audit_status(state: S<'_>) -> AuditStatusDto {
+    state.audit_status()
+}
+/// Local class: archive the broken audit folder and start a new chain (audit_reset first).
+#[tauri::command(rename_all = "snake_case")]
+pub fn archive_audit_log(state: S<'_>) -> R<AuditStatusDto> {
+    state.archive_audit_log()
+}
 #[tauri::command(rename_all = "snake_case")]
 pub async fn verify_audit(state: S<'_>) -> R<AuditVerifyDto> {
     state.verify_audit().await

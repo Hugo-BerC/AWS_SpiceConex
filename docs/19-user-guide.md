@@ -131,6 +131,8 @@ The app writes `audit/audit-<date>-<number>.jsonl` in the data directory (sectio
 - It records context selection, sign-in, session and tunnel start and end, and terminate, with account, region, principal, targets, outcome and error kind. It never holds credentials, tokens, terminal data, command text or parameter values.
 - For sessions and tunnels the intent is written before the AWS call. If the write fails nothing starts.
 - A backend command `verify_audit` checks the chain. The window has no button for it today.
+- **Only one SpiceConex runs at a time.** A second launch prints that SpiceConex is already running and exits, because two processes appending to one audit chain would break it.
+- **Audit log unavailable.** If the chain is broken at start (for example after two copies ran at once), the app still opens, shows a red banner Audit log unavailable: <reason> that cannot be dismissed, and refuses everything that opens a session or tunnel, runs a command or automation, or writes. Read-only screens keep working. Choose **Archive audit log and start a new one** and confirm: the folder udit in the data directory is renamed to udit.broken-<UTC time> (never deleted), a new chain starts with an `audit_reset` record that names the archived folder and the reason, and everything works again. The data directory is ~/Library/Application Support/SpiceConex (macOS), %LOCALAPPDATA%\SpiceConex (Windows, the same place as section 12) and ~/.local/share/SpiceConex (Linux).
 - It is local evidence, not tamper-proof. CloudTrail is the AWS-side record.
 
 ## 11. Settings

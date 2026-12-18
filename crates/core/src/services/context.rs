@@ -229,9 +229,14 @@ impl<A: AwsApi, C: CredentialSource, S: AuditSink, K: Clock> ContextService<A, C
         }
         let req = AuditRequest::new(AuditAction::ContextSelected, OpClass::Inspect)
             .with_context(&context);
-        self.audit
-            .record_outcome(req, Outcome::Success, None)
-            .await?;
+        // Selecting a context only reads. When the audit log is unavailable (degraded start), the
+        // read-only screens keep working: every Access and Execute action still fails closed on its
+        // own intent record.
+        match self.audit.record_outcome(req, Outcome::Success, None).await {
+            Ok(_) => {}
+            Err(e) if e.kind == crate::error::ErrorKind::AuditUnavailable => {}
+            Err(e) => return Err(e),
+        }
         let mut st = self.lock();
         if cancel.is_cancelled() || self.gate.current() != generation {
             return Err(AppError::cancelled());

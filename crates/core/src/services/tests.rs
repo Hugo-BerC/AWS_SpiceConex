@@ -338,10 +338,11 @@ async fn audit_intent_fails_closed() {
     let e = r.ctx.sign_in("dev", &CancellationToken::new()).await.err();
     assert_eq!(e.map(|e| e.kind), Some(ErrorKind::AuditUnavailable));
     assert_eq!(r.creds.sign_in_calls(), 0);
-    // a context is not installed if its audit record cannot be written
-    let e = r.ctx.select_context("dev", "us-east-1").await.err();
-    assert_eq!(e.map(|e| e.kind), Some(ErrorKind::AuditUnavailable));
-    assert!(r.ctx.current().is_none());
+    // Selecting a context only reads (Inspect class). With the audit log unavailable (a degraded
+    // start, owner decision of the polish PR) it still works, so the read-only screens stay usable;
+    // every Access and Execute action above and below keeps failing closed on its intent record.
+    assert!(r.ctx.select_context("dev", "us-east-1").await.is_ok());
+    assert!(r.ctx.current().is_some());
 }
 
 #[tokio::test]

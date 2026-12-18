@@ -68,6 +68,8 @@ pub fn run(state: AppState) -> Result<(), tauri::Error> {
             commands::get_settings,
             commands::set_settings,
             commands::verify_audit,
+            commands::get_audit_status,
+            commands::archive_audit_log,
             commands::execute_mode_status,
             commands::set_execute_mode,
             commands::plan_command,

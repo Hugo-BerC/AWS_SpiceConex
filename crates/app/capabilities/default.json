@@ -24,6 +24,8 @@
     "allow-get-settings",
     "allow-set-settings",
     "allow-verify-audit",
+    "allow-get-audit-status",
+    "allow-archive-audit-log",
     "allow-execute-mode-status",
     "allow-set-execute-mode",
     "allow-plan-command",

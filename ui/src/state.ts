@@ -2,6 +2,7 @@
 // A context change clears everything that belongs to the old context.
 import type { AppErrorDto } from './generated/AppErrorDto';
 import type { CommandRunDto } from './generated/CommandRunDto';
+import type { AuditStatusDto } from './generated/AuditStatusDto';
 import type { ConfirmationRequiredDto } from './generated/ConfirmationRequiredDto';
 import type { ContextDto } from './generated/ContextDto';
 import type { FleetDto } from './generated/FleetDto';
@@ -92,6 +93,8 @@ export interface State {
   fleet: FleetDto | null;
   selection: string[];
   runs: RunDto[];
+  /** Whether the audit log works. Not ok means a degraded start: Access and Execute are closed. */
+  audit: AuditStatusDto | null;
   /** Instance Name tags seen in loaded fleets of this context, by instance ID, so a run keeps its
    * name after a fleet reload. Display text only (already redacted by the backend). */
   names: Record<string, string>;
@@ -115,6 +118,7 @@ export const initialState: State = {
   fleet: null,
   selection: [],
   runs: [],
+  audit: null,
   names: {},
   errors: [],
   warnings: [],
@@ -135,6 +139,7 @@ export type Action =
   | { type: 'fleet_loaded'; fleet: FleetDto }
   | { type: 'select'; ids: string[] }
   | { type: 'runs'; runs: RunDto[] }
+  | { type: 'audit'; status: AuditStatusDto | null }
   | { type: 'add_runs'; runs: RunDto[] }
   | { type: 'error'; error: AppErrorDto }
   | { type: 'dismiss_errors' }
@@ -210,6 +215,8 @@ export function reducer(s: State, a: Action): State {
       };
     case 'select':
       return { ...s, selection: a.ids };
+    case 'audit':
+      return { ...s, audit: a.status };
     case 'runs':
       return {
         ...s,
@@ -299,6 +306,9 @@ export function reducer(s: State, a: Action): State {
 
 /** Connect actions are allowed with a context, a clean preflight and no read-only marker. */
 export function connectBlockedReason(s: State): string | null {
+  if (s.audit !== null && !s.audit.ok) {
+    return 'Audit log unavailable: Access is closed until the audit log is archived';
+  }
   if (s.context === null) return 'Select a context first';
   if (s.context.read_only) return 'This context is read-only';
   if (s.preflight !== null && !s.preflight.connect_allowed) {

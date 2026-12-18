@@ -3,6 +3,9 @@ All notable changes to SpiceConex are listed here. The format follows [Keep a Ch
 
 ## [Unreleased]
 ### Added
+- Single instance: a second launch no longer starts a second backend, it prints that SpiceConex is already running and exits. The audit log is also locked, so two processes can never append to one chain
+- Degraded start: a broken audit log no longer stops the app. A persistent banner shows the reason, sessions, tunnels, commands, automation and writes are refused, read-only screens keep working, and **Archive audit log and start a new one** renames the folder (never deletes) and starts a chain whose first record is `audit_reset`
+- Sessions and tunnels show the instance Name tag as the main label (ID as tooltip)
 - Performance tab: EBS sizing advice per volume (p99 and max IOPS and MiB/s over 14 days, keep, reduce, increase or migrate gp2 to gp3 with headroom). Read-only estimate, new command `get_volume_sizing`
 - Skins: Cyberpunk 2077 and NeoTokyo
 ### Changed

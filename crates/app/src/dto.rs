@@ -565,6 +565,16 @@ pub struct TunnelTestDto {
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
+pub struct AuditStatusDto {
+    /// True when the audit log works. False means degraded: Access and Execute are refused.
+    pub ok: bool,
+    /// Redacted reason when ok is false.
+    pub reason: Option<String>,
+    /// The audit folder, for the archive confirmation.
+    pub folder: String,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
 pub struct AuditVerifyDto {
     pub ok: bool,
     /// Index of the first bad record when `ok` is false.

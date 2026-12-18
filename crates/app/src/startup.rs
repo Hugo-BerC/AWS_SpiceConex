@@ -44,6 +44,7 @@ pub fn build_state(demo: bool, base: &Path, env: &DirEnv) -> Result<AppState, Ap
     let settings = loaded.settings;
     let patterns = patterns_from_settings(&settings);
     let favourites = FileFavouritesStore::new(root.join("favourites.toml"));
+    let mut audit_file = None;
     let (backend, config) = if demo {
         let d = demo_runtime(&base.join("audit"), &root.join("audit"), patterns)?;
         let demo_file = Arc::new(DemoConfigFile::temp());
@@ -79,7 +80,10 @@ pub fn build_state(demo: bool, base: &Path, env: &DirEnv) -> Result<AppState, Ap
             plugin_path: plugin,
             ..ExecToolProbe::default()
         };
-        let sink = Arc::new(FileAuditSink::open(root.join("audit"))?);
+        // A broken audit log does not stop the start: the sink is degraded, Access and Execute
+        // fail closed, and the UI offers to archive the log and start a new chain.
+        let sink = Arc::new(FileAuditSink::open_or_degraded(root.join("audit"))?);
+        audit_file = Some(sink.clone());
         let rt = wire(
             Arc::new(SdkAws::new()),
             Arc::new(creds),
@@ -106,7 +110,33 @@ pub fn build_state(demo: bool, base: &Path, env: &DirEnv) -> Result<AppState, Ap
         )));
         (api, config)
     };
-    Ok(AppState::new(backend).with_config(config))
+    let state = AppState::new(backend).with_config(config);
+    Ok(match audit_file {
+        Some(s) => state.with_audit_file(s),
+        None => state,
+    })
+}
+/// Take the exclusive lock that makes this the only running SpiceConex of this user. Hold the
+/// returned file for the life of the process. An error means another instance runs.
+pub fn acquire_instance_lock(base: &Path) -> Result<std::fs::File, AppError> {
+    use std::fs::{OpenOptions, TryLockError};
+    std::fs::create_dir_all(base)
+        .map_err(|e| AppError::store(&format!("Cannot create the data directory: {e}")))?;
+    let file = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(base.join("instance.lock"))
+        .map_err(|e| AppError::store(&format!("Cannot open the instance lock: {e}")))?;
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(TryLockError::WouldBlock) => Err(AppError::store(
+            "SpiceConex is already running for this user. Use the open window, or close it first.",
+        )),
+        Err(TryLockError::Error(e)) => {
+            Err(AppError::store(&format!("Cannot lock the instance: {e}")))
+        }
+    }
 }
 
 /// The data directory of this user, or an error when the environment gives no absolute base.
@@ -115,4 +145,21 @@ pub fn resolve_base() -> Result<(PathBuf, DirEnv), AppError> {
     let base = data_dir(Os::current(), &env)
         .ok_or_else(|| AppError::store("Cannot determine the user data directory"))?;
     Ok((base, env))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod instance_tests {
+    use super::*;
+
+    #[test]
+    fn a_second_instance_is_refused_while_the_first_runs() {
+        let dir = std::env::temp_dir().join(format!("spice-instance-{}", std::process::id()));
+        let first = acquire_instance_lock(&dir).expect("first instance");
+        let second = acquire_instance_lock(&dir).expect_err("second instance");
+        assert!(second.detail_redacted.contains("already running"));
+        drop(first);
+        assert!(acquire_instance_lock(&dir).is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
