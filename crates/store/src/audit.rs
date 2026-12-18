@@ -43,7 +43,12 @@ fn acquire_dir_lock(dir: &Path) -> Result<File, AppError> {
     let parent = dir
         .parent()
         .ok_or_else(|| unavailable("cannot lock audit directory", &"no parent directory"))?;
-    create_private_dir(parent).map_err(|e| unavailable("cannot create data directory", &e))?;
+    // Create the data directory owner-only only when it is missing. An existing parent keeps its
+    // mode: tightening it would fail on a directory the user does not own (e.g. /tmp in tests) and
+    // the audit directory itself is created owner-only below.
+    if !parent.exists() {
+        create_private_dir(parent).map_err(|e| unavailable("cannot create data directory", &e))?;
+    }
     let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or("audit");
     let path = parent.join(format!("{name}.lock"));
     let file = OpenOptions::new()
