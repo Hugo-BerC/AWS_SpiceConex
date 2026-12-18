@@ -55,7 +55,11 @@ jobs:
       - name: ui build
         working-directory: ui
         run: npm run build
+      # cargo-deny and cargo-audit check the lockfile, which is the same on every OS: they run on Linux and macOS
+      # here and in audit.yml. Skipped on Windows, where install-action fails with 'bash startup failure'
+      # (actions/partner-runner-images#169).
       - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        if: runner.os != 'Windows'
         with:
           tool: cargo-deny,cargo-audit
 
@@ -69,8 +73,10 @@ jobs:
         if: runner.os == 'Linux'
         run: git diff --exit-code -- ui/src/generated
       - name: cargo deny
+        if: runner.os != 'Windows'
         run: cargo deny check
       - name: cargo audit
+        if: runner.os != 'Windows'
         run: cargo audit
 
       - name: ui lint
