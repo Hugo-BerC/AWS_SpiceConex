@@ -66,6 +66,19 @@ pub fn redact_with<'a>(rules: impl IntoIterator<Item = &'a Rule>, input: &str) -
         .fold(input.to_owned(), |acc, r| (r.apply)(&acc))
 }
 
+/// Redact a local file path (AWS config file, backup, tool binary). A path is not a secret, and
+/// Unix temp and home paths are often one long base64-shaped run, so the long-run rule is not
+/// applied. Every other rule still is (access key ID shapes, secret key pairs, control characters
+/// fall back to the full `redact`).
+pub fn redact_path(input: &str) -> String {
+    let strict = redact_with(rules_without("base64_run"), input);
+    if strict == input && !input.chars().any(char::is_control) {
+        strict
+    } else {
+        redact(input)
+    }
+}
+
 /// Redact `input` but keep the whole-word occurrences of `keep` verbatim. For names that are not
 /// secrets (AWS CLI profile and sso-session names), which the base64-run rule would otherwise mask
 /// when they are 40 characters or longer. A name is kept only when the other rules leave it
@@ -242,6 +255,15 @@ mod tests {
     fn access_key_id_akia_and_asia() {
         let r = redact("keys AKIAIOSFODNN7EXAMPLE and ASIAIOSFODNN7EXAMPLE end");
         assert_eq!(r, "keys [REDACTED] and [REDACTED] end");
+    }
+
+    #[test]
+    fn local_paths_stay_readable_but_key_shapes_are_masked() {
+        let mac = "/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/spiceconex-app-cfg-flow-40373/aws/config";
+        assert_eq!(redact_path(mac), mac);
+        let linux = "/tmp/spiceconex-app-cfg-flow-15016/aws/config";
+        assert_eq!(redact_path(linux), linux);
+        assert!(redact_path("/Users/test/AKIACANARY0000000001/.aws/config").contains(MASK));
     }
 
     #[test]

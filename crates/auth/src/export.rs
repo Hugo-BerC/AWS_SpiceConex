@@ -393,23 +393,28 @@ fn missing_sso_session(stderr: &str, names: &[&str], config: Option<&std::path::
         .map_or_else(|| "(unknown)".to_owned(), |s| format!("\"{s}\""));
     // The file the CLI child read. If it is not the file your terminal uses (AWS_CONFIG_FILE set
     // in a shell profile is not seen by an app started from Finder or the Dock), that is the cause.
-    let read = config.map_or_else(String::new, |p| {
-        format!(" (the AWS CLI read {})", p.display())
-    });
+    // A placeholder keeps the path out of the long-run rule: it is redacted on its own with
+    // `redact_path` (Unix temp and home paths are one long base64-shaped run).
+    const PATH_MARK: &str = "<<config-path>>";
+    let read = if config.is_some() {
+        format!(" (the AWS CLI read {PATH_MARK})")
+    } else {
+        String::new()
+    };
     let text = format!(
         "Profile \"{profile}\" uses sso-session {session}, {MISSING_SSO_SESSION_TEXT}{read}. \
          Add the [sso-session] section (run \"aws configure sso-session\", or \"aws configure sso --profile {profile}\") \
          or fix the profile's sso_session line, then sign in again. SpiceConex does not change the AWS config file."
     );
-    // The config path is a local file name, not a secret: keep it readable. A Unix path such as
-    // /tmp/x-y-z/aws/config is one long base64-shaped run and would otherwise be masked.
-    let path = config.map(|p| p.display().to_string());
-    let mut keep: Vec<&str> = names.to_vec();
-    if let Some(p) = path.as_deref() {
-        keep.push(p);
+    let mut message = redact_keeping(&text, names);
+    if let Some(p) = config {
+        message = message.replace(
+            PATH_MARK,
+            &core::redact::redact_path(&p.display().to_string()),
+        );
     }
     let mut e = AppError::credential_error("", "");
-    e.user_message = redact_keeping(&text, &keep);
+    e.user_message = message;
     e.detail_redacted = redact_keeping(stderr.trim(), names);
     e
 }
