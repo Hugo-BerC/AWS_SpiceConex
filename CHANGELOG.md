@@ -4,7 +4,7 @@ All notable changes to SpiceConex are listed here. The format follows [Keep a Ch
 ## [Unreleased]
 
 ### Fixed
-- Terminal on macOS: Option combinations type their characters again (Spanish layout: pipe, at sign, hash, backslash). Option was a Meta key since 0.1.0; word editing (Option+B, F, D, Backspace, Left, Right) is now sent explicitly
+- Terminal on macOS: Option combinations type their characters again (Spanish layout: pipe, at sign, hash, backslash). Option was a Meta key in 0.1.0; word editing (Option+B, F, D, Backspace, Left, Right) is now sent explicitly
 
 ## [0.1.0] - 2026-12-18
 

@@ -12,7 +12,7 @@
 
 A desktop operations console for cloud engineers, system administrators and SREs. It gets you onto an AWS instance, or through it to a private port, in the right account and region, and it shows the AWS resources around it. Every session, tunnel and command is recorded in a local audit log.
 
-**Version 0.1.0.** Tested by the maintainer on macOS and Windows against a real AWS account. Linux builds are produced but untested.
+**Version 0.1.1.** Tested by the maintainer on macOS and Windows against a real AWS account. Linux builds are produced but untested.
 
 ## Contents
 
