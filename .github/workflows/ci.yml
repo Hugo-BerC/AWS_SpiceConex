@@ -16,7 +16,7 @@ jobs:
   build:
     name: build-test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 75 # macOS: ~11 min build plus single-threaded tests exceeded 45
     strategy:
       fail-fast: false
       matrix:
