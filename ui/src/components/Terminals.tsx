@@ -18,8 +18,9 @@ export const TERMINAL_OPTIONS = {
   cursorBlink: true,
   scrollback: 5000,
   convertEol: false,
-  // Option+B/F/D/Backspace send Esc-prefixed sequences (word movement) instead of composing accents.
-  macOptionIsMeta: true,
+  // Option stays a character key: on Spanish, German and other Mac layouts |, @, #, \, [, { are Option
+  // combinations. Word movement (Option+B/F/D/Backspace/arrows) is sent by the key hook below.
+  macOptionIsMeta: false,
   altClickMovesCursor: true,
 } as const;
 
@@ -29,12 +30,35 @@ const APP_SHORTCUT_IDS = ['log', 'help', 'sessions-list', 'close-tab'];
  * bubbles to the window handlers. Only the app shortcuts (Cmd on macOS, Ctrl+Shift elsewhere) are
  * taken. Every other key, Ctrl+R and Ctrl+K included, goes to the shell. Ctrl+Shift+C copies the
  * selection on Windows and Linux. Cmd+C and Cmd+V use the browser's copy and paste on macOS. */
+/** macOS Option shortcuts a shell uses for word editing, by physical key. Only these keys; every other
+ * Option combination is left to the keyboard layout so |, @, # and \\ can be typed. */
+const MAC_OPTION_SEQUENCES: Record<string, string> = {
+  KeyB: '\u001bb',
+  KeyF: '\u001bf',
+  KeyD: '\u001bd',
+  Backspace: '\u001b\u007f',
+  ArrowLeft: '\u001bb',
+  ArrowRight: '\u001bf',
+};
+
 export function terminalKeyHandler(
-  term: { hasSelection(): boolean; getSelection(): string },
+  term: {
+    hasSelection(): boolean;
+    getSelection(): string;
+    input?(data: string, wasUserInput?: boolean): void;
+  },
   mac: boolean = isMac(),
 ): (e: KeyboardEvent) => boolean {
   return (e) => {
     if (e.type !== 'keydown') return true;
+    if (mac && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && term.input) {
+      const seq = MAC_OPTION_SEQUENCES[e.code];
+      if (seq !== undefined) {
+        e.preventDefault();
+        term.input(seq, true);
+        return false;
+      }
+    }
     if (APP_SHORTCUT_IDS.some((id) => matchesShortcut(e, id, mac, true))) return false;
     if (!mac && e.ctrlKey && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'c') {
       if (term.hasSelection()) void navigator.clipboard?.writeText(term.getSelection());

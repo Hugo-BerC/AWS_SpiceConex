@@ -191,4 +191,39 @@ describe('terminal key handler', () => {
       false,
     );
   });
+  it('keeps Option combinations typeable on macOS and maps only word-editing keys', () => {
+    const input = vi.fn();
+    const t = { hasSelection: () => false, getSelection: () => '', input };
+    const handler = terminalKeyHandler(t, true);
+    // Spanish layout: | is Option+1, @ Option+2, # Option+3, \\ Option+Shift+º. They reach the terminal.
+    for (const init of [
+      { key: '|', code: 'Digit1', altKey: true },
+      { key: '@', code: 'Digit2', altKey: true },
+      { key: '#', code: 'Digit3', altKey: true },
+      { key: '\\\\', code: 'Backquote', altKey: true, shiftKey: true },
+      { key: '[', code: 'Digit5', altKey: true },
+    ] as KeyboardEventInit[]) {
+      expect(handler(ev(init))).toBe(true);
+    }
+    expect(input).not.toHaveBeenCalled();
+    // Option+B/F/D/Backspace and Option+arrows send the Esc sequences a shell expects.
+    for (const [code, seq] of [
+      ['KeyB', '\u001bb'],
+      ['KeyF', '\u001bf'],
+      ['KeyD', '\u001bd'],
+      ['Backspace', '\u001b\u007f'],
+      ['ArrowLeft', '\u001bb'],
+      ['ArrowRight', '\u001bf'],
+    ] as const) {
+      input.mockClear();
+      expect(handler(ev({ key: 'x', code, altKey: true }))).toBe(false);
+      expect(input).toHaveBeenCalledWith(seq, true);
+    }
+    // Not on Windows and Linux (AltGr is Ctrl+Alt there and must reach the layout).
+    const other = terminalKeyHandler(t, false);
+    input.mockClear();
+    expect(other(ev({ key: 'b', code: 'KeyB', altKey: true }))).toBe(true);
+    expect(other(ev({ key: '|', code: 'Digit1', altKey: true, ctrlKey: true }))).toBe(true);
+    expect(input).not.toHaveBeenCalled();
+  });
 });
